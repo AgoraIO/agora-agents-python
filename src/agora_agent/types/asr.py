@@ -25,6 +25,7 @@ from .rtzr_asr_params import RtzrAsrParams
 from .sarvam_asr_params import SarvamAsrParams
 from .smallest_ai_asr_params import SmallestAiAsrParams
 from .speechmatics_asr_params import SpeechmaticsAsrParams
+from .speko_asr_params import SpekoAsrParams
 from .stepfun_asr_params import StepfunAsrParams
 from .tencent_asr_params import TencentAsrParams
 from .x_ai_asr_params import XAiAsrParams
@@ -365,6 +366,21 @@ class Asr_Qwen(UncheckedBaseModel):
             extra = pydantic.Extra.allow
 
 
+class Asr_Speko(UncheckedBaseModel):
+    vendor: typing.Literal["speko"] = "speko"
+    language: typing.Optional[AsrLanguage] = None
+    params: SpekoAsrParams
+
+    if IS_PYDANTIC_V2:
+        model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2
+    else:
+
+        class Config:
+            frozen = True
+            smart_union = True
+            extra = pydantic.Extra.allow
+
+
 Asr = typing_extensions.Annotated[
     typing.Union[
         Asr_Ares,
@@ -389,6 +405,7 @@ Asr = typing_extensions.Annotated[
         Asr_Elevenlabs,
         Asr_Fishaudio,
         Asr_Qwen,
+        Asr_Speko,
     ],
     UnionMetadata(discriminant="vendor"),
 ]
