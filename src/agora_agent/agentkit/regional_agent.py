@@ -42,6 +42,7 @@ from .vendors.stt import (
     RtzrSTT,
     SarvamSTT,
     SmallestAISTT,
+    SpekoSTT,
     SpeechmaticsSTT,
     XaiSTT,
 )
@@ -54,6 +55,7 @@ from .vendors.llm import (
     Gemini,
     Groq,
     OpenAI,
+    SpekoRouter,
     VertexAILLM,
 )
 from .vendors.mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
@@ -76,6 +78,7 @@ from .vendors.tts import (
     SarvamTTS,
     SonioxTTS,
     SmallestAITTS,
+    SpekoTTS,
     TypecastTTS,
     XaiTTS,
 )
@@ -90,6 +93,7 @@ CNAvatar = typing.Union[SenseTimeAvatar, SpatiusAvatar]
 GlobalSTT = typing.Union[
     ElevenLabsSTT,
     FishAudioSTT,
+    SpekoSTT,
     AresSTT,
     DeepgramSTT,
     MicrosoftSTT,
@@ -106,6 +110,7 @@ GlobalSTT = typing.Union[
 ]
 GlobalTTS = typing.Union[
     SonioxTTS,
+    SpekoTTS,
     GeminiTTS,
     MicrosoftTTS,
     ElevenLabsTTS,
@@ -136,6 +141,7 @@ GlobalLLM = typing.Union[
     AmazonBedrock,
     Dify,
     CustomLLM,
+    SpekoRouter,
 ]
 GlobalMLLM = typing.Union[OpenAIRealtime, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, VertexAI, XaiGrok]
 GlobalAvatar = typing.Union[AkoolAvatar, LiveAvatarAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar]

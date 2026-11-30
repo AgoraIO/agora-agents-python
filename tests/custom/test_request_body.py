@@ -70,6 +70,9 @@ from agora_agent import (
     RimeTTS,
     SarvamSTT,
     SarvamTTS,
+    SpekoRouter,
+    SpekoSTT,
+    SpekoTTS,
     SpeechmaticsSTT,
     VertexAI,
     VertexAILLM,
@@ -1651,6 +1654,56 @@ def test_asr_start_request_preserves_additional_params(
     assert len(requests) == 1
     assert json.loads(requests[0].content)["properties"]["asr"] == expected
     assert additional["api_key"] == "ignored"
+
+
+def test_speko_pipeline_sends_generated_join_payload() -> None:
+    requests: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"agent_id": "agent-1"})
+
+    with httpx.Client(transport=httpx.MockTransport(record)) as httpx_client:
+        client = AgentClient(
+            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=httpx_client,
+        )
+        agent = (
+            Agent(client, turn_detection={"language": "fr-FR"})
+            .with_stt(SpekoSTT(api_key="asr-key", additional_params={"api_key": "ignored", "flag": False}))
+            .with_llm(SpekoRouter(api_key="llm-key"))
+            .with_tts(
+                SpekoTTS(
+                    api_key="tts-key",
+                    sample_rate=24000,
+                    skip_patterns=[1],
+                    additional_params={"api_key": "ignored", "sample_rate": 8000},
+                )
+            )
+        )
+        agent.create_session(channel="room", token="rtc-token", agent_uid="1", remote_uids=["100"]).start()
+
+    assert len(requests) == 1
+    assert requests[0].method == "POST"
+    assert requests[0].url.path.endswith("/join")
+    props = json.loads(requests[0].content)["properties"]
+    assert props["asr"] == {
+        "vendor": "speko",
+        "language": "fr-FR",
+        "params": {"api_key": "asr-key", "flag": False},
+    }
+    assert props["tts"] == {
+        "vendor": "speko",
+        "params": {"api_key": "tts-key", "sample_rate": 24000},
+        "skip_patterns": [1],
+    }
+    assert props["llm"] == {
+        "vendor": "custom",
+        "style": "openai",
+        "url": "https://router.speko.dev/v1/chat/completions",
+        "api_key": "llm-key",
+        "input_modalities": ["text"],
+        "params": {"model": "auto", "reasoning_effort": "none"},
+    }
 
 
 def test_cn_agent_preserves_duplex_and_stepfun_in_generated_properties() -> None:

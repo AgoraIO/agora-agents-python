@@ -19,21 +19,33 @@ from agora_agent import (
     SmallestAISTT,
     SmallestAITTS,
     SonioxTTS,
+    SpekoRouter,
+    SpekoSTT,
+    SpekoTTS,
     SpatiusAvatar,
     TencentSTT,
     XaiGrok,
     XaiSTT,
     XaiTTS,
 )
-from agora_agent.agentkit.regional_agent import CNSTT, CNTTS, GlobalSTT, GlobalTTS
+from agora_agent.agentkit.regional_agent import CNLLM, CNSTT, CNTTS, GlobalLLM, GlobalSTT, GlobalTTS
 from agora_agent.agentkit.vendors.catalog import CN_VENDOR_NAMESPACE, GLOBAL_VENDOR_NAMESPACE
-from agora_agent.agentkit.vendors.namespaces import CNSTTVendors, CNTTSVendors, GlobalSTTVendors, GlobalTTSVendors
+from agora_agent.agentkit.vendors.namespaces import (
+    CNLLMVendors,
+    CNSTTVendors,
+    CNTTSVendors,
+    GlobalLLMVendors,
+    GlobalSTTVendors,
+    GlobalTTSVendors,
+)
 from agora_agent.agentkit.vendors.region import (
     CN_ASR_VENDORS,
     CN_AVATAR_VENDORS,
+    CN_LLM_VENDORS,
     CN_TTS_VENDORS,
     GLOBAL_ASR_VENDORS,
     GLOBAL_AVATAR_VENDORS,
+    GLOBAL_LLM_VENDORS,
     GLOBAL_TTS_VENDORS,
 )
 from agora_agent.cn import MiniMaxDuplexTTS, QwenSTT, StepFunSTT
@@ -310,6 +322,26 @@ def test_smallest_ai_configs_reach_global_request_properties() -> None:
     assert properties.asr.params.sentence_timestamps == "false"
     assert properties.asr.params.eou_timeout_ms == 480
     assert properties.tts is not None and properties.tts.vendor == "smallestai"
+
+
+def test_speko_providers_are_registered_as_global_only() -> None:
+    assert GLOBAL_VENDOR_NAMESPACE.asr["speko"] is GlobalSTTVendors.speko is SpekoSTT
+    assert GLOBAL_VENDOR_NAMESPACE.tts["speko"] is GlobalTTSVendors.speko is SpekoTTS
+    assert GLOBAL_VENDOR_NAMESPACE.llm["speko_router"] is GlobalLLMVendors.speko_router is SpekoRouter
+    assert "speko" in GLOBAL_ASR_VENDORS
+    assert "speko" in GLOBAL_TTS_VENDORS
+    assert "speko_router" in GLOBAL_LLM_VENDORS
+    assert SpekoSTT in get_args(GlobalSTT)
+    assert SpekoTTS in get_args(GlobalTTS)
+    assert SpekoRouter in get_args(GlobalLLM)
+
+    assert "speko" not in CN_ASR_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.asr
+    assert "speko" not in CN_TTS_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.tts
+    assert "speko_router" not in CN_LLM_VENDORS and "speko_router" not in CN_VENDOR_NAMESPACE.llm
+    assert not hasattr(CNSTTVendors, "speko") and SpekoSTT not in get_args(CNSTT)
+    assert not hasattr(CNTTSVendors, "speko") and SpekoTTS not in get_args(CNTTS)
+    assert not hasattr(CNLLMVendors, "speko_router") and SpekoRouter not in get_args(CNLLM)
+
 
 def test_speech_vendor_regional_catalogs_and_type_unions() -> None:
     assert CN_VENDOR_NAMESPACE.tts["minimax_duplex"] is CNTTSVendors.minimax_duplex is MiniMaxDuplexTTS

@@ -55,6 +55,22 @@ class FishAudioSTT(FishAudioSTTOptions, BaseSTT):
         return {"vendor": "fishaudio", "params": params}
 
 
+class SpekoSTTOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(..., min_length=1, repr=False, description="Speko API key")
+    additional_params: Optional[Dict[str, Any]] = None
+
+
+class SpekoSTT(SpekoSTTOptions, BaseSTT):
+    """Speko ASR for global deployments."""
+
+    def to_config(self) -> Dict[str, Any]:
+        params = dict(self.additional_params or {})
+        params["api_key"] = self.api_key
+        return {"vendor": "speko", "params": params}
+
+
 class SpeechmaticsSTTOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

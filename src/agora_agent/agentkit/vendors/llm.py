@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from ...types.llm_tool import LlmTool
 from .base import BaseLLM, McpServerInput, dump_config_models, ensure_mcp_transport
@@ -485,6 +485,25 @@ class CustomLLM(CustomLLMOptions, BaseLLM):
             config["max_history"] = self.max_history
 
         config["vendor"] = self.vendor or "custom"
+        return config
+
+
+class SpekoRouter(CustomLLM):
+    """Speko Router through its OpenAI-compatible endpoint."""
+
+    api_key: str = Field(..., min_length=1, repr=False, description="Speko API key")
+    model: str = "auto"
+    base_url: str = Field(default="https://router.speko.dev/v1/chat/completions", min_length=1)
+    vendor: Literal["custom"] = "custom"
+    reasoning_effort: Optional[str] = None
+
+    def to_config(self) -> Dict[str, Any]:
+        config = super().to_config()
+        params = config["params"]
+        if self.reasoning_effort is not None:
+            params["reasoning_effort"] = self.reasoning_effort
+        else:
+            params.setdefault("reasoning_effort", "none")
         return config
 
 

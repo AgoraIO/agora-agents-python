@@ -12,7 +12,7 @@ from .base import (
     SampleRate,
 )
 from .avatar import AkoolAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar, LiveAvatarAvatar, LemonSlice, Protoface, Tavus
-from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, VertexAILLM
+from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, SpekoRouter, VertexAILLM
 from .mllm import (
     GEMINI_MLLM_DEFAULT_MODEL,
     GEMINI_MLLM_URL,
@@ -66,6 +66,7 @@ from .stt import (
     RtzrSTT,
     SarvamSTT,
     SmallestAISTT,
+    SpekoSTT,
     SpeechmaticsSTT,
     XaiSTT,
 )
@@ -89,6 +90,7 @@ from .tts import (
     SarvamTTS,
     SmallestAITTS,
     SonioxTTS,
+    SpekoTTS,
     TypecastTTS,
     XaiTTS,
 )
@@ -114,6 +116,7 @@ __all__ = [
     "AmazonBedrock",
     "Dify",
     "CustomLLM",
+    "SpekoRouter",
     "ElevenLabsTTS",
     "MicrosoftTTS",
     "OpenAITTS",
@@ -135,6 +138,7 @@ __all__ = [
     "SarvamTTS",
     "SmallestAITTS",
     "SonioxTTS",
+    "SpekoTTS",
     "GenericTTS",
     "XaiTTS",
     "MicrosoftCNTTS",
@@ -147,6 +151,7 @@ __all__ = [
     "SpeechmaticsSTT",
     "ElevenLabsSTT",
     "FishAudioSTT",
+    "SpekoSTT",
     "QwenSTT",
     "DeepgramSTT",
     "MicrosoftSTT",
