@@ -30,6 +30,7 @@ Used with `agent.with_llm()` for the cascading flow (ASR → LLM → TTS).
 | `AmazonBedrock` | Amazon Bedrock | `access_key`, `secret_key`, `region`, `model` |
 | `Dify` | Dify | `api_key`, `url`, `model` |
 | `CustomLLM` | OpenAI-compatible LLM | `api_key`, `base_url`, `model` |
+| `SpekoRouter` | Speko Router | `api_key` |
 
 ### CN LLM Vendors
 
@@ -74,6 +75,7 @@ Used with `agent.with_tts()`. Each TTS vendor produces audio at a specific sampl
 | `SarvamTTS` | Sarvam | `api_key` | — |
 | `XaiTTS` | xAI | `api_key`, `language` | Configurable |
 | `SonioxTTS` | Soniox | `api_key` | Configurable |
+| `SpekoTTS` | Speko | `api_key`, `sample_rate` | Configurable |
 
 For `RimeTTS`, omitting `credential_mode` selects BYOK validation. Set `credential_mode=CredentialMode.MANAGED` to use managed credentials. See the [RimeTTS vendor reference](../reference/vendors.md#rimetts) for both configurations.
 
@@ -120,6 +122,7 @@ top-level `asr.keywords`. Both vendors also accept `additional_params`, serializ
 | `SpeechmaticsSTT` | Speechmatics | `key`, `language`; deprecated `api_key` remains supported |
 | `ElevenLabsSTT` | ElevenLabs (global) | `api_key`; optional `additional_params` |
 | `FishAudioSTT` | Fish Audio (global) | `api_key`; optional `additional_params` |
+| `SpekoSTT` | Speko (global) | `api_key`; optional `additional_params` |
 | `DeepgramSTT` | Deepgram | `model` for Agora-managed `nova-2`/`nova-3`; `api_key` for BYOK; `language?`, `keyterm?` |
 | `MicrosoftSTT` | Microsoft Azure | `key`, `region`, `language` |
 | `OpenAISTT` | OpenAI | `api_key` |
