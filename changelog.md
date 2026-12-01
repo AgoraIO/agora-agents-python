@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+- Add `interrupt_duration_ms` (120–1200, default 160) and `prefix_padding_ms` (0–5000, default 800) to semantic start-of-speech detection (`pipeline.turn_detection.start_of_speech` with `type: "semantic"`), matching the 20261127 API preview release. The shared `openapi.json`/`openapi.yaml`, the packaged snapshot and the generated `SemanticTurnStart` / `AgentRequest_SemanticTurnStart` TypedDicts now include both fields, and they are validated locally before any request, as for VAD. AgentKit `with_turn_detection` maps them from either `semantic_config` or the flat v3 shape. The SDK injects no defaults.
+
 ## [v3.0.0-alpha.4] — 2026-11-06
 
 - Add `generate_client_token` for front-end token routes. It grants RTC and RTM only, with no ConvoAI service, so client tokens cannot authenticate ConvoAI REST calls. It accepts a numeric UID or a string user account.

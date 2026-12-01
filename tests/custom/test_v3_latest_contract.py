@@ -142,6 +142,63 @@ def test_campaign_contact_count_boundaries_and_body_size():
         validate_write("POST", path, body)
 
 
+START_OF_SPEECH_WRITES = [
+    ("POST", "agents", lambda start: {"agent_name": "x", "pipeline": {"mode": "cascaded", "turn_detection": {"start_of_speech": start}}}),
+    ("POST", "sessions/ephemeral", lambda start: {"agent": {"pipeline": {"mode": "cascaded", "turn_detection": {"start_of_speech": start}}}, "transport": {"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}}),
+    ("PATCH", "agents/a", lambda start: {"pipeline": {"turn_detection": {"start_of_speech": start}}}),
+]
+
+
+@pytest.mark.parametrize("method,tail,wrap", START_OF_SPEECH_WRITES)
+@pytest.mark.parametrize("kind", ["semantic", "vad"])
+@pytest.mark.parametrize("field,valid,invalid", [
+    ("interrupt_duration_ms", (120, 160, 1200, None), (119, 1201, 160.5, "160", True)),
+    ("prefix_padding_ms", (0, 800, 5000, None), (-1, 5001, 800.5, "800", True)),
+])
+def test_start_of_speech_interrupt_and_prefix_padding_ranges(method, tail, wrap, kind, field, valid, invalid):
+    path = "/conversational-ai/v1/projects/p/" + tail
+    for value in valid:
+        validate_write(method, path, wrap({"type": kind, field: value}))
+    for value in invalid:
+        with pytest.raises(ValueError):
+            validate_write(method, path, wrap({"type": kind, field: value}))
+
+
+def test_semantic_start_of_speech_schema_matches_vad_shape():
+    from agora_agent.v3 import types as T
+    schemas = json.loads((Path(__file__).resolve().parents[2] / "openapi.json").read_text())["components"]["schemas"]
+    for prefix in ("", "AgentRequest_"):
+        semantic = schemas[prefix + "SemanticTurnStart"]["properties"]
+        vad = schemas[prefix + "VadTurnStart"]["properties"]
+        assert list(semantic) == list(vad) == ["type", "interrupt_duration_ms", "speaking_interrupt_duration_ms", "prefix_padding_ms"]
+        for field in ("interrupt_duration_ms", "prefix_padding_ms"):
+            assert semantic[field] == vad[field]
+        annotations = getattr(T, prefix + "SemanticTurnStart").__annotations__
+        assert {"interrupt_duration_ms", "prefix_padding_ms"} <= set(annotations)
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.asyncio
+async def test_semantic_start_of_speech_sent_and_out_of_range_rejected_before_network(async_):
+    requests = []
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"agent_id": "a", "agent_name": "x"})
+    client = make_client(handler, async_)
+    start = {"type": "semantic", "interrupt_duration_ms": 200, "prefix_padding_ms": 1000}
+    result = client.v3.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": start}})
+    if async_:
+        await result
+    assert json.loads(requests[-1].content)["pipeline"]["turn_detection"]["start_of_speech"] == start
+    for invalid in ({"interrupt_duration_ms": 100}, {"prefix_padding_ms": 6000}):
+        count = len(requests)
+        with pytest.raises(ValueError, match="outside its supported range|does not match"):
+            result = client.v3.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": {"type": "semantic", **invalid}}})
+            if async_:
+                await result
+        assert len(requests) == count
+
+
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
 async def test_no_body_operations_do_not_accept_hidden_write_body(async_):

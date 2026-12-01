@@ -24,6 +24,7 @@ from agora_agent import (
     secret_ref,
 )
 from agora_agent.agentkit.v3 import build_body, module
+from agora_agent.v3.contract import validate_write
 
 OPERATIONS = [
     ("agents", "create", {"agent_name": "Support"}, "POST", "agents", {"agent_name": "Support"}),
@@ -259,6 +260,19 @@ def test_real_turn_interruption_greeting_and_silence_mapping():
     assert body["pipeline"]["silence_config"]["enabled"] is True
     disabled = build_body(agent.with_interruption({"enable": False, "disabled_config": {"strategy": "ignore"}}))
     assert disabled["pipeline"]["turn_detection"]["interruption"] == {"mode": "off", "when_off": "ignore"}
+
+
+@pytest.mark.parametrize("start_of_speech", [
+    {"mode": "semantic", "semantic_config": {"interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600}},
+    {"type": "semantic", "interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600},
+])
+def test_semantic_start_of_speech_mapping(start_of_speech):
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+    agent = configured(client).with_turn_detection({"config": {"start_of_speech": start_of_speech}})
+    body = build_body(agent, "semantic")
+    assert body["pipeline"]["turn_detection"]["start_of_speech"] == {
+        "type": "semantic", "interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600}
+    validate_write("POST", "/conversational-ai/v1/projects/p/agents", body)
 
 
 @pytest.mark.parametrize("name,definition", [("Bad", {"type": "str"}), ("x", {"type": "string"}), ("x", {"type": "bool", "extract": True}), ("x", {"type": "str", "extract": True, "description": " "})])

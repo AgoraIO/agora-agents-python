@@ -445,7 +445,9 @@ class SemanticTurnEnd(TypedDict, total=False):
 
 class SemanticTurnStart(TypedDict, total=False):
     type: Required[Literal['semantic']]
+    interrupt_duration_ms: Union[int, None]
     speaking_interrupt_duration_ms: Union[int, None]
+    prefix_padding_ms: Union[int, None]
 
 class SessionAgentOverridesPatch(TypedDict, total=False):
     messages: List[Message]
@@ -807,7 +809,9 @@ class AgentRequest_SemanticTurnEnd(TypedDict, total=False):
 
 class AgentRequest_SemanticTurnStart(TypedDict, total=False):
     type: Required[Literal['semantic']]
+    interrupt_duration_ms: Union[int, None]
     speaking_interrupt_duration_ms: Union[int, None]
+    prefix_padding_ms: Union[int, None]
 
 class AgentRequest_SilenceConfig(TypedDict, total=False):
     enabled: Required[bool]

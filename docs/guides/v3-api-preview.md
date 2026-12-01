@@ -210,6 +210,18 @@ The central mapper reuses existing vendor configs. LLM instructions and greeting
 
 For cascaded deployment, `with_turn_detection({"language": "de-DE"})` sets `pipeline.asr.language`; otherwise the configured vendor language is used. AssemblyAI, Google, Microsoft, Sarvam and Speechmatics retain the provider language separately in `params.language`. Ares defaults to `en-US`. An explicit interaction language without an STT vendor uses the existing managed `ares` fallback, without inventing a URL; managed modules omit URLs and let the server select the endpoint. A partial builder with neither STT nor an interaction language keeps ASR absent.
 
+`pipeline.turn_detection.start_of_speech` accepts `interrupt_duration_ms` (120–1200, server default 160; shorter speech is ignored) and `prefix_padding_ms` (0–5000, server default 800; audio kept from before the detected start so speech is not clipped) for both `type: "vad"` and `type: "semantic"`. Through the builder, pass either the v2 nested form or the flat v3 form; both map to the same wire shape:
+
+```python
+agent = agent.with_turn_detection({"config": {"start_of_speech": {
+    "mode": "semantic",
+    "semantic_config": {"interrupt_duration_ms": 240, "prefix_padding_ms": 600},
+}}})
+# -> {"start_of_speech": {"type": "semantic", "interrupt_duration_ms": 240, "prefix_padding_ms": 600}}
+```
+
+Out-of-range values raise `V3ValidationError` before any request. The SDK sends only the fields you set; omitted fields use the server defaults.
+
 | Constraint | Current behavior |
 |---|---|
 | Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, labels, RTC, pipeline IDs, parameters other than `silence_config` |
