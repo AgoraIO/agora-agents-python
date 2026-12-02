@@ -24,6 +24,7 @@ from agora_agent import (
     secret_ref,
 )
 from agora_agent.agentkit.v3 import build_body, module
+from agora_agent.v3.contract import validate_write
 
 OPERATIONS = [
     ("agents", "create", {"agent_name": "Support"}, "POST", "agents", {"agent_name": "Support"}),
@@ -241,6 +242,20 @@ def test_redeploy_recursively_clears_readable_fields_and_writeonly_key():
     assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed", "fields": None}
 
 
+def test_end_of_speech_max_wait_accepts_no_timeout_sentinel():
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+
+    def turn(max_wait):
+        agent = configured(client).with_turn_detection({"config": {
+            "end_of_speech": {"mode": "semantic", "semantic_config": {"max_wait_ms": max_wait}}}})
+        return build_body(agent)["pipeline"]["turn_detection"]
+
+    assert turn(-1)["end_of_speech"]["max_wait_ms"] == -1
+    assert turn(500)["end_of_speech"]["max_wait_ms"] == 500
+    with pytest.raises(UnsupportedFieldError, match="end_of_speech.max_wait_ms"):
+        turn(499)
+
+
 def test_real_turn_interruption_greeting_and_silence_mapping():
     client = make_client(lambda _: pytest.fail("pure mapping"))
     agent = (configured(client)
@@ -259,6 +274,19 @@ def test_real_turn_interruption_greeting_and_silence_mapping():
     assert body["pipeline"]["silence_config"]["enabled"] is True
     disabled = build_body(agent.with_interruption({"enable": False, "disabled_config": {"strategy": "ignore"}}))
     assert disabled["pipeline"]["turn_detection"]["interruption"] == {"mode": "off", "when_off": "ignore"}
+
+
+@pytest.mark.parametrize("start_of_speech", [
+    {"mode": "semantic", "semantic_config": {"interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600}},
+    {"type": "semantic", "interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600},
+])
+def test_semantic_start_of_speech_mapping(start_of_speech):
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+    agent = configured(client).with_turn_detection({"config": {"start_of_speech": start_of_speech}})
+    body = build_body(agent, "semantic")
+    assert body["pipeline"]["turn_detection"]["start_of_speech"] == {
+        "type": "semantic", "interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600}
+    validate_write("POST", "/conversational-ai/v1/projects/p/agents", body)
 
 
 @pytest.mark.parametrize("name,definition", [("Bad", {"type": "str"}), ("x", {"type": "string"}), ("x", {"type": "bool", "extract": True}), ("x", {"type": "str", "extract": True, "description": " "})])
