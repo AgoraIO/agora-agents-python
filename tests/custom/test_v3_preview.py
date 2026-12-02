@@ -242,6 +242,20 @@ def test_redeploy_recursively_clears_readable_fields_and_writeonly_key():
     assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed", "fields": None}
 
 
+def test_end_of_speech_max_wait_accepts_no_timeout_sentinel():
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+
+    def turn(max_wait):
+        agent = configured(client).with_turn_detection({"config": {
+            "end_of_speech": {"mode": "semantic", "semantic_config": {"max_wait_ms": max_wait}}}})
+        return build_body(agent)["pipeline"]["turn_detection"]
+
+    assert turn(-1)["end_of_speech"]["max_wait_ms"] == -1
+    assert turn(500)["end_of_speech"]["max_wait_ms"] == 500
+    with pytest.raises(UnsupportedFieldError, match="end_of_speech.max_wait_ms"):
+        turn(499)
+
+
 def test_real_turn_interruption_greeting_and_silence_mapping():
     client = make_client(lambda _: pytest.fail("pure mapping"))
     agent = (configured(client)

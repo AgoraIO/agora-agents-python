@@ -245,7 +245,9 @@ def _turn(config, interruption, errors):
                 flat.update(value)
             else:
                 flat[field] = value
-        if flat.get("max_wait_ms", 500) < 500:
+        max_wait = flat.get("max_wait_ms")
+        # -1 means wait with no timeout; otherwise the API floor is 500 ms.
+        if key == "end_of_speech" and isinstance(max_wait, (int, float)) and max_wait != -1 and max_wait < 500:
             errors.append("turn_detection.end_of_speech.max_wait_ms")
         result[key] = flat
     if nested:
