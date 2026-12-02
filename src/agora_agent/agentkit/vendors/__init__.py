@@ -14,12 +14,16 @@ from .base import (
 from .avatar import AkoolAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar, LiveAvatarAvatar, LemonSlice, Protoface, Tavus
 from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, VertexAILLM
 from .mllm import (
+    GEMINI_EAP_MLLM_MODELS,
+    GEMINI_EAP_PREVIEW_FEATURE,
+    GEMINI_LIVE_MODEL_TABLE,
     GEMINI_MLLM_DEFAULT_MODEL,
     GEMINI_MLLM_URL,
     GEMINI_THINKING_LEVELS,
     AzureOpenAIRealtime,
     GeminiLive,
     GeminiLiveModels,
+    GeminiLiveModelSpec,
     GeminiThinkingLevel,
     OpenAIGPTLive,
     OpenAIRealtime,
@@ -179,6 +183,10 @@ __all__ = [
     "GeminiThinkingLevel",
     "GEMINI_MLLM_DEFAULT_MODEL",
     "GEMINI_MLLM_URL",
+    "GEMINI_EAP_MLLM_MODELS",
+    "GEMINI_EAP_PREVIEW_FEATURE",
+    "GEMINI_LIVE_MODEL_TABLE",
+    "GeminiLiveModelSpec",
     "GEMINI_THINKING_LEVELS",
     "QwenOmni",
     "VertexAI",

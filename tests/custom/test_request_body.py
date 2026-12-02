@@ -10,6 +10,7 @@ Covers:
   Scenario 6  — Mixed preset + BYOK (6a ASR preset + BYOK LLM/TTS, 6b TTS preset + BYOK LLM/ASR)
   Scenario 7  — Pipeline ID (7b shape with BYOK LLM, 7c empty properties)
   Scenario 8  — MLLM mode (8a start call, 8b/8c agent-level greeting wins/vendor wins)
+  Scenario 9  — MLLM enable flag (advanced_features.enable_mllm, never mllm.enable)
   BYOK vendor coverage matrix (all STT, LLM, TTS vendors)
   Preset coverage matrix (all inferred presets)
 """
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
-from typing import Type, Union
+from typing import Any, Dict, List, Type, Union
 
 import httpx
 import pytest
@@ -55,6 +56,7 @@ from agora_agent import (
     FishAudioTTS,
     Gemini,
     GeminiLive,
+    GeminiSTT,
     GoogleSTT,
     GoogleTTS,
     Groq,
@@ -76,7 +78,14 @@ from agora_agent import (
     XaiGrok,
 )
 from agora_agent.agentkit import AgentSession
+from agora_agent.agentkit.debug import redact_secrets
+from agora_agent.agentkit.preview import PREVIEW_API_BASE_URL, PREVIEW_FEATURE_HEADER
 from agora_agent.agentkit.presets import resolve_session_presets
+from agora_agent.agentkit.vendors import GeminiLiveModels
+from agora_agent.agentkit.vendors.base import BaseMLLM
+from agora_agent.agents.types.start_agents_request_properties_advanced_features import (
+    StartAgentsRequestPropertiesAdvancedFeatures,
+)
 from agora_agent.cn import MiniMaxDuplexTTS, QwenOmni, QwenSTT, StepFunSTT
 from agora_agent.types.speechmatics_asr_params import SpeechmaticsAsrParams
 
@@ -1351,8 +1360,8 @@ def test_byok_azure_openai_realtime_mllm_params() -> None:
 
     props = build_properties(agent)
 
+    assert props["advanced_features"] == {"enable_mllm": True}
     assert props["mllm"] == {
-        "enable": True,
         "url": "AZURE_URL",
         "api_key": "APIKEY",
         "messages": [
@@ -1403,8 +1412,8 @@ def test_byok_qwen_omni_mllm_allows_omitting_turn_detection() -> None:
 
     props = build_properties(agent)
 
+    assert props["advanced_features"] == {"enable_mllm": True}
     assert props["mllm"] == {
-        "enable": True,
         "vendor": "qwen_omni",
         "url": "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
         "api_key": "xxxxxxxx",
@@ -1566,12 +1575,12 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
     assert str(request.url).startswith("https://api-us-west-1.agora.io/")
     props = json.loads(request.content)["properties"]
     assert props["mllm"]["mcp_servers"] == servers
-    assert props["llm"] is None
-    assert props["advanced_features"]["enable_tools"] is True
+    assert "llm" not in props
+    assert props["advanced_features"] == {"enable_tools": True, "enable_mllm": True}
     assert props["parameters"]["silence_config"] == silence
     assert props["mllm"]["params"]["prompt"] == "Be brief"
     assert "alpha_selector" not in props["mllm"]["params"]
-    assert props["mllm"]["enable"] is True
+    assert "enable" not in props["mllm"]
     assert "turn_detection" not in props
     assert "mcp_servers" not in props["mllm"]["params"]
     assert "silence_config" not in props["mllm"]["params"]
@@ -1667,3 +1676,225 @@ def test_cn_agent_preserves_duplex_and_stepfun_in_generated_properties() -> None
     assert props["tts"] == tts.to_config()
     assert props["asr"] == {"vendor": "stepfun", "params": {"api_key": "step-key"}, "language": "zh-CN"}
     assert "minimax_speech_2_8_turbo" not in props.get("preset", [])
+
+
+# ---------------------------------------------------------------------------
+# Scenario 9 — MLLM enable flag
+#
+# MLLM is enabled through ``advanced_features.enable_mllm``, never ``mllm.enable``.
+# Live A/B tests showed that when ``mllm.enable`` is in the join body (alone or
+# together with ``advanced_features.enable_mllm``) RTM ``message.metrics`` never
+# arrive. Audio and transcripts are unaffected, so the SDK must never send it.
+# ---------------------------------------------------------------------------
+
+MLLM_API_KEY = "test-mllm-api-key"
+
+
+class _MllmRecorder(httpx.MockTransport):
+    def __init__(self) -> None:
+        self.requests: List[httpx.Request] = []
+        super().__init__(self._handle)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return httpx.Response(200, json={"agent_id": "agent-1"})
+
+
+class _RawEnableMLLM(BaseMLLM):
+    """A custom vendor whose raw config still carries the old ``enable`` flag."""
+
+    def to_config(self) -> Dict[str, Any]:
+        return {"enable": True, "vendor": "openai", "api_key": MLLM_API_KEY, "params": {"model": "gpt-realtime"}}
+
+
+def _mllm_start(agent_factory, area: Area = Area.US, debug: bool = False) -> httpx.Request:
+    recorder = _MllmRecorder()
+    client = Agora(
+        area=area, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=httpx.Client(transport=recorder)
+    )
+    agent_factory(Agent(client=client)).create_session(
+        name="enable-fix", channel="enable-fix-channel", agent_uid="1", remote_uids=["100"], debug=debug
+    ).start()
+    assert len(recorder.requests) == 1
+    return recorder.requests[0]
+
+
+def _mllm_properties(request: httpx.Request) -> Dict[str, Any]:
+    return json.loads(request.content)["properties"]
+
+
+MLLM_ENABLE_VENDORS = {
+    "gemini-ga": lambda: GeminiLive(api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_38),
+    "gemini-ga-extended-thinking": lambda: GeminiLive(
+        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_38_EXTENDED_THINKING, thinking_level="low"
+    ),
+    "gemini-eap-4-live": lambda: GeminiLive(api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4),
+    "gemini-eap-4-live-thinking": lambda: GeminiLive(
+        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4, thinking_level="high"
+    ),
+    "gemini-eap-4-live-translate": lambda: GeminiLive(
+        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4_TRANSLATE, translate_to="es"
+    ),
+    "openai-realtime": lambda: OpenAIRealtime(api_key=MLLM_API_KEY),
+    "openai-gpt-live": lambda: OpenAIGPTLive(api_key=MLLM_API_KEY),
+    "azure-openai-realtime": lambda: AzureOpenAIRealtime(
+        url="wss://azure.example/realtime", api_key=MLLM_API_KEY, turn_detection={"mode": "server_vad"}
+    ),
+    "xai-grok": lambda: XaiGrok(api_key=MLLM_API_KEY),
+    "vertex-ai": lambda: VertexAI(
+        model="gemini-live", project_id="project", location="us-central1", adc_credentials_string="{}"
+    ),
+    "raw-config-with-enable": lambda: _RawEnableMLLM(),
+}
+
+
+@pytest.mark.parametrize("vendor", sorted(MLLM_ENABLE_VENDORS))
+def test_every_mllm_vendor_sends_enable_mllm_and_never_mllm_enable(vendor: str) -> None:
+    properties = _mllm_properties(_mllm_start(lambda agent: agent.with_mllm(MLLM_ENABLE_VENDORS[vendor]())))
+
+    assert properties["advanced_features"] == {"enable_mllm": True}
+    assert "enable" not in properties["mllm"]
+    for absent in ("asr", "llm", "tts"):
+        assert absent not in properties
+
+
+def test_cn_mllm_vendor_sends_enable_mllm_and_never_mllm_enable() -> None:
+    properties = _mllm_properties(
+        _mllm_start(lambda agent: agent.with_mllm(QwenOmni(api_key=MLLM_API_KEY, url="wss://qwen.example/realtime")), Area.CN)
+    )
+
+    assert properties["advanced_features"] == {"enable_mllm": True}
+    assert "enable" not in properties["mllm"]
+
+
+def test_raw_mllm_enable_is_dropped_from_builder_and_session_paths() -> None:
+    agent = Agent(client=Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE)).with_mllm(_RawEnableMLLM())
+    properties = agent.to_properties(channel="c", agent_uid="1", remote_uids=["100"], token="rtc-token")
+
+    assert properties.mllm is not None and properties.mllm.enable is None
+    assert properties.advanced_features is not None and properties.advanced_features.enable_mllm is True
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {"enable_rtm": True},
+        {"enable_rtm": True, "enable_mllm": False},
+        StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True),
+        StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True, enable_mllm=False),
+    ],
+    ids=["dict", "dict-with-false", "model", "model-with-false"],
+)
+def test_enable_mllm_merges_with_caller_advanced_features(features: Any) -> None:
+    properties = _mllm_properties(
+        _mllm_start(lambda agent: agent.with_advanced_features(features).with_mllm(OpenAIRealtime(api_key=MLLM_API_KEY)))
+    )
+
+    assert properties["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
+    assert properties["parameters"]["data_channel"] == "rtm"
+    assert "enable" not in properties["mllm"]
+
+
+def test_enable_mllm_merges_regardless_of_builder_order() -> None:
+    properties = _mllm_properties(
+        _mllm_start(
+            lambda agent: agent.with_mllm(GeminiLive(api_key=MLLM_API_KEY))
+            .with_advanced_features({"enable_rtm": True})
+            .with_tools()
+        )
+    )
+
+    assert properties["advanced_features"] == {"enable_rtm": True, "enable_tools": True, "enable_mllm": True}
+
+
+def test_builder_keeps_the_caller_advanced_features_unchanged() -> None:
+    agent = Agent(client=Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE))
+    features = StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True)
+    agent = agent.with_advanced_features(features).with_mllm(OpenAIRealtime(api_key=MLLM_API_KEY))
+
+    assert agent.advanced_features == StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True)
+    assert agent.mllm is not None and "enable" not in agent.mllm
+
+
+def _mllm_cascading(agent: Agent) -> Agent:
+    return (
+        agent.with_stt(GeminiSTT(api_key=MLLM_API_KEY, model="gemini-3.7-transcribe-live", language="en-US"))
+        .with_llm(Gemini(api_key=MLLM_API_KEY, model="gemini-2.0-flash"))
+        .with_tts(GoogleTTS(key=MLLM_API_KEY, voice_name="en-US-Chirp3-HD-Charon", language_code="en-US"))
+    )
+
+
+def test_mllm_cascading_path_never_gets_enable_mllm() -> None:
+    properties = _mllm_properties(_mllm_start(_mllm_cascading))
+
+    assert "advanced_features" not in properties
+    assert "mllm" not in properties
+    for present in ("asr", "llm", "tts"):
+        assert present in properties
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {"enable_rtm": True, "enable_mllm": True},
+        StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True, enable_mllm=True),
+    ],
+    ids=["dict", "model"],
+)
+def test_mllm_cascading_path_keeps_caller_flags_and_drops_enable_mllm(features: Any) -> None:
+    properties = _mllm_properties(_mllm_start(lambda agent: _mllm_cascading(agent.with_advanced_features(features))))
+
+    assert properties["advanced_features"] == {"enable_rtm": True}
+    assert "mllm" not in properties
+
+
+def test_mllm_cascading_path_omits_advanced_features_left_empty() -> None:
+    properties = _mllm_properties(_mllm_start(lambda agent: _mllm_cascading(agent.with_advanced_features({"enable_mllm": True}))))
+
+    assert "advanced_features" not in properties
+
+
+@pytest.mark.parametrize("model", [GeminiLiveModels.LIVE_4, GeminiLiveModels.LIVE_4_TRANSLATE])
+def test_eap_models_route_to_preview_with_the_ga_body_apart_from_model(model: str) -> None:
+    def factory(model_name: str):
+        return lambda agent: agent.with_advanced_features({"enable_rtm": True}).with_mllm(
+            GeminiLive(api_key=MLLM_API_KEY, model=model_name)
+        )
+
+    ga = _mllm_start(factory(GeminiLiveModels.LIVE_38))
+    eap = _mllm_start(factory(model))
+
+    assert str(eap.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+    assert eap.headers[PREVIEW_FEATURE_HEADER] == "gemini"
+    assert PREVIEW_FEATURE_HEADER not in ga.headers
+    assert not str(ga.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+
+    ga_body = json.loads(ga.content)
+    eap_body = json.loads(eap.content)
+    assert eap_body["properties"]["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
+    assert "enable" not in eap_body["properties"]["mllm"]
+    assert eap_body["properties"]["mllm"]["params"]["model"] == model
+    eap_body["properties"]["mllm"]["params"]["model"] = GeminiLiveModels.LIVE_38
+    for body in (ga_body, eap_body):
+        body["properties"].pop("token")
+    assert eap_body == ga_body
+
+
+def _mllm_debug_body(output: str) -> Dict[str, Any]:
+    prefix = "[Agora Debug] Request body: "
+    lines = [line for line in output.splitlines() if line.startswith(prefix)]
+    assert len(lines) == 1, output
+    return json.loads(lines[0][len(prefix) :])
+
+
+@pytest.mark.parametrize("vendor", ["gemini-ga", "gemini-eap-4-live", "openai-realtime", "raw-config-with-enable"])
+def test_debug_output_equals_the_wire_body(vendor: str, capsys: pytest.CaptureFixture[str]) -> None:
+    request = _mllm_start(
+        lambda agent: agent.with_advanced_features({"enable_rtm": True}).with_mllm(MLLM_ENABLE_VENDORS[vendor]()),
+        debug=True,
+    )
+    printed = _mllm_debug_body(capsys.readouterr().out)
+
+    assert printed == redact_secrets(json.loads(request.content))
+    assert printed["properties"]["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
+    assert "enable" not in printed["properties"]["mllm"]

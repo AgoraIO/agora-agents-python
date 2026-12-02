@@ -190,7 +190,13 @@ def strip_inferred_preset_fields(properties: typing.Dict[str, typing.Any], infer
     if tts and "_minimax_preset_model" in tts:
         tts = {k: v for k, v in tts.items() if k != "_minimax_preset_model"}
 
-    return {**properties, "asr": asr, "llm": llm, "tts": tts}
+    # Absent categories stay absent: writing None here would serialize as an
+    # explicit null, which Go and TypeScript never send.
+    resolved = {key: value for key, value in properties.items() if key not in {"asr", "llm", "tts"}}
+    for key, value in (("asr", asr), ("llm", llm), ("tts", tts)):
+        if value is not None:
+            resolved[key] = value
+    return resolved
 
 
 def resolve_session_presets(
