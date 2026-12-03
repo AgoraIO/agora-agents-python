@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [v2.17.0] — 2026-12-03
+
+### Added
+
+- **Speko speech providers** — Added global `SpekoSTT` and `SpekoTTS` for Engine v2.17. Both require a Speko API key, and TTS also requires a sample rate. ASR language follows the agent's turn-detection configuration.
+- **Speko LLM** — Added global `SpekoLLM` for the OpenAI-compatible Speko Router endpoint. It defaults to model `auto` with `reasoning_effort="none"`. The generated LLM configuration also accepts `reasoning_effort`.
+
 ## [v2.16.0] — 2026-12-03
 
 ### Added

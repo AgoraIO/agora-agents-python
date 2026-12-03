@@ -22,6 +22,7 @@ CN_ASR_VENDORS: typing.Tuple[str, ...] = (
 GLOBAL_ASR_VENDORS: typing.Tuple[str, ...] = (
     "elevenlabs",
     "fishaudio",
+    "speko",
     "ares",
     "deepgram",
     "microsoft",
@@ -50,6 +51,7 @@ CN_TTS_VENDORS: typing.Tuple[str, ...] = (
 )
 GLOBAL_TTS_VENDORS: typing.Tuple[str, ...] = (
     "soniox",
+    "speko",
     "gemini",
     "microsoft",
     "elevenlabs",
@@ -96,6 +98,7 @@ GLOBAL_LLM_VENDORS: typing.Tuple[str, ...] = (
     "bedrock",
     "dify",
     "custom",
+    "speko",
 )
 
 CN_AVATAR_VENDORS: typing.Tuple[str, ...] = ("sensetime", "spatius")

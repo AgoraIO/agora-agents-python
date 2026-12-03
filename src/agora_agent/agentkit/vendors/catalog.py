@@ -14,6 +14,7 @@ from .llm import (
     Gemini,
     Groq,
     OpenAI,
+    SpekoLLM,
     VertexAILLM,
 )
 from .mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
@@ -31,6 +32,7 @@ from .stt import (
     RtzrSTT,
     SarvamSTT,
     SmallestAISTT,
+    SpekoSTT,
     SpeechmaticsSTT,
     XaiSTT,
 )
@@ -53,6 +55,7 @@ from .tts import (
     SarvamTTS,
     SonioxTTS,
     SmallestAITTS,
+    SpekoTTS,
     TypecastTTS,
     XaiTTS,
 )
@@ -79,6 +82,7 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
     asr={
         "elevenlabs": ElevenLabsSTT,
         "fishaudio": FishAudioSTT,
+        "speko": SpekoSTT,
         "ares": AresSTT,
         "deepgram": DeepgramSTT,
         "microsoft": MicrosoftSTT,
@@ -103,6 +107,7 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
         "bedrock": AmazonBedrock,
         "dify": Dify,
         "custom": CustomLLM,
+        "speko": SpekoLLM,
     },
     mllm={
         "openai": OpenAIRealtime,
@@ -114,6 +119,7 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
     },
     tts={
         "soniox": SonioxTTS,
+        "speko": SpekoTTS,
         "gemini": GeminiTTS,
         "microsoft": MicrosoftTTS,
         "elevenlabs": ElevenLabsTTS,

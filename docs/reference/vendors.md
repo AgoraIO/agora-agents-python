@@ -20,7 +20,7 @@ Construct vendors directly from `agora_agent`, then bind a client with `Agent(cl
 
 | Area | STT classes | LLM classes | MLLM classes | TTS classes | Avatar classes |
 |---|---|---|---|---|---|
-| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
+| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `SpekoSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM`, `SpekoLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `SpekoTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
 | `Area.CN` | `QwenSTT`, `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
 
 Global example:
@@ -213,6 +213,19 @@ The SDK also includes named helpers for the remaining Agora-supported LLM provid
 | `AmazonBedrock` | Amazon Bedrock | `access_key`, `secret_key`, `region`, `model` |
 | `Dify` | Dify | `api_key`, `url`, `model`, `user?`, `conversation_id?` |
 | `CustomLLM` | OpenAI-compatible LLM | `api_key`, `model`, `base_url` |
+
+### `SpekoLLM`
+
+Speko Router uses `vendor="custom"` and `style="openai"` in the REST request. The SDK defaults to `https://router.speko.dev/v1/chat/completions` with model `auto` and sets `params.reasoning_effort` to `none` for low-latency voice interactions.
+
+Pass `base_url` or `model` to override the defaults. Set `reasoning_effort` directly or through `params`. The named option takes precedence when both are set.
+
+<!-- snippet: executable -->
+```python
+from agora_agent import SpekoLLM
+
+llm = SpekoLLM(api_key="your-speko-key")
+```
 
 ---
 
@@ -427,6 +440,17 @@ from agora_agent import SonioxTTS
 tts = SonioxTTS(api_key='your-soniox-key')
 ```
 
+### `SpekoTTS`
+
+Speko TTS sends `vendor="speko"`. Provide an `api_key` and a `sample_rate` in Hz. Optional `skip_patterns` goes on the `tts` object, and `additional_params` goes under `tts.params`. The explicit key and rate override matching entries in `additional_params`.
+
+<!-- snippet: executable -->
+```python
+from agora_agent import SpekoTTS
+
+tts = SpekoTTS(api_key="your-speko-key", sample_rate=24000)
+```
+
 ### `MistralTTS`
 
 | Parameter | Type | Required | Default | Description |
@@ -564,6 +588,17 @@ Global Fish Audio ASR provider (`asr.vendor: "fishaudio"`). The explicit key tak
 from agora_agent import FishAudioSTT
 
 stt = FishAudioSTT(api_key="your-fishaudio-key")
+```
+
+### `SpekoSTT`
+
+Speko ASR sends `vendor="speko"` and requires an `api_key`. The explicit key overrides any key in `additional_params`. Set `turn_detection.language` on the agent to choose the ASR language.
+
+<!-- snippet: executable -->
+```python
+from agora_agent import SpekoSTT
+
+stt = SpekoSTT(api_key="your-speko-key")
 ```
 
 ### `SpeechmaticsSTT`

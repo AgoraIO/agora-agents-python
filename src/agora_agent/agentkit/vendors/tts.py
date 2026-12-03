@@ -8,6 +8,27 @@ from .base import BaseTTS, CartesiaSampleRate, ElevenLabsSampleRate, GoogleTTSSa
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
+class SpekoTTSOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(..., min_length=1, repr=False, description="Speko API key")
+    sample_rate: int = Field(..., gt=0, description="Output sample rate in Hz")
+    additional_params: Optional[Dict[str, Any]] = None
+    skip_patterns: Optional[List[int]] = None
+
+
+class SpekoTTS(SpekoTTSOptions, BaseTTS):
+    """Speko TTS for global deployments."""
+
+    def to_config(self) -> Dict[str, Any]:
+        params = dict(self.additional_params or {})
+        params.update({"api_key": self.api_key, "sample_rate": self.sample_rate})
+        config: Dict[str, Any] = {"vendor": "speko", "params": params}
+        if self.skip_patterns is not None:
+            config["skip_patterns"] = self.skip_patterns
+        return config
+
+
 class SonioxTTSOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
