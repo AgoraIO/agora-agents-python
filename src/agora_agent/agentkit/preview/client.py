@@ -18,9 +18,10 @@ import httpx
 from ...agent_management.client import AgentManagementClient, AsyncAgentManagementClient
 from ...agents.client import AgentsClient, AsyncAgentsClient
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
+from ..vendors.mllm import GEMINI_EAP_PREVIEW_FEATURE, gemini_live_preview_feature
 
 #: Base URL that serves the preview providers.
-PREVIEW_API_BASE_URL = "https://partner.ai.agora.io/preview/api/conversational-ai-agent"
+PREVIEW_API_BASE_URL = "https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent"
 
 #: Request header that opts a request into a preview provider family.
 #:
@@ -37,6 +38,8 @@ class PreviewFeatures:
     vendors on the preview endpoint.
     """
 
+    #: Gemini Live EAP models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
+    GEMINI = GEMINI_EAP_PREVIEW_FEATURE
     #: Legacy Gemini gate retained for compatibility. ASR, Live, and TTS use production.
     GEMINI_LIVE = "gemini-live"
     LIVE_MODELS = "live-models"
@@ -158,6 +161,12 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
         if not isinstance(vendor, str):
             continue
         feature = vendors.get(vendor)
+        if feature is not None and feature not in features:
+            features.append(feature)
+    mllm = properties.get("mllm")
+    if isinstance(mllm, dict) and mllm.get("vendor") == "gemini":
+        params = mllm.get("params")
+        feature = gemini_live_preview_feature(params.get("model")) if isinstance(params, dict) else None
         if feature is not None and feature not in features:
             features.append(feature)
     return features

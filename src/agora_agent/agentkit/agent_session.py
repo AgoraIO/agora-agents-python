@@ -1,3 +1,4 @@
+import json
 import typing
 import warnings
 
@@ -34,7 +35,7 @@ from .avatar_types import (
     validate_avatar_config,
     validate_tts_sample_rate,
 )
-from .debug import redact_secrets
+from .debug import redact_headers, redact_secrets, redact_url
 from .presets import (
     get_preset_category,
     infer_asr_preset,
@@ -45,6 +46,10 @@ from .presets import (
 )
 from .preview.client import create_preview_session_clients, required_preview_features
 from .token import _parse_numeric_uid, generate_convo_ai_token
+
+# The generated client's sentinel for an omitted body field. Passing None
+# instead serializes an explicit null.
+_OMIT = typing.cast(typing.Any, ...)
 
 
 class _AgentSessionRequiredOptions(typing.TypedDict, total=True):
@@ -225,6 +230,46 @@ class _AgentSessionBase:
         )
         return {"Authorization": f"agora token={token}"}
 
+    def _print_debug_start_request(
+        self,
+        start_body: typing.Dict[str, typing.Any],
+        request_options: typing.Optional[typing.Dict[str, typing.Any]],
+    ) -> None:
+        """Print the start request as it goes on the wire, with secrets redacted.
+
+        The body and headers are built with the generated client's own helpers,
+        so omitted fields stay omitted and the printed body matches the sent one.
+        Body and headers are printed as JSON.
+        """
+        from ..core.http_client import get_request_body
+        from ..core.jsonable_encoder import jsonable_encoder
+        from ..core.remove_none_from_dict import remove_none_from_dict
+
+        body, _ = get_request_body(
+            json=start_body,
+            data=None,
+            request_options=typing.cast(typing.Any, request_options),
+            omit=_OMIT,
+        )
+        print("[Agora Debug] Starting agent session...")
+        wrapper = getattr(getattr(self._agents, "_raw_client", None), "_client_wrapper", None)
+        if wrapper is not None:
+            url = f"{wrapper.get_base_url()}/v2/projects/{self._app_id}/join"
+            headers = jsonable_encoder(
+                remove_none_from_dict(
+                    {
+                        **wrapper.get_headers(),
+                        "content-type": "application/json",
+                        **((request_options or {}).get("additional_headers") or {}),
+                    }
+                )
+            )
+            print("[Agora Debug] Request: POST", redact_url(url))
+            print("[Agora Debug] Request headers:", json.dumps(redact_headers(headers)))
+        elif self._api_base_url:
+            print("[Agora Debug] API Endpoint:", self._api_base_url)
+        print("[Agora Debug] Request body:", json.dumps(redact_secrets(body)))
+
     def _request_options(self) -> typing.Optional[typing.Dict[str, typing.Any]]:
         """Build request_options dict with per-request auth headers if needed."""
         headers = self._convo_ai_headers()
@@ -355,10 +400,7 @@ class _AgentSessionBase:
         return value
 
     def _is_mllm_mode(self) -> bool:
-        mllm = self._agent.mllm
-        if isinstance(mllm, dict) and mllm.get("enable") is True:
-            return True
-        return mllm is not None
+        return self._agent.mllm is not None
 
     def _build_start_properties(
         self,
@@ -380,14 +422,10 @@ class _AgentSessionBase:
         self._enrich_avatar_for_session(properties)
 
         if self._is_mllm_mode():
-            if self._agent.mllm is not None:
-                mllm = self._dump_model(self._agent.mllm)
-                if not isinstance(mllm, dict):
-                    mllm = {}
-                if self._agent.greeting is not None:
-                    mllm.setdefault("greeting_message", self._agent.greeting)
-                if self._agent.failure_message is not None:
-                    mllm.setdefault("failure_message", self._agent.failure_message)
+            # Same config to_properties built: ``mllm.enable`` dropped and
+            # ``advanced_features.enable_mllm`` already set on ``properties``.
+            mllm = self._dump_model(self._agent._resolved_mllm_config())  # noqa: SLF001
+            if isinstance(mllm, dict):
                 properties["mllm"] = mllm
             return properties
 
@@ -635,36 +673,29 @@ class AgentSession(_AgentSessionBase):
 
             self._bind_session_clients(required_preview_features(resolved_properties))
 
-            if self._debug:
-                print("[Agora Debug] Starting agent session...")
-                if hasattr(self._client, "get_current_url"):
-                    print("[Agora Debug] API Endpoint:", self._api_base_url)
-                print(
-                    "[Agora Debug] Request:",
-                    redact_secrets(
-                        {
-                            "appid": self._app_id,
-                            "name": self._name,
-                            "preset": resolved_preset,
-                            "pipeline_id": pipeline_id,
-                            "properties": resolved_properties,
-                        }
-                    ),
-                )
-
             request_properties = self._request_properties_for_start(
                 resolved_properties,
                 resolved_preset=resolved_preset,
                 pipeline_id=pipeline_id,
             )
+            start_body = {
+                "name": self._name,
+                "preset": resolved_preset if resolved_preset is not None else _OMIT,
+                "pipeline_id": pipeline_id if pipeline_id is not None else _OMIT,
+                "properties": request_properties,
+            }
+            request_options = self._request_options()
+
+            if self._debug:
+                self._print_debug_start_request(start_body, request_options)
 
             response = self._agents.start(
                 self._app_id,
-                name=self._name,
-                properties=request_properties,
-                preset=resolved_preset,
-                pipeline_id=pipeline_id,
-                request_options=self._request_options(),
+                name=start_body["name"],
+                properties=start_body["properties"],
+                preset=start_body["preset"],
+                pipeline_id=start_body["pipeline_id"],
+                request_options=request_options,
             )
 
             self._agent_id = (
@@ -1002,36 +1033,29 @@ class AsyncAgentSession(_AgentSessionBase):
 
             self._bind_session_clients(required_preview_features(resolved_properties))
 
-            if self._debug:
-                print("[Agora Debug] Starting agent session...")
-                if hasattr(self._client, "get_current_url"):
-                    print("[Agora Debug] API Endpoint:", self._api_base_url)
-                print(
-                    "[Agora Debug] Request:",
-                    redact_secrets(
-                        {
-                            "appid": self._app_id,
-                            "name": self._name,
-                            "preset": resolved_preset,
-                            "pipeline_id": pipeline_id,
-                            "properties": resolved_properties,
-                        }
-                    ),
-                )
-
             request_properties = self._request_properties_for_start(
                 resolved_properties,
                 resolved_preset=resolved_preset,
                 pipeline_id=pipeline_id,
             )
+            start_body = {
+                "name": self._name,
+                "preset": resolved_preset if resolved_preset is not None else _OMIT,
+                "pipeline_id": pipeline_id if pipeline_id is not None else _OMIT,
+                "properties": request_properties,
+            }
+            request_options = self._request_options()
+
+            if self._debug:
+                self._print_debug_start_request(start_body, request_options)
 
             response = await self._agents.start(
                 self._app_id,
-                name=self._name,
-                properties=request_properties,
-                preset=resolved_preset,
-                pipeline_id=pipeline_id,
-                request_options=self._request_options(),
+                name=start_body["name"],
+                properties=start_body["properties"],
+                preset=start_body["preset"],
+                pipeline_id=start_body["pipeline_id"],
+                request_options=request_options,
             )
 
             self._agent_id = (

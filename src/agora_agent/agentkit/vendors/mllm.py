@@ -1,6 +1,7 @@
 import json
 import warnings
-from typing import Any, Dict, List, Optional, Union
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple, Union
 from urllib.parse import urlsplit, urlunsplit
 
 from ...types.llm_tool import LlmTool
@@ -18,12 +19,73 @@ class GeminiLiveModels:
 
     LIVE_38 = "models/gemini-3.8-live"
     LIVE_38_EXTENDED_THINKING = "models/gemini-3.8-live-extended-thinking"
+    #: Gemini Live EAP voice model. Accepts ``thinking_level``.
+    LIVE_4 = "gemini-4-live"
+    #: Gemini Live EAP translation model. Set ``translate_to`` to use it.
+    LIVE_4_TRANSLATE = "gemini-4-live-translate"
 
 
 GEMINI_MLLM_DEFAULT_MODEL = GeminiLiveModels.LIVE_38
 GEMINI_THINKING_LEVELS = ("low", "medium", "high")
 GeminiThinkingLevel = Literal["low", "medium", "high"]
 GEMINI_MLLM_URL = "https://generativelanguage.googleapis.com"
+
+#: ``agora-feature`` value that routes a session to the preview endpoint for
+#: the Gemini Live EAP models. Re-exported as ``PreviewFeatures.GEMINI``.
+GEMINI_EAP_PREVIEW_FEATURE = "gemini"
+
+
+@dataclass(frozen=True)
+class GeminiLiveModelSpec:
+    """One row of :data:`GEMINI_LIVE_MODEL_TABLE`.
+
+    Every model in the table uses the Gemini 3.8 Live builder: the Developer
+    API host and the ``Puck`` default voice. Like every MLLM, the session is
+    turned on through ``advanced_features.enable_mllm``, never ``mllm.enable``.
+
+    ``preview`` is the ``agora-feature`` value that routes the session to the
+    preview endpoint, or ``None`` for production. ``extended_thinking`` lets
+    ``thinking_level`` through as ``mllm.params.thinking_level``.
+    """
+
+    preview: Optional[str] = None
+    extended_thinking: bool = False
+
+
+#: Gemini Live models the SDK knows, keyed by the name callers pass as ``model``.
+#:
+#: The model name alone picks the builder and the route. The EAP rows are
+#: served only by the preview endpoint.
+GEMINI_LIVE_MODEL_TABLE: Dict[str, GeminiLiveModelSpec] = {
+    GeminiLiveModels.LIVE_38: GeminiLiveModelSpec(),
+    GeminiLiveModels.LIVE_38_EXTENDED_THINKING: GeminiLiveModelSpec(extended_thinking=True),
+    GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_EAP_PREVIEW_FEATURE, extended_thinking=True),
+    GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_EAP_PREVIEW_FEATURE),
+}
+
+
+def resolve_gemini_live_model(model: str) -> Tuple[str, Optional[GeminiLiveModelSpec]]:
+    """Return the stripped model name and its table row.
+
+    A model missing from the table comes back with ``None``.
+    """
+    name = model.strip()
+    return name, GEMINI_LIVE_MODEL_TABLE.get(name)
+
+
+def gemini_live_preview_feature(model: Any) -> Optional[str]:
+    """Return the ``agora-feature`` value a Gemini Live model needs, if any."""
+    if not isinstance(model, str):
+        return None
+    spec = resolve_gemini_live_model(model)[1]
+    return spec.preview if spec is not None else None
+
+
+#: Gemini Live EAP model names. Derived from
+#: :data:`GEMINI_LIVE_MODEL_TABLE`; these are served only by the preview endpoint.
+GEMINI_EAP_MLLM_MODELS = frozenset(
+    name for name in GEMINI_LIVE_MODEL_TABLE if gemini_live_preview_feature(name) == GEMINI_EAP_PREVIEW_FEATURE
+)
 
 
 class OpenAIGPTLive(BaseMLLM):
@@ -395,9 +457,24 @@ class GeminiLiveOptions(BaseModel):
     api_key: str = Field(..., description="Google API key")
     model: str = Field(default="models/gemini-3.8-live", description="Gemini Live model name")
     thinking_level: Optional[GeminiThinkingLevel] = Field(
-        default=None, description="Reasoning budget for the 3.8 extended-thinking model"
+        default=None,
+        description=(
+            "Reasoning budget (low, medium, high), sent as params.thinking_level for models that support it: "
+            "models/gemini-3.8-live-extended-thinking and the gemini-4-live EAP model. Omitted when unset"
+        ),
     )
     language_codes: Optional[List[str]] = Field(default=None, description="Languages for Gemini 3.8")
+    translate_to: Optional[str] = Field(
+        default=None,
+        description=(
+            "Sent as params.translate_to. Switches a translation model such as the gemini-4-live-translate EAP model to speech "
+            "translation. Codes are a vendor allow-list the SDK does not validate: es and pt-BR work, es-ES does "
+            "not. A rejected code closes the session with a 1007."
+        ),
+    )
+    echo_target_language: Optional[bool] = Field(
+        default=None, description="Sent as params.echo_target_language"
+    )
     url: Optional[str] = Field(default=None, description="Endpoint override; Gemini 3.8 defaults to the Developer API host")
     instructions: Optional[str] = Field(default=None, description="System instructions")
     voice: Optional[str] = Field(default=None, description="Voice name")
@@ -427,25 +504,27 @@ class GeminiLiveOptions(BaseModel):
 
 class GeminiLive(GeminiLiveOptions, BaseMLLM):
     def to_config(self) -> Dict[str, Any]:
-        selected_model = self.model.strip() or GEMINI_MLLM_DEFAULT_MODEL
+        requested_model = self.model.strip() or GEMINI_MLLM_DEFAULT_MODEL
+        spec = resolve_gemini_live_model(requested_model)[1]
         inner_params: Dict[str, Any] = dict(self.additional_params or {})
-        inner_params["model"] = selected_model
-        if selected_model in (GeminiLiveModels.LIVE_38, GeminiLiveModels.LIVE_38_EXTENDED_THINKING):
+        inner_params["model"] = requested_model
+        if spec is not None:
             inner_params.pop("api_key", None)
             inner_params["voice"] = self.voice if self.voice is not None else "Puck"
             if self.language_codes is not None:
                 inner_params["language_codes"] = list(self.language_codes)
-            if selected_model == GeminiLiveModels.LIVE_38_EXTENDED_THINKING:
+            if spec.extended_thinking:
                 if self.thinking_level is not None:
                     inner_params["thinking_level"] = self.thinking_level
             else:
                 inner_params.pop("thinking_level", None)
+        if self.translate_to is not None:
+            inner_params["translate_to"] = self.translate_to
+        if self.echo_target_language is not None:
+            inner_params["echo_target_language"] = self.echo_target_language
         if self.instructions is not None:
             inner_params["instructions"] = self.instructions
-        if self.voice is not None and selected_model not in (
-            GeminiLiveModels.LIVE_38,
-            GeminiLiveModels.LIVE_38_EXTENDED_THINKING,
-        ):
+        if self.voice is not None and spec is None:
             inner_params["voice"] = self.voice
         if self.affective_dialog is not None:
             inner_params["affective_dialog"] = self.affective_dialog
@@ -461,11 +540,7 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
         config: Dict[str, Any] = {
             "vendor": "gemini",
             "api_key": self.api_key,
-            "url": self.url if self.url is not None else (
-                GEMINI_MLLM_URL
-                if selected_model in (GeminiLiveModels.LIVE_38, GeminiLiveModels.LIVE_38_EXTENDED_THINKING)
-                else ""
-            ),
+            "url": self.url if self.url is not None else (GEMINI_MLLM_URL if spec is not None else ""),
             "params": inner_params,
         }
         if self.greeting_message is not None:
