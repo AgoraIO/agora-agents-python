@@ -16,7 +16,7 @@ def test_root_exports_match_agentkit_for_common_symbols() -> None:
         "MiniMaxCNTTS",
         "TencentSTT",
         "OpenAI",
-        "SpekoRouter",
+        "SpekoLLM",
         "SpekoSTT",
         "SpekoTTS",
         "SpatiusAvatar",

@@ -90,7 +90,7 @@ if typing.TYPE_CHECKING:
         SonioxTTS,
         SmallestAISTT,
         SmallestAITTS,
-        SpekoRouter,
+        SpekoLLM,
         SpekoSTT,
         SpekoTTS,
         SpeechmaticsSTT,

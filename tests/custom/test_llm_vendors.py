@@ -1,6 +1,6 @@
 import pytest
 
-from agora_agent import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, SpekoRouter, VertexAILLM
+from agora_agent import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, SpekoLLM, VertexAILLM
 
 
 def test_groq_serializes_as_openai_compatible() -> None:
@@ -21,15 +21,15 @@ def test_custom_llm_marks_request_as_custom() -> None:
     assert config["style"] == "openai"
 
 
-def test_speko_router_preserves_custom_llm_options_and_reasoning_priority() -> None:
+def test_speko_llm_preserves_custom_llm_options_and_reasoning_priority() -> None:
     base_url = "https://llm.example.com/v1/chat/completions"
     params = {"reasoning_effort": "low", "custom_param": False}
-    config = SpekoRouter(api_key="speko-key", model="router-model", base_url=base_url, params=params).to_config()
+    config = SpekoLLM(api_key="speko-key", model="router-model", base_url=base_url, params=params).to_config()
 
     assert config["url"] == base_url
     assert config["params"] == {"model": "router-model", "reasoning_effort": "low", "custom_param": False}
 
-    config = SpekoRouter(api_key="speko-key", params=params, reasoning_effort="high").to_config()
+    config = SpekoLLM(api_key="speko-key", params=params, reasoning_effort="high").to_config()
     assert config["params"]["reasoning_effort"] == "high"
     assert params == {"reasoning_effort": "low", "custom_param": False}
 
