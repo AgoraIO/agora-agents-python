@@ -12,7 +12,7 @@ from .base import (
     SampleRate,
 )
 from .avatar import AkoolAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar, LiveAvatarAvatar, LemonSlice, Protoface, Tavus
-from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, SpekoRouter, VertexAILLM
+from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, SpekoLLM, VertexAILLM
 from .mllm import (
     GEMINI_MLLM_DEFAULT_MODEL,
     GEMINI_MLLM_URL,
@@ -116,7 +116,7 @@ __all__ = [
     "AmazonBedrock",
     "Dify",
     "CustomLLM",
-    "SpekoRouter",
+    "SpekoLLM",
     "ElevenLabsTTS",
     "MicrosoftTTS",
     "OpenAITTS",

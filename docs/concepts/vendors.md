@@ -30,7 +30,7 @@ Used with `agent.with_llm()` for the cascading flow (ASR → LLM → TTS).
 | `AmazonBedrock` | Amazon Bedrock | `access_key`, `secret_key`, `region`, `model` |
 | `Dify` | Dify | `api_key`, `url`, `model` |
 | `CustomLLM` | OpenAI-compatible LLM | `api_key`, `base_url`, `model` |
-| `SpekoRouter` | Speko Router | `api_key` |
+| `SpekoLLM` | Speko Router | `api_key` |
 
 ### CN LLM Vendors
 

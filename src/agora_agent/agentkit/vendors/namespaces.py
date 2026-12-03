@@ -11,7 +11,7 @@ from .llm import (
     Gemini,
     Groq,
     OpenAI,
-    SpekoRouter,
+    SpekoLLM,
     VertexAILLM,
 )
 from .mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
@@ -98,7 +98,7 @@ class GlobalLLMVendors:
     bedrock = AmazonBedrock
     dify = Dify
     custom = CustomLLM
-    speko_router = SpekoRouter
+    speko = SpekoLLM
 
 
 class CNLLMVendors:

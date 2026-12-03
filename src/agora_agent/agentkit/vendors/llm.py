@@ -488,7 +488,7 @@ class CustomLLM(CustomLLMOptions, BaseLLM):
         return config
 
 
-class SpekoRouter(CustomLLM):
+class SpekoLLM(CustomLLM):
     """Speko Router through its OpenAI-compatible endpoint."""
 
     api_key: str = Field(..., min_length=1, repr=False, description="Speko API key")

@@ -19,7 +19,7 @@ from agora_agent import (
     SmallestAISTT,
     SmallestAITTS,
     SonioxTTS,
-    SpekoRouter,
+    SpekoLLM,
     SpekoSTT,
     SpekoTTS,
     SpatiusAvatar,
@@ -327,20 +327,20 @@ def test_smallest_ai_configs_reach_global_request_properties() -> None:
 def test_speko_providers_are_registered_as_global_only() -> None:
     assert GLOBAL_VENDOR_NAMESPACE.asr["speko"] is GlobalSTTVendors.speko is SpekoSTT
     assert GLOBAL_VENDOR_NAMESPACE.tts["speko"] is GlobalTTSVendors.speko is SpekoTTS
-    assert GLOBAL_VENDOR_NAMESPACE.llm["speko_router"] is GlobalLLMVendors.speko_router is SpekoRouter
+    assert GLOBAL_VENDOR_NAMESPACE.llm["speko"] is GlobalLLMVendors.speko is SpekoLLM
     assert "speko" in GLOBAL_ASR_VENDORS
     assert "speko" in GLOBAL_TTS_VENDORS
-    assert "speko_router" in GLOBAL_LLM_VENDORS
+    assert "speko" in GLOBAL_LLM_VENDORS
     assert SpekoSTT in get_args(GlobalSTT)
     assert SpekoTTS in get_args(GlobalTTS)
-    assert SpekoRouter in get_args(GlobalLLM)
+    assert SpekoLLM in get_args(GlobalLLM)
 
     assert "speko" not in CN_ASR_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.asr
     assert "speko" not in CN_TTS_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.tts
-    assert "speko_router" not in CN_LLM_VENDORS and "speko_router" not in CN_VENDOR_NAMESPACE.llm
+    assert "speko" not in CN_LLM_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.llm
     assert not hasattr(CNSTTVendors, "speko") and SpekoSTT not in get_args(CNSTT)
     assert not hasattr(CNTTSVendors, "speko") and SpekoTTS not in get_args(CNTTS)
-    assert not hasattr(CNLLMVendors, "speko_router") and SpekoRouter not in get_args(CNLLM)
+    assert not hasattr(CNLLMVendors, "speko") and SpekoLLM not in get_args(CNLLM)
 
 
 def test_speech_vendor_regional_catalogs_and_type_unions() -> None:

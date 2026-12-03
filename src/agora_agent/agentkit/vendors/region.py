@@ -98,7 +98,7 @@ GLOBAL_LLM_VENDORS: typing.Tuple[str, ...] = (
     "bedrock",
     "dify",
     "custom",
-    "speko_router",
+    "speko",
 )
 
 CN_AVATAR_VENDORS: typing.Tuple[str, ...] = ("sensetime", "spatius")

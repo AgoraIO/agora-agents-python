@@ -70,7 +70,7 @@ from agora_agent import (
     RimeTTS,
     SarvamSTT,
     SarvamTTS,
-    SpekoRouter,
+    SpekoLLM,
     SpekoSTT,
     SpekoTTS,
     SpeechmaticsSTT,
@@ -1670,7 +1670,7 @@ def test_speko_pipeline_sends_generated_join_payload() -> None:
         agent = (
             Agent(client, turn_detection={"language": "fr-FR"})
             .with_stt(SpekoSTT(api_key="asr-key", additional_params={"api_key": "ignored", "flag": False}))
-            .with_llm(SpekoRouter(api_key="llm-key"))
+            .with_llm(SpekoLLM(api_key="llm-key"))
             .with_tts(
                 SpekoTTS(
                     api_key="tts-key",

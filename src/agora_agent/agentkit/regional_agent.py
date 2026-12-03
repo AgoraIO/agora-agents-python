@@ -55,7 +55,7 @@ from .vendors.llm import (
     Gemini,
     Groq,
     OpenAI,
-    SpekoRouter,
+    SpekoLLM,
     VertexAILLM,
 )
 from .vendors.mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
@@ -141,7 +141,7 @@ GlobalLLM = typing.Union[
     AmazonBedrock,
     Dify,
     CustomLLM,
-    SpekoRouter,
+    SpekoLLM,
 ]
 GlobalMLLM = typing.Union[OpenAIRealtime, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, VertexAI, XaiGrok]
 GlobalAvatar = typing.Union[AkoolAvatar, LiveAvatarAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar]
