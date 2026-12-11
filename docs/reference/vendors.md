@@ -641,7 +641,11 @@ For `nova-2` and `nova-3`, omit `api_key` to use Agora-managed credentials. For 
 
 Construction fails when non-empty `custom_vocabulary` is combined with `word_timestamp=True`, or when SMART mode is combined with `word_timestamp=True` or `diarization=True`. `additional_params` remains an unchecked passthrough dictionary.
 Existing imports from `agora_agent.agentkit.preview` remain supported and
-resolve to the same production `GeminiSTT` class.
+resolve to the same `GeminiSTT` class.
+
+Set `model` to `gemini-transcribe-1` or `gemini-transcribe-live-1` to route the session to the preview endpoint.
+The default `gemini-3.5-transcribe-live` uses the production endpoint.
+[Gemini ASR preview models](../guides/preview-endpoint.md#gemini-asr-preview-models)
 
 ```python
 from agora_agent import GeminiSTT

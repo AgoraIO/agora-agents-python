@@ -154,8 +154,12 @@ stt = DeepgramSTT(api_key='your-deepgram-key', language='en-US', model='nova-2')
 ```
 
 Preview providers, when available, are exposed from `agora_agent.agentkit.preview` and route through the
-preview gateway automatically. Gemini STT has graduated to the production API; its old preview import remains
+preview gateway automatically. `GeminiSTT` uses the production API for its default model,
+`gemini-3.5-transcribe-live`. Its old preview import remains
 available as a compatibility alias. See [Preview Endpoint](../guides/preview-endpoint.md).
+
+`GeminiSTT` routes models `gemini-transcribe-1` and `gemini-transcribe-live-1` to the preview gateway automatically.
+[Gemini ASR preview models](../guides/preview-endpoint.md#gemini-asr-preview-models)
 
 ## MLLM Vendors
 

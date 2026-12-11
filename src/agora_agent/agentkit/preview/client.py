@@ -19,6 +19,7 @@ from ...agent_management.client import AgentManagementClient, AsyncAgentManageme
 from ...agents.client import AgentsClient, AsyncAgentsClient
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..vendors.mllm import GEMINI_EAP_PREVIEW_FEATURE, gemini_live_preview_feature
+from ..vendors.stt import _is_gemini_asr_eap_model
 
 #: Base URL that serves the preview providers.
 PREVIEW_API_BASE_URL = "https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent"
@@ -39,6 +40,7 @@ class PreviewFeatures:
     """
 
     #: Gemini Live EAP models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
+    #: Also used by Gemini ASR preview models.
     GEMINI = GEMINI_EAP_PREVIEW_FEATURE
     #: Legacy Gemini gate retained for compatibility. ASR, Live, and TTS use production.
     GEMINI_LIVE = "gemini-live"
@@ -163,6 +165,12 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
         feature = vendors.get(vendor)
         if feature is not None and feature not in features:
             features.append(feature)
+    asr = properties.get("asr")
+    if isinstance(asr, dict) and asr.get("vendor") == "gemini":
+        params = asr.get("params")
+        model = params.get("model") if isinstance(params, dict) else None
+        if _is_gemini_asr_eap_model(model) and PreviewFeatures.GEMINI not in features:
+            features.append(PreviewFeatures.GEMINI)
     mllm = properties.get("mllm")
     if isinstance(mllm, dict) and mllm.get("vendor") == "gemini":
         params = mllm.get("params")

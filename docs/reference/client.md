@@ -77,7 +77,8 @@ client = AsyncAgora(
 
 ### `stop_agent(agent_id: str) -> None`
 
-Stop a running agent by ID without holding an `AgentSession` reference. Idempotent when the agent has already stopped (404 is treated as success).
+Stop a running agent by ID on the regional production endpoint without holding an `AgentSession` reference. The
+method treats 404 as success. [Stopping a preview agent by ID](../guides/preview-endpoint.md#stopping-a-preview-agent-by-id)
 
 <!-- snippet: fragment -->
 ```python
