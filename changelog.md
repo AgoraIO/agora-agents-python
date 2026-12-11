@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [v2.17.0] — 2026-12-11
+
+### Added
+
+- Added preview access for the Gemini ASR models `gemini-transcribe-live-1` and `gemini-transcribe-1`.
+
 ## [v2.16.0] — 2026-12-03
 
 ### Added

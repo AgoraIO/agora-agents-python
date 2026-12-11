@@ -10,8 +10,10 @@ Some providers may be released through a preview gateway before their production
 and `AsyncAgentSession` detect registered preview providers from the resolved start request and route the entire
 session automatically.
 
-OpenAI GPT Live, Gemini STT, Gemini TTS, and Gemini Live have graduated to the production gateway and use the normal regional
+OpenAI GPT Live, Gemini 3.5 Transcribe Live, Gemini TTS, and Gemini Live have graduated to the production gateway and use the normal regional
 endpoint, except the [Gemini Live EAP models](#gemini-live-eap-models). Existing imports from `agora_agent.agentkit.preview` remain supported as compatibility aliases.
+
+Select a supported model to use Gemini ASR on the preview endpoint. [Gemini ASR preview models](#gemini-asr-preview-models)
 
 ```python
 from agora_agent import Agent, OpenAIGPTLive
@@ -24,7 +26,7 @@ session = (
 agent_id = session.start()
 ```
 
-Preview providers use the preview base URL and `agora-feature` gate. Sessions using `GeminiSTT`, non-EAP `GeminiLive`, `GeminiTTS`, or GPT
+Preview providers use the preview base URL and `agora-feature` gate. Sessions using `GeminiSTT` with its default model, non-EAP `GeminiLive`, `GeminiTTS`, or GPT
 Live use the client's normal production regional endpoint without that header.
 
 Use the single production `GeminiLive(api_key=..., model=...)` class with `with_mllm`. The model IDs are
@@ -136,6 +138,20 @@ configured, such as `mllm.greeting_message` from the `greeting` agent option or 
 With `debug=True`, the session prints the start request exactly as sent: method and URL with the project ID
 redacted, the headers (including `agora-feature`) with credentials redacted, and the JSON body with secrets redacted.
 
+## Gemini ASR preview models
+
+Use `GeminiSTT` as the ASR stage in a cascading session. The SDK reads `asr.vendor` and `asr.params.model` from
+the resolved start request. When the vendor is `gemini` and the model is exactly `gemini-transcribe-live-1` or
+`gemini-transcribe-1`, the SDK routes the full session to the preview endpoint with `agora-feature: gemini`.
+The same rule applies to `GeminiSTT` and hand-written ASR configurations. Other Gemini ASR model IDs, including
+the default `gemini-3.5-transcribe-live`, use the regional production endpoint.
+
+```python
+from agora_agent import GeminiSTT
+
+agent.with_stt(GeminiSTT(api_key=google_api_key, model="gemini-transcribe-live-1"))
+```
+
 ## Session-scoped routing
 
 Preview routing does not mutate the bound `Agora` or `AsyncAgora` client. A session that needs a preview feature
@@ -148,6 +164,37 @@ receives private generated clients configured with:
 The gate header is applied after caller-provided and per-call headers, so it cannot be accidentally blanked or replaced. It is
 kept on every request made through that session. Production sessions created from the same client continue using
 the regional production endpoint.
+
+### Stopping a preview agent by ID
+
+Use `session.stop()` or `await session.stop()` to stop a preview agent through its session. `client.stop_agent()`
+uses the regional production endpoint. If you only have the preview agent ID, use `create_preview_session_clients()`
+with the feature used to start the agent. Use `PreviewFeatures.GEMINI` for Gemini ASR and Gemini Live EAP.
+
+With App Credentials authentication, pass a Convo AI token in the generated client's request options. This example
+stops a Gemini ASR preview agent.
+
+<!-- snippet: fragment -->
+```python
+from agora_agent import generate_convo_ai_token
+from agora_agent.agentkit.preview import PreviewFeatures, create_preview_session_clients
+
+agents, _ = create_preview_session_clients(client, [PreviewFeatures.GEMINI])
+token = generate_convo_ai_token(
+    app_id=client.app_id,
+    app_certificate=client.app_certificate,
+    channel_name="stop",
+    uid=0,
+)
+agents.stop(
+    client.app_id,
+    agent_id,
+    request_options={"additional_headers": {"Authorization": f"agora token={token}"}},
+)
+```
+
+With `AsyncAgora`, use `await agents.stop(...)`. With Basic or Token authentication, the generated client inherits
+the configured credentials and `request_options` can be omitted.
 
 ## Base URL
 
@@ -166,8 +213,9 @@ be retired. It does not serve `agora-feature: gemini`; `join` there returns `503
 ## Adding a preview provider
 
 Preview vendor classes should use the same `BaseSTT`, `BaseLLM`, `BaseMLLM`, `BaseTTS`, or `BaseAvatar` interfaces
-as production vendors. Register the vendor and its feature gate in `_PREVIEW_FEATURES_BY_CATEGORY` in
-`agentkit/preview/client.py`.
+as production vendors. When a whole vendor uses preview, register the vendor and its feature gate in
+`_PREVIEW_FEATURES_BY_CATEGORY` in `agentkit/preview/client.py`. For Gemini ASR, maintain the preview model list in
+`_GEMINI_ASR_PREVIEW_MODELS` in `agentkit/vendors/stt.py`.
 
 The registry is keyed first by request category and then by the serialized vendor name:
 
