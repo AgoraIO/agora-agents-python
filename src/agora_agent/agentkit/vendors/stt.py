@@ -303,7 +303,7 @@ _GEMINI_ASR_PREVIEW_MODELS = frozenset({
 })
 
 
-def _is_gemini_asr_eap_model(model: Any) -> bool:
+def _is_gemini_asr_preview_model(model: Any) -> bool:
     return isinstance(model, str) and model in _GEMINI_ASR_PREVIEW_MODELS
 
 

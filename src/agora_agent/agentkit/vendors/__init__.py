@@ -16,6 +16,8 @@ from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini,
 from .mllm import (
     GEMINI_EAP_MLLM_MODELS,
     GEMINI_EAP_PREVIEW_FEATURE,
+    GEMINI_PREVIEW_FEATURE,
+    GEMINI_PREVIEW_MLLM_MODELS,
     GEMINI_LIVE_MODEL_TABLE,
     GEMINI_MLLM_DEFAULT_MODEL,
     GEMINI_MLLM_URL,
@@ -189,8 +191,10 @@ __all__ = [
     "GeminiThinkingLevel",
     "GEMINI_MLLM_DEFAULT_MODEL",
     "GEMINI_MLLM_URL",
-    "GEMINI_EAP_MLLM_MODELS",
-    "GEMINI_EAP_PREVIEW_FEATURE",
+    "GEMINI_PREVIEW_MLLM_MODELS",
+    "GEMINI_PREVIEW_FEATURE",
+    "GEMINI_EAP_MLLM_MODELS",  # Deprecated alias.
+    "GEMINI_EAP_PREVIEW_FEATURE",  # Deprecated alias.
     "GEMINI_LIVE_MODEL_TABLE",
     "GeminiLiveModelSpec",
     "GEMINI_THINKING_LEVELS",

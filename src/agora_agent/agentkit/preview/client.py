@@ -18,8 +18,8 @@ import httpx
 from ...agent_management.client import AgentManagementClient, AsyncAgentManagementClient
 from ...agents.client import AgentsClient, AsyncAgentsClient
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
-from ..vendors.mllm import GEMINI_EAP_PREVIEW_FEATURE, _is_fish_audio_eap_model, gemini_live_preview_feature
-from ..vendors.stt import _is_gemini_asr_eap_model
+from ..vendors.mllm import GEMINI_PREVIEW_FEATURE, _is_fish_audio_preview_model, gemini_live_preview_feature
+from ..vendors.stt import _is_gemini_asr_preview_model
 
 #: Base URL that serves the preview providers.
 PREVIEW_API_BASE_URL = "https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent"
@@ -41,9 +41,9 @@ class PreviewFeatures:
 
     #: Fish Audio Realtime speech-to-speech model.
     FISH_AUDIO = "fish-audio"
-    #: Gemini Live EAP models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
+    #: Gemini Live preview models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
     #: Also used by Gemini ASR preview models.
-    GEMINI = GEMINI_EAP_PREVIEW_FEATURE
+    GEMINI = GEMINI_PREVIEW_FEATURE
     #: Legacy Gemini gate retained for compatibility. ASR, Live, and TTS use production.
     GEMINI_LIVE = "gemini-live"
     LIVE_MODELS = "live-models"
@@ -171,7 +171,7 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
     if isinstance(asr, dict) and asr.get("vendor") == "gemini":
         params = asr.get("params")
         model = params.get("model") if isinstance(params, dict) else None
-        if _is_gemini_asr_eap_model(model) and PreviewFeatures.GEMINI not in features:
+        if _is_gemini_asr_preview_model(model) and PreviewFeatures.GEMINI not in features:
             features.append(PreviewFeatures.GEMINI)
     mllm = properties.get("mllm")
     if isinstance(mllm, dict):
@@ -184,7 +184,7 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
         elif (
             vendor == "openai"
             and mllm.get("url") == "wss://api.fish.audio/v1/realtime"
-            and _is_fish_audio_eap_model(model)
+            and _is_fish_audio_preview_model(model)
         ):
             feature = PreviewFeatures.FISH_AUDIO
         if feature is not None and feature not in features:

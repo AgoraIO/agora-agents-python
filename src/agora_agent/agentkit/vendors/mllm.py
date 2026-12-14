@@ -19,9 +19,9 @@ class GeminiLiveModels:
 
     LIVE_38 = "models/gemini-3.8-live"
     LIVE_38_EXTENDED_THINKING = "models/gemini-3.8-live-extended-thinking"
-    #: Gemini Live EAP voice model. Accepts ``thinking_level``.
+    #: Gemini Live preview voice model. Accepts ``thinking_level``.
     LIVE_4 = "gemini-4-live"
-    #: Gemini Live EAP translation model. Set ``translate_to`` to use it.
+    #: Gemini Live preview translation model. Set ``translate_to`` to use it.
     LIVE_4_TRANSLATE = "gemini-4-live-translate"
 
 
@@ -31,8 +31,9 @@ GeminiThinkingLevel = Literal["low", "medium", "high"]
 GEMINI_MLLM_URL = "https://generativelanguage.googleapis.com"
 
 #: ``agora-feature`` value that routes a session to the preview endpoint for
-#: the Gemini Live EAP models. Re-exported as ``PreviewFeatures.GEMINI``.
-GEMINI_EAP_PREVIEW_FEATURE = "gemini"
+#: the Gemini Live preview models. Re-exported as ``PreviewFeatures.GEMINI``.
+GEMINI_PREVIEW_FEATURE = "gemini"
+GEMINI_EAP_PREVIEW_FEATURE = GEMINI_PREVIEW_FEATURE  # Deprecated: use GEMINI_PREVIEW_FEATURE.
 
 
 @dataclass(frozen=True)
@@ -54,13 +55,13 @@ class GeminiLiveModelSpec:
 
 #: Gemini Live models the SDK knows, keyed by the name callers pass as ``model``.
 #:
-#: The model name alone picks the builder and the route. The EAP rows are
+#: The model name alone picks the builder and the route. The preview rows are
 #: served only by the preview endpoint.
 GEMINI_LIVE_MODEL_TABLE: Dict[str, GeminiLiveModelSpec] = {
     GeminiLiveModels.LIVE_38: GeminiLiveModelSpec(),
     GeminiLiveModels.LIVE_38_EXTENDED_THINKING: GeminiLiveModelSpec(extended_thinking=True),
-    GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_EAP_PREVIEW_FEATURE, extended_thinking=True),
-    GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_EAP_PREVIEW_FEATURE),
+    GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
+    GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE),
 }
 
 
@@ -81,11 +82,12 @@ def gemini_live_preview_feature(model: Any) -> Optional[str]:
     return spec.preview if spec is not None else None
 
 
-#: Gemini Live EAP model names. Derived from
+#: Gemini Live preview model names. Derived from
 #: :data:`GEMINI_LIVE_MODEL_TABLE`; these are served only by the preview endpoint.
-GEMINI_EAP_MLLM_MODELS = frozenset(
-    name for name in GEMINI_LIVE_MODEL_TABLE if gemini_live_preview_feature(name) == GEMINI_EAP_PREVIEW_FEATURE
+GEMINI_PREVIEW_MLLM_MODELS = frozenset(
+    name for name in GEMINI_LIVE_MODEL_TABLE if gemini_live_preview_feature(name) == GEMINI_PREVIEW_FEATURE
 )
+GEMINI_EAP_MLLM_MODELS = GEMINI_PREVIEW_MLLM_MODELS  # Deprecated: use GEMINI_PREVIEW_MLLM_MODELS.
 
 
 class OpenAIGPTLive(BaseMLLM):
@@ -203,7 +205,7 @@ _FISH_AUDIO_REALTIME_DEFAULT_MODEL = FishAudioRealtimeModels.MINI
 _FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION: Dict[str, Any] = {"model": "whisper-1"}
 
 
-def _is_fish_audio_eap_model(model: Any) -> bool:
+def _is_fish_audio_preview_model(model: Any) -> bool:
     return isinstance(model, str) and model == _FISH_AUDIO_REALTIME_DEFAULT_MODEL
 
 
@@ -503,14 +505,14 @@ class GeminiLiveOptions(BaseModel):
         default=None,
         description=(
             "Reasoning budget (low, medium, high), sent as params.thinking_level for models that support it: "
-            "models/gemini-3.8-live-extended-thinking and the gemini-4-live EAP model. Omitted when unset"
+            "models/gemini-3.8-live-extended-thinking and the gemini-4-live preview model. Omitted when unset"
         ),
     )
     language_codes: Optional[List[str]] = Field(default=None, description="Languages for Gemini 3.8")
     translate_to: Optional[str] = Field(
         default=None,
         description=(
-            "Sent as params.translate_to. Switches a translation model such as the gemini-4-live-translate EAP model to speech "
+            "Sent as params.translate_to. Switches a translation model such as the gemini-4-live-translate preview model to speech "
             "translation. Codes are a vendor allow-list the SDK does not validate: es and pt-BR work, es-ES does "
             "not. A rejected code closes the session with a 1007."
         ),

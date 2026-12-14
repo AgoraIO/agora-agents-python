@@ -97,7 +97,7 @@ asyncio.run(main())
 
 Use `GeminiLive` for Gemini voice models. The legacy and Gemini 3.8 models use the production endpoint. The 3.8
 Extended Thinking model accepts `thinking_level`. The Gemini 4 voice and translation models use the preview
-endpoint. [Gemini Live EAP models](preview-endpoint.md#gemini-live-eap-models)
+endpoint. [Gemini Live preview models](preview-endpoint.md#gemini-live-preview-models)
 
 Gemini Live uses a Google AI API key:
 

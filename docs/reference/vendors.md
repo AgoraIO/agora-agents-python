@@ -1167,15 +1167,15 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 
 `GeminiLive` supports existing Gemini Live models and both public Gemini 3.8 voice models on the production gateway. Preview-era imports remain available as compatibility aliases.
 
-The Gemini Live EAP models (`gemini-4-live`, `gemini-4-live-translate`) use the same class and request body, but the model name routes the session to the preview endpoint with `agora-feature: gemini`. See [Gemini Live EAP models](../guides/preview-endpoint.md#gemini-live-eap-models).
+The Gemini Live preview models (`gemini-4-live`, `gemini-4-live-translate`) use the same class and request body, but the model name routes the session to the preview endpoint with `agora-feature: gemini`. See [Gemini Live preview models](../guides/preview-endpoint.md#gemini-live-preview-models).
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `api_key` | `str` | Yes | — | Google Gemini API key |
 | `model` | `str` | No | `models/gemini-3.8-live` | Gemini Live model name |
-| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; only for 3.8 Extended Thinking and the `gemini-4-live` EAP model, omitted when unset |
+| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; only for 3.8 Extended Thinking and the `gemini-4-live` preview model, omitted when unset |
 | `language_codes` | `List[str]` | No | `None` | 3.8 language codes in `mllm.params.language_codes` |
-| `translate_to` | `str` | No | `None` | Target language code, sent as `mllm.params.translate_to`; used by the `gemini-4-live-translate` EAP translation model |
+| `translate_to` | `str` | No | `None` | Target language code, sent as `mllm.params.translate_to`; used by the `gemini-4-live-translate` preview translation model |
 | `echo_target_language` | `bool` | No | `None` | Sent as `mllm.params.echo_target_language` |
 | `url` | `str` | No | `None` | Custom endpoint; 3.8 defaults to the Gemini Developer API host |
 | `instructions` | `str` | No | `None` | System instructions |
