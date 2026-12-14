@@ -111,7 +111,7 @@ def _fish_audio_realtime() -> OpenAIRealtime:
         url=FISH_AUDIO_URL,
         model=FISH_AUDIO_MODEL,
         voice="test-fish-voice",
-        input_audio_transcription={"model": "whisper-1"},
+        input_audio_transcription={},
     )
 
 
@@ -125,7 +125,7 @@ def _assert_fish_audio_start(request: httpx.Request) -> None:
         "params": {
             "model": FISH_AUDIO_MODEL,
             "voice": "test-fish-voice",
-            "input_audio_transcription": {"model": "whisper-1"},
+            "input_audio_transcription": {},
         },
     }
 
@@ -198,14 +198,15 @@ def test_fish_audio_realtime_minimum_config_matches_openai_realtime() -> None:
         "params": {
             "model": FISH_AUDIO_MODEL,
             "voice": "v",
-            "input_audio_transcription": {"model": "whisper-1"},
+            "input_audio_transcription": {},
         },
     }
     assert FishAudioRealtimeModels.MINI == FISH_AUDIO_MODEL
     assert config == OpenAIRealtime(
         api_key="k", url=FISH_AUDIO_URL, model=FISH_AUDIO_MODEL, voice="v",
-        input_audio_transcription={"model": "whisper-1"},
+        input_audio_transcription={},
     ).to_config()
+    assert config["params"]["input_audio_transcription"] == {}
     assert required_preview_features({"mllm": config}) == ["fish-audio"]
 
 
@@ -213,22 +214,27 @@ def test_fish_audio_realtime_overrides() -> None:
     messages = [{"role": "system", "content": "hi"}]
     kwargs = dict(
         api_key="k", voice="v", greeting_message="hello", messages=messages,
-        input_audio_transcription={"model": "gpt-4o-transcribe"},
         instructions="be brief", params={"temperature": 0.5},
     )
     config = FishAudioRealtime(**kwargs).to_config()
     assert config["greeting_message"] == "hello"
     assert config["messages"] == messages
-    assert config["params"]["input_audio_transcription"] == {"model": "gpt-4o-transcribe"}
-    assert config == OpenAIRealtime(url=FISH_AUDIO_URL, model=FISH_AUDIO_MODEL, **kwargs).to_config()
+    assert config["params"]["input_audio_transcription"] == {}
+    assert config == OpenAIRealtime(
+        url=FISH_AUDIO_URL, model=FISH_AUDIO_MODEL,
+        input_audio_transcription={}, **kwargs,
+    ).to_config()
+
+
+def test_fish_audio_realtime_rejects_input_audio_transcription() -> None:
+    with pytest.raises(ValidationError, match="not configurable"):
+        FishAudioRealtime(api_key="k", voice="v", input_audio_transcription={"model": "x"})
 
 
 def test_fish_audio_realtime_default_transcription_is_not_shared() -> None:
     first = FishAudioRealtime(api_key="k", voice="v")
     first.to_config()["params"]["input_audio_transcription"]["model"] = "mutated"
-    assert FishAudioRealtime(api_key="k", voice="v").to_config()["params"]["input_audio_transcription"] == {
-        "model": "whisper-1"
-    }
+    assert FishAudioRealtime(api_key="k", voice="v").to_config()["params"]["input_audio_transcription"] == {}
 
 
 @pytest.mark.parametrize("kwargs", [{"voice": "v"}, {"api_key": "k"}, {"api_key": "k", "voice": ""}, {"api_key": "k", "voice": "  "}])
