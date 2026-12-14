@@ -294,6 +294,16 @@ class GeminiSTTModels:
     TRANSCRIBE_35_LIVE = "gemini-3.5-transcribe-live"
 
 
+_GEMINI_ASR_PREVIEW_MODELS = frozenset({
+    "gemini-transcribe-1",
+    "gemini-transcribe-live-1",
+})
+
+
+def _is_gemini_asr_eap_model(model: Any) -> bool:
+    return isinstance(model, str) and model in _GEMINI_ASR_PREVIEW_MODELS
+
+
 class GeminiSTTOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -20,7 +20,7 @@ Construct vendors directly from `agora_agent`, then bind a client with `Agent(cl
 
 | Area | STT classes | LLM classes | MLLM classes | TTS classes | Avatar classes |
 |---|---|---|---|---|---|
-| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
+| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `FishAudioRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
 | `Area.CN` | `QwenSTT`, `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
 
 Global example:
@@ -641,7 +641,11 @@ For `nova-2` and `nova-3`, omit `api_key` to use Agora-managed credentials. For 
 
 Construction fails when non-empty `custom_vocabulary` is combined with `word_timestamp=True`, or when SMART mode is combined with `word_timestamp=True` or `diarization=True`. `additional_params` remains an unchecked passthrough dictionary.
 Existing imports from `agora_agent.agentkit.preview` remain supported and
-resolve to the same production `GeminiSTT` class.
+resolve to the same `GeminiSTT` class.
+
+Set `model` to `gemini-transcribe-1` or `gemini-transcribe-live-1` to route the session to the preview endpoint.
+The default `gemini-3.5-transcribe-live` uses the production endpoint.
+[Gemini ASR preview models](../guides/preview-endpoint.md#gemini-asr-preview-models)
 
 ```python
 from agora_agent import GeminiSTT
@@ -1090,6 +1094,32 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 Backend PR #1522 is not assumed to be deployed, so custom voice objects, `responses_params`, and first-class `context_management` have no typed options. After rollout, opt in through raw `params`; before rollout, use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
 
 For complete examples and main-body settings, see [GPT Live v3](../guides/openai-gpt-live-v3.md).
+
+### `FishAudioRealtime`
+
+Fish Audio Realtime-1 Mini (preview). Speaks the OpenAI Realtime protocol and sends `mllm.vendor: "openai"`, so `to_config()` equals `OpenAIRealtime` with the Fish URL and model. Sessions route to the preview endpoint with `agora-feature: fish-audio`; see [Preview endpoint](../guides/preview-endpoint.md).
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Fish Audio API key |
+| `voice` | `str` | Yes | — | Fish voice ID (non-empty) |
+| `model` | `str` | No | `realtime-1-mini` | Model (`FishAudioRealtimeModels.MINI`) |
+| `url` | `str` | No | `wss://api.fish.audio/v1/realtime` | WebSocket URL (`FISH_AUDIO_REALTIME_URL`) |
+| `input_audio_transcription` | `Dict[str, Any]` | No | `{"model": "whisper-1"}` | Caller transcription settings; a value you pass replaces the default |
+| `instructions` | `str` | No | `None` | System instructions |
+| `greeting_message` | `str` | No | `None` | Greeting message |
+| `failure_message` | `str` | No | `None` | Message played when the model call fails |
+| `input_modalities` / `output_modalities` | `List[str]` | No | `None` | Modalities |
+| `messages` | `List[Dict]` | No | `None` | Conversation messages |
+| `params` | `Dict[str, Any]` | No | `None` | Additional parameters |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+```python
+from agora_agent import FishAudioRealtime
+
+mllm = FishAudioRealtime(api_key="your-fish-key", voice="your-fish-voice-id")
+```
 
 ### `AzureOpenAIRealtime`
 

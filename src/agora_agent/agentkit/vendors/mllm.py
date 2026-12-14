@@ -189,6 +189,24 @@ def _add_tool_configs(
         config["tools"] = dump_config_models(tools)
 
 
+class FishAudioRealtimeModels:
+    """Supported Fish Audio Realtime model names."""
+
+    #: Fish Realtime-1 Mini (preview).
+    MINI = "realtime-1-mini"
+
+
+#: Fish Audio Realtime WebSocket URL (the default for :class:`FishAudioRealtime`).
+FISH_AUDIO_REALTIME_URL = "wss://api.fish.audio/v1/realtime"
+_FISH_AUDIO_REALTIME_DEFAULT_MODEL = FishAudioRealtimeModels.MINI
+#: Fish omits caller transcripts unless input transcription is requested.
+_FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION: Dict[str, Any] = {"model": "whisper-1"}
+
+
+def _is_fish_audio_eap_model(model: Any) -> bool:
+    return isinstance(model, str) and model == _FISH_AUDIO_REALTIME_DEFAULT_MODEL
+
+
 class OpenAIRealtimeOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -254,6 +272,31 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
         _add_tool_configs(config, self.mcp_servers, self.tools)
 
         return config
+
+
+class FishAudioRealtime(OpenAIRealtime):
+    """Fish Audio Realtime MLLM vendor (preview).
+
+    Fish Realtime-1 Mini speaks the OpenAI Realtime protocol, so the REST body
+    is identical to ``OpenAIRealtime`` with the Fish URL (``mllm.vendor`` is
+    ``"openai"``). Preview routing is detected from that resolved body.
+    """
+
+    api_key: str = Field(..., description="Fish Audio API key")
+    voice: str = Field(..., description="Fish voice ID")  # type: ignore[assignment]
+    model: str = Field(default=_FISH_AUDIO_REALTIME_DEFAULT_MODEL, description="Fish Realtime model")  # type: ignore[assignment]
+    url: str = Field(default=FISH_AUDIO_REALTIME_URL, description="Fish Realtime WebSocket URL")
+    input_audio_transcription: Optional[Dict[str, Any]] = Field(
+        default_factory=lambda: dict(_FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION),
+        description="Audio transcription settings; a caller value replaces the default",
+    )
+
+    @field_validator("voice")
+    @classmethod
+    def _voice_not_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("voice must be a non-empty Fish voice ID")
+        return value
 
 
 class AzureOpenAIRealtimeOptions(BaseModel):

@@ -1,15 +1,28 @@
 """Tests for provider-agnostic preview routing infrastructure."""
 
+import json
 from typing import Dict, List
 
 import httpx
 import pytest
-from pydantic import ConfigDict
+from pydantic import ConfigDict, ValidationError
 
-from agora_agent import Agent, Agora, Area, AsyncAgora, Gemini, GoogleTTS
+from agora_agent import (
+    Agent,
+    Agora,
+    Area,
+    AsyncAgora,
+    FishAudioRealtime,
+    FishAudioRealtimeModels,
+    Gemini,
+    GoogleTTS,
+    OpenAIRealtime,
+)
+from agora_agent.agentkit import AdvancedFeatures
 from agora_agent.agentkit.preview import (
     PREVIEW_API_BASE_URL,
     PREVIEW_FEATURE_HEADER,
+    PreviewFeatures,
     create_preview_session_clients,
     required_preview_features,
 )
@@ -21,6 +34,8 @@ APP_ID = "0" * 32
 APP_CERTIFICATE = "1" * 32
 TEST_FEATURE = "future-asr"
 TEST_VENDOR = "future_preview"
+FISH_AUDIO_URL = "wss://api.fish.audio/v1/realtime"
+FISH_AUDIO_MODEL = "realtime-1-mini"
 
 
 class _PreviewSTT(BaseSTT):
@@ -69,6 +84,211 @@ def test_gemini_is_not_registered_for_preview_routing() -> None:
 
 def test_gpt_live_is_not_registered_for_preview_routing() -> None:
     assert required_preview_features({"mllm": {"vendor": "openai_gpt_live"}}) == []
+
+
+@pytest.mark.parametrize(
+    ("mllm", "features"),
+    [
+        ({"vendor": "openai", "url": FISH_AUDIO_URL, "params": {"model": FISH_AUDIO_MODEL}}, ["fish-audio"]),
+        ({"vendor": "openai", "url": FISH_AUDIO_URL, "params": {"model": "gpt-realtime"}}, []),
+        (
+            {"vendor": "openai", "url": "wss://example.test/realtime", "params": {"model": FISH_AUDIO_MODEL}},
+            [],
+        ),
+        ({"vendor": "openai", "params": {"model": FISH_AUDIO_MODEL}}, []),
+        ({"vendor": "gemini", "url": FISH_AUDIO_URL, "params": {"model": FISH_AUDIO_MODEL}}, []),
+        ({"url": FISH_AUDIO_URL, "params": {"model": FISH_AUDIO_MODEL}}, []),
+        ({"vendor": "openai", "url": FISH_AUDIO_URL}, []),
+    ],
+)
+def test_fish_audio_preview_routing_uses_resolved_mllm_config(mllm, features) -> None:
+    assert required_preview_features({"mllm": mllm}) == features
+
+
+def _fish_audio_realtime() -> OpenAIRealtime:
+    return OpenAIRealtime(
+        api_key="test-fish-key",
+        url=FISH_AUDIO_URL,
+        model=FISH_AUDIO_MODEL,
+        voice="test-fish-voice",
+        input_audio_transcription={"model": "whisper-1"},
+    )
+
+
+def _assert_fish_audio_start(request: httpx.Request) -> None:
+    properties = json.loads(request.content)["properties"]
+    assert properties["advanced_features"]["enable_mllm"] is True
+    assert properties["mllm"] == {
+        "vendor": "openai",
+        "url": FISH_AUDIO_URL,
+        "api_key": "test-fish-key",
+        "params": {
+            "model": FISH_AUDIO_MODEL,
+            "voice": "test-fish-voice",
+            "input_audio_transcription": {"model": "whisper-1"},
+        },
+    }
+
+
+def test_fish_audio_session_lifecycle_stays_on_preview() -> None:
+    recorder = _Recorder()
+    with httpx.Client(transport=recorder) as transport:
+        client = Agora(
+            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
+            headers={"x-custom": "kept"}, httpx_client=transport,
+        )
+        session = (
+            Agent(client)
+            .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+            .with_mllm(_fish_audio_realtime())
+            .create_session(channel="fish-preview", agent_uid="1", remote_uids=["100"])
+        )
+        session.start()
+        session.say("hello")
+        session.interrupt()
+        session.get_history()
+        session.stop()
+
+        Agent(client).with_mllm(OpenAIRealtime(api_key="test-openai-key", model="gpt-realtime")).create_session(
+            channel="openai-realtime", agent_uid="1", remote_uids=["100"],
+        ).start()
+
+    assert len(recorder.requests) == 6
+    for request in recorder.requests[:5]:
+        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == ["fish-audio"]
+        assert request.headers["x-custom"] == "kept"
+    _assert_fish_audio_start(recorder.requests[0])
+    properties = json.loads(recorder.requests[0].content)["properties"]
+    assert properties["advanced_features"]["enable_rtm"] is True
+    assert properties["parameters"]["data_channel"] == "rtm"
+    production_request = recorder.requests[-1]
+    assert str(production_request.url).startswith(f"{client.get_current_url()}/")
+    assert PREVIEW_FEATURE_HEADER not in production_request.headers
+
+
+@pytest.mark.asyncio
+async def test_fish_audio_async_session_uses_preview() -> None:
+    recorder = _Recorder()
+    async with httpx.AsyncClient(transport=recorder) as transport:
+        client = AsyncAgora(
+            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
+            headers={"Agora-Feature": "caller-value"}, httpx_client=transport,
+        )
+        session = Agent(client).with_mllm(_fish_audio_realtime()).create_async_session(
+            channel="fish-preview", agent_uid="1", remote_uids=["100"],
+        )
+        await session.start()
+        await session.stop()
+
+    assert len(recorder.requests) == 2
+    assert PreviewFeatures.FISH_AUDIO == "fish-audio"
+    for request in recorder.requests:
+        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [PreviewFeatures.FISH_AUDIO]
+    _assert_fish_audio_start(recorder.requests[0])
+
+
+def test_fish_audio_realtime_minimum_config_matches_openai_realtime() -> None:
+    config = FishAudioRealtime(api_key="k", voice="v").to_config()
+    assert config == {
+        "vendor": "openai",
+        "api_key": "k",
+        "url": FISH_AUDIO_URL,
+        "params": {
+            "model": FISH_AUDIO_MODEL,
+            "voice": "v",
+            "input_audio_transcription": {"model": "whisper-1"},
+        },
+    }
+    assert FishAudioRealtimeModels.MINI == FISH_AUDIO_MODEL
+    assert config == OpenAIRealtime(
+        api_key="k", url=FISH_AUDIO_URL, model=FISH_AUDIO_MODEL, voice="v",
+        input_audio_transcription={"model": "whisper-1"},
+    ).to_config()
+    assert required_preview_features({"mllm": config}) == ["fish-audio"]
+
+
+def test_fish_audio_realtime_overrides() -> None:
+    messages = [{"role": "system", "content": "hi"}]
+    kwargs = dict(
+        api_key="k", voice="v", greeting_message="hello", messages=messages,
+        input_audio_transcription={"model": "gpt-4o-transcribe"},
+        instructions="be brief", params={"temperature": 0.5},
+    )
+    config = FishAudioRealtime(**kwargs).to_config()
+    assert config["greeting_message"] == "hello"
+    assert config["messages"] == messages
+    assert config["params"]["input_audio_transcription"] == {"model": "gpt-4o-transcribe"}
+    assert config == OpenAIRealtime(url=FISH_AUDIO_URL, model=FISH_AUDIO_MODEL, **kwargs).to_config()
+
+
+def test_fish_audio_realtime_default_transcription_is_not_shared() -> None:
+    first = FishAudioRealtime(api_key="k", voice="v")
+    first.to_config()["params"]["input_audio_transcription"]["model"] = "mutated"
+    assert FishAudioRealtime(api_key="k", voice="v").to_config()["params"]["input_audio_transcription"] == {
+        "model": "whisper-1"
+    }
+
+
+@pytest.mark.parametrize("kwargs", [{"voice": "v"}, {"api_key": "k"}, {"api_key": "k", "voice": ""}, {"api_key": "k", "voice": "  "}])
+def test_fish_audio_realtime_requires_api_key_and_voice(kwargs) -> None:
+    with pytest.raises(ValidationError):
+        FishAudioRealtime(**kwargs)
+
+
+def _fish_audio_realtime_class() -> FishAudioRealtime:
+    return FishAudioRealtime(api_key="test-fish-key", voice="test-fish-voice")
+
+
+def test_fish_audio_realtime_session_lifecycle_stays_on_preview() -> None:
+    recorder = _Recorder()
+    with httpx.Client(transport=recorder) as transport:
+        client = Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
+        session = (
+            Agent(client)
+            .with_mllm(_fish_audio_realtime_class())
+            .create_session(channel="fish-preview", agent_uid="1", remote_uids=["100"])
+        )
+        session.start()
+        session.stop()
+
+    assert len(recorder.requests) == 2
+    for request in recorder.requests:
+        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == ["fish-audio"]
+    _assert_fish_audio_start(recorder.requests[0])
+
+
+@pytest.mark.asyncio
+async def test_fish_audio_realtime_async_session_uses_preview() -> None:
+    recorder = _Recorder()
+    async with httpx.AsyncClient(transport=recorder) as transport:
+        client = AsyncAgora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
+        session = Agent(client).with_mllm(_fish_audio_realtime_class()).create_async_session(
+            channel="fish-preview", agent_uid="1", remote_uids=["100"],
+        )
+        await session.start()
+        await session.stop()
+
+    assert len(recorder.requests) == 2
+    for request in recorder.requests:
+        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == ["fish-audio"]
+    _assert_fish_audio_start(recorder.requests[0])
+
+
+def test_fish_audio_realtime_custom_url_falls_back_to_production() -> None:
+    recorder = _Recorder()
+    with httpx.Client(transport=recorder) as transport:
+        client = Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
+        Agent(client).with_mllm(
+            FishAudioRealtime(api_key="k", voice="v", url="wss://example.test/realtime")
+        ).create_session(channel="c", agent_uid="1", remote_uids=["100"]).start()
+
+    request = recorder.requests[0]
+    assert str(request.url).startswith(f"{client.get_current_url()}/")
+    assert PREVIEW_FEATURE_HEADER not in request.headers
 
 
 def test_registered_provider_routes_session_to_preview(registered_preview_asr) -> None:

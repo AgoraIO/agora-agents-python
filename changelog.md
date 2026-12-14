@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [v2.17.0] — 2026-12-14
+
+### Added
+
+- **Fish Audio Realtime-1 Mini (preview)** — New `FishAudioRealtime` MLLM vendor for Fish Realtime-1 Mini, a speech-to-speech model that speaks the OpenAI Realtime protocol. It takes `api_key` and `voice` (both required; a missing or empty `voice` raises a validation error) plus the same optional fields as `OpenAIRealtime`. `model` defaults to `realtime-1-mini`, `url` to `wss://api.fish.audio/v1/realtime`, and `input_audio_transcription` to `{"model": "whisper-1"}`, because Fish omits caller transcripts without it; a value you pass replaces the default. It still sends `mllm.vendor: "openai"`, so `to_config()` equals the body of `OpenAIRealtime(url=..., model=..., ...)` with the same fields, and `OpenAIRealtime` with the Fish URL keeps working unchanged.
+- **Fish Audio preview routing** — A session goes to the preview endpoint with `agora-feature: fish-audio` when the resolved `mllm.vendor` is `openai`, `mllm.url` is exactly `wss://api.fish.audio/v1/realtime`, and `mllm.params.model` is `realtime-1-mini`. `FishAudioRealtime`, `OpenAIRealtime`, and hand-written configs that match route the same way. A custom URL or another model stays on production.
+- **Gemini ASR preview models** — `GeminiSTT` models `gemini-transcribe-live-1` and `gemini-transcribe-1` route to the preview endpoint with `agora-feature: gemini`. The default `gemini-3.5-transcribe-live` and all other model IDs stay on production.
+- **Whole-lifecycle routing** — Preview routing covers start, stop, say, interrupt, and history for the full session lifecycle, on both sync and async sessions and on hand-written configs.
+- **New public constants** — `PreviewFeatures.FISH_AUDIO` (`"fish-audio"`), `FishAudioRealtimeModels.MINI` (`"realtime-1-mini"`), and `FISH_AUDIO_REALTIME_URL`.
+
+### Known limitations
+
+- `client.stop_agent()` targets production only, so it cannot stop a preview agent by ID. Use `session.stop()`, or build clients with `create_preview_session_clients(client, [PreviewFeatures.FISH_AUDIO])` and stop through those.
+
 ## [v2.16.0] — 2026-12-03
 
 ### Added

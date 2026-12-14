@@ -154,8 +154,12 @@ stt = DeepgramSTT(api_key='your-deepgram-key', language='en-US', model='nova-2')
 ```
 
 Preview providers, when available, are exposed from `agora_agent.agentkit.preview` and route through the
-preview gateway automatically. Gemini STT has graduated to the production API; its old preview import remains
+preview gateway automatically. `GeminiSTT` uses the production API for its default model,
+`gemini-3.5-transcribe-live`. Its old preview import remains
 available as a compatibility alias. See [Preview Endpoint](../guides/preview-endpoint.md).
+
+`GeminiSTT` routes models `gemini-transcribe-1` and `gemini-transcribe-live-1` to the preview gateway automatically.
+[Gemini ASR preview models](../guides/preview-endpoint.md#gemini-asr-preview-models)
 
 ## MLLM Vendors
 
@@ -164,6 +168,7 @@ Used with `agent.with_mllm()` for the [MLLM flow](../guides/mllm-flow.md). These
 | Class | Provider | Area | Required Parameters |
 |---|---|---|---|
 | `OpenAIRealtime` | OpenAI Realtime | Global | `api_key`; optional `turn_detection` |
+| `FishAudioRealtime` | Fish Audio Realtime-1 Mini (preview; sends `mllm.vendor`: `openai`) | Global | `api_key`, `voice`; `model`, `url`, `input_audio_transcription` have Fish defaults |
 | `OpenAIGPTLive` | OpenAI GPT Live | Global | `api_key`; optional `greeting` |
 | `AzureOpenAIRealtime` | Azure OpenAI Realtime | Global | `api_key`, `url`, `turn_detection`; optional `max_history` |
 | `GeminiLive` | Google Gemini Live API | Global | `api_key`; `model` defaults to `models/gemini-3.8-live`. All model IDs use production routing. |

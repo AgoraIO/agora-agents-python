@@ -10,8 +10,10 @@ Some providers may be released through a preview gateway before their production
 and `AsyncAgentSession` detect registered preview providers from the resolved start request and route the entire
 session automatically.
 
-OpenAI GPT Live, Gemini STT, Gemini TTS, and Gemini Live have graduated to the production gateway and use the normal regional
+OpenAI GPT Live, Gemini 3.5 Transcribe Live, Gemini TTS, and Gemini Live have graduated to the production gateway and use the normal regional
 endpoint, except the [Gemini Live EAP models](#gemini-live-eap-models). Existing imports from `agora_agent.agentkit.preview` remain supported as compatibility aliases.
+
+Select a supported model to use Gemini ASR on the preview endpoint. [Gemini ASR preview models](#gemini-asr-preview-models)
 
 ```python
 from agora_agent import Agent, OpenAIGPTLive
@@ -24,7 +26,7 @@ session = (
 agent_id = session.start()
 ```
 
-Preview providers use the preview base URL and `agora-feature` gate. Sessions using `GeminiSTT`, non-EAP `GeminiLive`, `GeminiTTS`, or GPT
+Preview providers use the preview base URL and `agora-feature` gate. Sessions using `GeminiSTT` with its default model, non-EAP `GeminiLive`, `GeminiTTS`, or GPT
 Live use the client's normal production regional endpoint without that header.
 
 Use the single production `GeminiLive(api_key=..., model=...)` class with `with_mllm`. The model IDs are
@@ -32,6 +34,56 @@ Use the single production `GeminiLive(api_key=..., model=...)` class with `with_
 `thinking_level="medium"` for extended thinking. `GeminiLive` sends it only for the extended-thinking ID and the
 `gemini-4-live` EAP model. The Gemini
 credential is sent once as `mllm.api_key`, never as `mllm.params.api_key`.
+
+## Fish Audio Realtime Preview
+
+Fish Realtime-1 Mini handles speech input and output over the OpenAI Realtime protocol. Use `FishAudioRealtime`
+with a Fish API key and a Fish voice ID. `model` defaults to `realtime-1-mini` (`FishAudioRealtimeModels.MINI`), `url`
+defaults to `wss://api.fish.audio/v1/realtime` (`FISH_AUDIO_REALTIME_URL`), and `input_audio_transcription` defaults to
+`{"model": "whisper-1"}`. A value you pass replaces that default. `api_key` and a non-empty `voice` are required.
+
+`FishAudioRealtime` sends `mllm.vendor: "openai"` underneath, so the REST body is exactly what `OpenAIRealtime` with
+the Fish URL produces. That form still works and is equivalent. The SDK selects the Preview route with
+`agora-feature: fish-audio` when the resolved `mllm.vendor` is `openai`, `mllm.url` is
+`wss://api.fish.audio/v1/realtime`, and `mllm.params.model` is `realtime-1-mini`.
+
+<!-- snippet: fragment -->
+```python
+import os
+
+from agora_agent import Agent, FishAudioRealtime
+
+session = (
+    Agent(client)
+    .with_mllm(FishAudioRealtime(
+        api_key=os.environ["FISH_AUDIO_API_KEY"],
+        voice=os.environ["FISH_AUDIO_VOICE_ID"],
+    ))
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+agent_id = session.start()
+```
+
+Equivalent, using `OpenAIRealtime` directly:
+
+<!-- snippet: fragment -->
+```python
+from agora_agent import OpenAIRealtime
+
+OpenAIRealtime(
+    api_key=os.environ["FISH_AUDIO_API_KEY"],
+    url="wss://api.fish.audio/v1/realtime",
+    model="realtime-1-mini",
+    voice=os.environ["FISH_AUDIO_VOICE_ID"],
+    input_audio_transcription={"model": "whisper-1"},
+)
+```
+
+`FishAudioRealtime` requests `input_audio_transcription={"model": "whisper-1"}` by default, which Fish needs to include the caller's spoken turns in the transcript.
+To receive transcripts over RTM, also call `.with_advanced_features(AdvancedFeatures(enable_rtm=True))` on the agent
+using `AdvancedFeatures` from `agora_agent.agentkit`.
+Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.FISH_AUDIO]`
+to `create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
 
 ## Gemini Live EAP models
 
@@ -136,6 +188,20 @@ configured, such as `mllm.greeting_message` from the `greeting` agent option or 
 With `debug=True`, the session prints the start request exactly as sent: method and URL with the project ID
 redacted, the headers (including `agora-feature`) with credentials redacted, and the JSON body with secrets redacted.
 
+## Gemini ASR preview models
+
+Use `GeminiSTT` as the ASR stage in a cascading session. The SDK reads `asr.vendor` and `asr.params.model` from
+the resolved start request. When the vendor is `gemini` and the model is exactly `gemini-transcribe-live-1` or
+`gemini-transcribe-1`, the SDK routes the full session to the preview endpoint with `agora-feature: gemini`.
+The same rule applies to `GeminiSTT` and hand-written ASR configurations. Other Gemini ASR model IDs, including
+the default `gemini-3.5-transcribe-live`, use the regional production endpoint.
+
+```python
+from agora_agent import GeminiSTT
+
+agent.with_stt(GeminiSTT(api_key=google_api_key, model="gemini-transcribe-live-1"))
+```
+
 ## Session-scoped routing
 
 Preview routing does not mutate the bound `Agora` or `AsyncAgora` client. A session that needs a preview feature
@@ -148,6 +214,37 @@ receives private generated clients configured with:
 The gate header is applied after caller-provided and per-call headers, so it cannot be accidentally blanked or replaced. It is
 kept on every request made through that session. Production sessions created from the same client continue using
 the regional production endpoint.
+
+### Stopping a preview agent by ID
+
+Use `session.stop()` or `await session.stop()` to stop a preview agent through its session. `client.stop_agent()`
+uses the regional production endpoint. If you only have the preview agent ID, use `create_preview_session_clients()`
+with the feature used to start the agent. Use `PreviewFeatures.GEMINI` for Gemini ASR and Gemini Live EAP.
+
+With App Credentials authentication, pass a Convo AI token in the generated client's request options. This example
+stops a Gemini ASR preview agent.
+
+<!-- snippet: fragment -->
+```python
+from agora_agent import generate_convo_ai_token
+from agora_agent.agentkit.preview import PreviewFeatures, create_preview_session_clients
+
+agents, _ = create_preview_session_clients(client, [PreviewFeatures.GEMINI])
+token = generate_convo_ai_token(
+    app_id=client.app_id,
+    app_certificate=client.app_certificate,
+    channel_name="stop",
+    uid=0,
+)
+agents.stop(
+    client.app_id,
+    agent_id,
+    request_options={"additional_headers": {"Authorization": f"agora token={token}"}},
+)
+```
+
+With `AsyncAgora`, use `await agents.stop(...)`. With Basic or Token authentication, the generated client inherits
+the configured credentials and `request_options` can be omitted.
 
 ## Base URL
 
@@ -166,8 +263,9 @@ be retired. It does not serve `agora-feature: gemini`; `join` there returns `503
 ## Adding a preview provider
 
 Preview vendor classes should use the same `BaseSTT`, `BaseLLM`, `BaseMLLM`, `BaseTTS`, or `BaseAvatar` interfaces
-as production vendors. Register the vendor and its feature gate in `_PREVIEW_FEATURES_BY_CATEGORY` in
-`agentkit/preview/client.py`.
+as production vendors. When a whole vendor uses preview, register the vendor and its feature gate in
+`_PREVIEW_FEATURES_BY_CATEGORY` in `agentkit/preview/client.py`. For Gemini ASR, maintain the preview model list in
+`_GEMINI_ASR_PREVIEW_MODELS` in `agentkit/vendors/stt.py`.
 
 The registry is keyed first by request category and then by the serialized vendor name:
 

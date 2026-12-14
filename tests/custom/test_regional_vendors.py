@@ -323,3 +323,14 @@ def test_speech_vendor_regional_catalogs_and_type_unions() -> None:
     assert MiniMaxDuplexTTS not in get_args(GlobalTTS)
     assert StepFunSTT in get_args(CNSTT)
     assert SonioxTTS in get_args(GlobalTTS)
+
+
+def test_fish_audio_realtime_is_global_mllm_vendor() -> None:
+    from agora_agent import FishAudioRealtime
+    from agora_agent.agentkit.vendors.namespaces import GlobalMLLMVendors
+
+    assert GLOBAL_VENDOR_NAMESPACE.mllm["fishaudio"] is FishAudioRealtime
+    assert GlobalMLLMVendors.fishaudio is FishAudioRealtime
+    agent = Agent(client=_client(Area.US)).with_mllm(FishAudioRealtime(api_key="fish-key", voice="v"))
+    assert agent.__class__.__name__ == "GlobalAgent"
+    assert agent.mllm is not None and agent.mllm["vendor"] == "openai"
