@@ -408,6 +408,14 @@ async def test_gemini_stt_preview_routes_async_session_to_preview(model: str) ->
         assert request.headers[PREVIEW_FEATURE_HEADER] == "gemini"
 
 
+def test_gemini_stt_preview_model_constants_route_to_preview() -> None:
+    assert GeminiSTTModels.TRANSCRIBE_LIVE_1 == "gemini-transcribe-live-1"
+    assert GeminiSTTModels.TRANSCRIBE_1 == "gemini-transcribe-1"
+    for model in (GeminiSTTModels.TRANSCRIBE_LIVE_1, GeminiSTTModels.TRANSCRIBE_1):
+        asr = GeminiSTT(api_key=API_KEY, model=model).to_config()
+        assert required_preview_features({"asr": asr}) == ["gemini"]
+
+
 @pytest.mark.parametrize("model", sorted(_GEMINI_ASR_PREVIEW_MODELS))
 def test_gemini_stt_preview_detection_matches_vendor_and_model(model: str) -> None:
     assert required_preview_features({"asr": {"vendor": "gemini", "params": {"model": model}}}) == ["gemini"]

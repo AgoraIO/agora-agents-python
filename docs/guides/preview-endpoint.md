@@ -197,9 +197,9 @@ The same rule applies to `GeminiSTT` and hand-written ASR configurations. Other 
 the default `gemini-3.5-transcribe-live`, use the regional production endpoint.
 
 ```python
-from agora_agent import GeminiSTT
+from agora_agent import GeminiSTT, GeminiSTTModels
 
-agent.with_stt(GeminiSTT(api_key=google_api_key, model="gemini-transcribe-live-1"))
+agent.with_stt(GeminiSTT(api_key=google_api_key, model=GeminiSTTModels.TRANSCRIBE_LIVE_1))
 ```
 
 ## Session-scoped routing

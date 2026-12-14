@@ -292,11 +292,14 @@ class GeminiSTTModels:
     """Gemini transcription models."""
 
     TRANSCRIBE_35_LIVE = "gemini-3.5-transcribe-live"
+    # Preview models: these route to the preview endpoint.
+    TRANSCRIBE_LIVE_1 = "gemini-transcribe-live-1"
+    TRANSCRIBE_1 = "gemini-transcribe-1"
 
 
 _GEMINI_ASR_PREVIEW_MODELS = frozenset({
-    "gemini-transcribe-1",
-    "gemini-transcribe-live-1",
+    GeminiSTTModels.TRANSCRIBE_1,
+    GeminiSTTModels.TRANSCRIBE_LIVE_1,
 })
 
 
