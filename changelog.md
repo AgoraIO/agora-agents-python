@@ -4,23 +4,37 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [v2.17.0] — 2026-12-14
+
+### Added
+
+- **Fish Audio Realtime-1 Mini (preview)** — New `FishAudioRealtime` MLLM vendor for Fish Realtime-1 Mini, a speech-to-speech model that speaks the OpenAI Realtime protocol. It takes `api_key` and `voice` (both required; a missing or empty `voice` raises a validation error) plus the same optional fields as `OpenAIRealtime`. `model` defaults to `realtime-1-mini`, `url` to `wss://api.fish.audio/v1/realtime`, and `input_audio_transcription` to `{"model": "whisper-1"}`, because Fish omits caller transcripts without it; a value you pass replaces the default. It still sends `mllm.vendor: "openai"`, so `to_config()` equals the body of `OpenAIRealtime(url=..., model=..., ...)` with the same fields, and `OpenAIRealtime` with the Fish URL keeps working unchanged.
+- **Fish Audio preview routing** — A session goes to the preview endpoint with `agora-feature: fish-audio` when the resolved `mllm.vendor` is `openai`, `mllm.url` is exactly `wss://api.fish.audio/v1/realtime`, and `mllm.params.model` is `realtime-1-mini`. `FishAudioRealtime`, `OpenAIRealtime`, and hand-written configs that match route the same way. A custom URL or another model stays on production.
+- **Gemini ASR preview models** — `GeminiSTT` models `gemini-transcribe-live-1` and `gemini-transcribe-1` (available as `GeminiSTTModels.TRANSCRIBE_LIVE_1` and `GeminiSTTModels.TRANSCRIBE_1`) route to the preview endpoint with `agora-feature: gemini`. The default `gemini-3.5-transcribe-live` and all other model IDs stay on production.
+- **Whole-lifecycle routing** — Preview routing covers start, stop, say, interrupt, and history for the full session lifecycle, on both sync and async sessions and on hand-written configs.
+- **New public constants** — `PreviewFeatures.FISH_AUDIO` (`"fish-audio"`), `FishAudioRealtimeModels.MINI` (`"realtime-1-mini"`), `GeminiSTTModels.TRANSCRIBE_LIVE_1`, `GeminiSTTModels.TRANSCRIBE_1`, and `FISH_AUDIO_REALTIME_URL`.
+
+### Known limitations
+
+- `client.stop_agent()` targets production only, so it cannot stop a preview agent by ID. Use `session.stop()`, or build clients with `create_preview_session_clients(client, [PreviewFeatures.FISH_AUDIO])` and stop through those.
+
 ## [v2.16.0] — 2026-12-03
 
 ### Added
 
-- **Gemini Live EAP models** — `GeminiLive` now supports `gemini-4-live` (`GeminiLiveModels.LIVE_4`) and `gemini-4-live-translate` (`GeminiLiveModels.LIVE_4_TRANSLATE`). They use the GA Gemini 3.8 Live builder and send the same body as `models/gemini-3.8-live`, apart from the model name. `gemini-4-live` accepts `thinking_level` (`low`, `medium`, `high`), sent as `mllm.params.thinking_level` as for `models/gemini-3.8-live-extended-thinking` and omitted when unset.
-- **Gemini EAP routing** — The model name alone routes these sessions, including hand-written configs, to the preview endpoint with `agora-feature: gemini` for the full session lifecycle. Other Gemini Live models keep production routing.
-- **Gemini Live model table** — `GEMINI_LIVE_MODEL_TABLE` lists each Gemini Live model, its preview feature, and whether it accepts `thinking_level`, and drives both the builder choice and preview routing. `GEMINI_EAP_MLLM_MODELS` and `PreviewFeatures.GEMINI` are derived from it.
+- **Gemini Live preview models** — `GeminiLive` now supports `gemini-4-live` (`GeminiLiveModels.LIVE_4`) and `gemini-4-live-translate` (`GeminiLiveModels.LIVE_4_TRANSLATE`). They use the GA Gemini 3.8 Live builder and send the same body as `models/gemini-3.8-live`, apart from the model name. `gemini-4-live` accepts `thinking_level` (`low`, `medium`, `high`), sent as `mllm.params.thinking_level` as for `models/gemini-3.8-live-extended-thinking` and omitted when unset.
+- **Gemini preview routing** — The model name alone routes these sessions, including hand-written configs, to the preview endpoint with `agora-feature: gemini` for the full session lifecycle. Other Gemini Live models keep production routing.
+- **Gemini Live model table** — `GEMINI_LIVE_MODEL_TABLE` lists each Gemini Live model, its preview feature, and whether it accepts `thinking_level`, and drives both the builder choice and preview routing. `GEMINI_PREVIEW_MLLM_MODELS` and `PreviewFeatures.GEMINI` are derived from it.
 - **Translation options** — `GeminiLive(translate_to=..., echo_target_language=...)`, used with `gemini-4-live-translate`, send `params.translate_to` and `params.echo_target_language` whenever set.
 
 ### Changed
 
 - Start requests no longer serialize explicit `null` values for absent `asr`, `llm`, `tts`, `preset`, or `pipeline_id`. Those keys are now omitted, matching Go and TypeScript. This applies to all sessions, including GA MLLM sessions.
-- EAP preview routing now targets `https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent`. The legacy `https://partner.ai.agora.io/preview/api/conversational-ai-agent` preview environment is deprecated.
+- Preview routing now targets `https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent`. The legacy `https://partner.ai.agora.io/preview/api/conversational-ai-agent` preview environment is deprecated.
 
 ### Fixed
 
-- **RTM metrics missing in MLLM sessions** — MLLM sessions now enable MLLM with `advanced_features.enable_mllm: true` and no longer send `mllm.enable`. Live A/B tests showed that with `mllm.enable` in the start body, alone or together with `advanced_features.enable_mllm`, RTM `message.metrics` (such as ttfb) never arrived, while audio and transcripts worked. This applies to every MLLM vendor (Gemini Live GA and EAP, OpenAI Realtime, OpenAI GPT Live, Azure OpenAI Realtime, xAI Grok, Vertex AI, Qwen Omni), in all areas and on both production and preview routes. `enable_mllm` is merged with any caller `advanced_features` such as `enable_rtm`. `mllm.enable` is dropped if a custom vendor config returns it. Cascading sessions never send `enable_mllm`, and a caller-set `enable_mllm` is dropped there. This is currently a known Conversational AI API bug, reported to the API team; the SDK may return to `mllm.enable` once it is fixed. Only Gemini Live was verified.
+- **RTM metrics missing in MLLM sessions** — MLLM sessions now enable MLLM with `advanced_features.enable_mllm: true` and no longer send `mllm.enable`. Live A/B tests showed that with `mllm.enable` in the start body, alone or together with `advanced_features.enable_mllm`, RTM `message.metrics` (such as ttfb) never arrived, while audio and transcripts worked. This applies to every MLLM vendor (Gemini Live GA and preview, OpenAI Realtime, OpenAI GPT Live, Azure OpenAI Realtime, xAI Grok, Vertex AI, Qwen Omni), in all areas and on both production and preview routes. `enable_mllm` is merged with any caller `advanced_features` such as `enable_rtm`. `mllm.enable` is dropped if a custom vendor config returns it. Cascading sessions never send `enable_mllm`, and a caller-set `enable_mllm` is dropped there. This is currently a known Conversational AI API bug, reported to the API team; the SDK may return to `mllm.enable` once it is fixed. Only Gemini Live was verified.
 - **Session debug output** — `debug=True` now prints the start request as sent: the JSON body (no `appid`, and no `preset` or `pipeline_id` unless set), the URL with the project ID redacted, and the request headers, including `agora-feature`, with credentials redacted.
 
 ## [v2.15.0] — 2026-11-19

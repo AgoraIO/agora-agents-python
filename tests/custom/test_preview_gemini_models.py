@@ -1,4 +1,4 @@
-"""Gemini Live EAP models: GA Gemini 3.8 body, preview route chosen by model name."""
+"""Gemini Live preview models: GA Gemini 3.8 body, preview route chosen by model name."""
 
 import json
 from typing import Any, Dict, List
@@ -16,7 +16,7 @@ from agora_agent.agentkit.preview import (
     required_preview_features,
 )
 from agora_agent.agentkit.vendors.mllm import (
-    GEMINI_EAP_MLLM_MODELS,
+    GEMINI_PREVIEW_MLLM_MODELS,
     GEMINI_LIVE_MODEL_TABLE,
     GEMINI_MLLM_URL,
     GEMINI_THINKING_LEVELS,
@@ -26,7 +26,7 @@ from agora_agent.agents.types.start_agents_request_properties_advanced_features 
 )
 
 API_KEY = "test-google-api-key"
-EAP_MODELS = [GeminiLiveModels.LIVE_4, GeminiLiveModels.LIVE_4_TRANSLATE]
+PREVIEW_MODELS = [GeminiLiveModels.LIVE_4, GeminiLiveModels.LIVE_4_TRANSLATE]
 
 
 class _Recorder(httpx.MockTransport):
@@ -48,7 +48,7 @@ def _session(recorder: _Recorder, **options: Any):
     return (
         Agent(client=client)
         .with_mllm(GeminiLive(api_key=API_KEY, **options))
-        .create_session(name="eap-test", channel="preview-channel", agent_uid="1", remote_uids=["100"])
+        .create_session(name="preview-test", channel="preview-channel", agent_uid="1", remote_uids=["100"])
     )
 
 
@@ -69,7 +69,7 @@ def test_model_names_are_exact() -> None:
 
 
 def test_model_table_and_enum_list_only_the_supported_models() -> None:
-    """Retired EAP code names are gone: no enum member, no table row, no alias."""
+    """Retired preview code names are gone: no enum member, no table row, no alias."""
     supported = {
         GeminiLiveModels.LIVE_38,
         GeminiLiveModels.LIVE_38_EXTENDED_THINKING,
@@ -86,37 +86,44 @@ def test_model_table_and_enum_list_only_the_supported_models() -> None:
     }
 
 
-def test_eap_models_are_derived_from_the_model_table() -> None:
-    assert GEMINI_EAP_MLLM_MODELS == frozenset(EAP_MODELS)
+def test_deprecated_eap_aliases_still_resolve() -> None:
+    from agora_agent.agentkit.vendors import GEMINI_EAP_MLLM_MODELS, GEMINI_EAP_PREVIEW_FEATURE, GEMINI_PREVIEW_FEATURE
+
+    assert GEMINI_EAP_MLLM_MODELS is GEMINI_PREVIEW_MLLM_MODELS
+    assert GEMINI_EAP_PREVIEW_FEATURE == GEMINI_PREVIEW_FEATURE == "gemini"
+
+
+def test_preview_models_are_derived_from_the_model_table() -> None:
+    assert GEMINI_PREVIEW_MLLM_MODELS == frozenset(PREVIEW_MODELS)
     assert GEMINI_LIVE_MODEL_TABLE[GeminiLiveModels.LIVE_4].extended_thinking is True
     assert GEMINI_LIVE_MODEL_TABLE[GeminiLiveModels.LIVE_4_TRANSLATE].extended_thinking is False
-    for model in EAP_MODELS:
+    for model in PREVIEW_MODELS:
         assert GEMINI_LIVE_MODEL_TABLE[model].preview == PreviewFeatures.GEMINI
     for model in (GeminiLiveModels.LIVE_38, GeminiLiveModels.LIVE_38_EXTENDED_THINKING):
         assert GEMINI_LIVE_MODEL_TABLE[model].preview is None
 
 
-@pytest.mark.parametrize("model", EAP_MODELS)
-def test_eap_model_routes_to_preview_and_sends_the_ga_body(model: str) -> None:
+@pytest.mark.parametrize("model", PREVIEW_MODELS)
+def test_preview_model_routes_to_preview_and_sends_the_ga_body(model: str) -> None:
     ga_request = _start(GeminiLiveModels.LIVE_38)
-    eap_request = _start(model)
+    preview_request = _start(model)
 
-    assert str(eap_request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-    assert eap_request.headers[PREVIEW_FEATURE_HEADER] == "gemini"
+    assert str(preview_request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+    assert preview_request.headers[PREVIEW_FEATURE_HEADER] == "gemini"
     assert not str(ga_request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
     assert PREVIEW_FEATURE_HEADER not in ga_request.headers
 
     ga_body = json.loads(ga_request.content)
-    eap_body = json.loads(eap_request.content)
-    assert eap_body["properties"]["mllm"]["params"]["model"] == model
-    for body in (ga_body, eap_body):
+    preview_body = json.loads(preview_request.content)
+    assert preview_body["properties"]["mllm"]["params"]["model"] == model
+    for body in (ga_body, preview_body):
         assert body["properties"]["advanced_features"] == {"enable_mllm": True}
         assert "enable" not in body["properties"]["mllm"]
-    eap_body["properties"]["mllm"]["params"]["model"] = GeminiLiveModels.LIVE_38
+    preview_body["properties"]["mllm"]["params"]["model"] = GeminiLiveModels.LIVE_38
     # Tokens are minted per request and differ between the two sessions.
-    for body in (ga_body, eap_body):
+    for body in (ga_body, preview_body):
         body["properties"].pop("token")
-    assert eap_body == ga_body
+    assert preview_body == ga_body
 
 
 def test_ga_gemini_38_body() -> None:
@@ -157,7 +164,7 @@ def test_translation_options_are_sent_whenever_set() -> None:
     assert "echo_target_language" not in params
 
 
-def test_eap_keeps_caller_configured_options() -> None:
+def test_preview_keeps_caller_configured_options() -> None:
     recorder = _Recorder()
     client = Agora(**_client_kwargs(), httpx_client=httpx.Client(transport=recorder))
     features = StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True)
@@ -175,7 +182,7 @@ def test_eap_keeps_caller_configured_options() -> None:
     assert properties["mllm"]["greeting_message"] == "Hello"
 
 
-def test_eap_session_lifecycle_stays_on_the_preview_route() -> None:
+def test_preview_session_lifecycle_stays_on_the_preview_route() -> None:
     recorder = _Recorder()
     session = _session(recorder, model=GeminiLiveModels.LIVE_4)
 
@@ -191,7 +198,7 @@ def test_eap_session_lifecycle_stays_on_the_preview_route() -> None:
 
 
 @pytest.mark.asyncio
-async def test_eap_async_session_uses_the_preview_route() -> None:
+async def test_preview_async_session_uses_the_preview_route() -> None:
     recorder = _Recorder()
     client = AsyncAgora(**_client_kwargs(), httpx_client=httpx.AsyncClient(transport=recorder))
     session = (
@@ -212,7 +219,7 @@ async def test_eap_async_session_uses_the_preview_route() -> None:
     assert mllm["params"]["translate_to"] == "es"
 
 
-def test_eap_routing_is_derived_from_the_request_body() -> None:
+def test_preview_routing_is_derived_from_the_request_body() -> None:
     def config(vendor: str, model: str) -> Dict[str, Any]:
         return {"mllm": {"vendor": vendor, "params": {"model": model}}}
 
@@ -224,7 +231,7 @@ def test_eap_routing_is_derived_from_the_request_body() -> None:
     assert required_preview_features(config("openai", "gemini-4-live")) == []
 
 
-def test_eap_honours_an_explicit_voice_and_url() -> None:
+def test_preview_honours_an_explicit_voice_and_url() -> None:
     config = GeminiLive(
         api_key=API_KEY, model=GeminiLiveModels.LIVE_4, voice="Charon", url="https://example.test"
     ).to_config()
@@ -233,8 +240,8 @@ def test_eap_honours_an_explicit_voice_and_url() -> None:
     assert config["params"]["voice"] == "Charon"
 
 
-def test_eap_defaults_match_ga() -> None:
-    for model in EAP_MODELS:
+def test_preview_defaults_match_ga() -> None:
+    for model in PREVIEW_MODELS:
         config = GeminiLive(api_key=API_KEY, model=model).to_config()
         assert config["url"] == GEMINI_MLLM_URL
         assert config["params"] == {"model": model, "voice": "Puck"}
@@ -258,15 +265,15 @@ def test_gemini_4_live_omits_thinking_level_when_unset() -> None:
 
 
 def test_gemini_4_live_thinking_level_matches_the_38_extended_thinking_placement() -> None:
-    eap = GeminiLive(api_key=API_KEY, model=GeminiLiveModels.LIVE_4, thinking_level="medium").to_config()
+    preview = GeminiLive(api_key=API_KEY, model=GeminiLiveModels.LIVE_4, thinking_level="medium").to_config()
     ga = GeminiLive(
         api_key=API_KEY, model=GeminiLiveModels.LIVE_38_EXTENDED_THINKING, thinking_level="medium"
     ).to_config()
 
-    assert eap["params"]["thinking_level"] == ga["params"]["thinking_level"] == "medium"
-    eap["params"].pop("model")
+    assert preview["params"]["thinking_level"] == ga["params"]["thinking_level"] == "medium"
+    preview["params"].pop("model")
     ga["params"].pop("model")
-    assert eap == ga
+    assert preview == ga
 
 
 def test_gemini_4_live_rejects_an_unknown_thinking_level() -> None:
@@ -297,7 +304,7 @@ def test_gemini_4_live_translate_sends_translation_options_on_the_preview_route(
 
 
 def test_unknown_gemini_models_stay_on_production() -> None:
-    """Models outside the table, including any retired EAP code name, use production routing."""
+    """Models outside the table, including any retired preview code name, use production routing."""
     request = _start("models/gemini-unknown")
 
     assert not str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")

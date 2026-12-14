@@ -20,7 +20,7 @@ Construct vendors directly from `agora_agent`, then bind a client with `Agent(cl
 
 | Area | STT classes | LLM classes | MLLM classes | TTS classes | Avatar classes |
 |---|---|---|---|---|---|
-| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
+| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `FishAudioRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
 | `Area.CN` | `QwenSTT`, `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
 
 Global example:
@@ -641,7 +641,11 @@ For `nova-2` and `nova-3`, omit `api_key` to use Agora-managed credentials. For 
 
 Construction fails when non-empty `custom_vocabulary` is combined with `word_timestamp=True`, or when SMART mode is combined with `word_timestamp=True` or `diarization=True`. `additional_params` remains an unchecked passthrough dictionary.
 Existing imports from `agora_agent.agentkit.preview` remain supported and
-resolve to the same production `GeminiSTT` class.
+resolve to the same `GeminiSTT` class.
+
+Set `model` to `gemini-transcribe-1` or `gemini-transcribe-live-1` to route the session to the preview endpoint.
+The default `gemini-3.5-transcribe-live` uses the production endpoint.
+[Gemini ASR preview models](../guides/preview-endpoint.md#gemini-asr-preview-models)
 
 ```python
 from agora_agent import GeminiSTT
@@ -1091,6 +1095,32 @@ Backend PR #1522 is not assumed to be deployed, so custom voice objects, `respon
 
 For complete examples and main-body settings, see [GPT Live v3](../guides/openai-gpt-live-v3.md).
 
+### `FishAudioRealtime`
+
+Fish Audio Realtime-1 Mini (preview). Speaks the OpenAI Realtime protocol and sends `mllm.vendor: "openai"`, so `to_config()` equals `OpenAIRealtime` with the Fish URL and model. Sessions route to the preview endpoint with `agora-feature: fish-audio`; see [Preview endpoint](../guides/preview-endpoint.md).
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Fish Audio API key |
+| `voice` | `str` | Yes | — | Fish voice ID (non-empty) |
+| `model` | `str` | No | `realtime-1-mini` | Model (`FishAudioRealtimeModels.MINI`) |
+| `url` | `str` | No | `wss://api.fish.audio/v1/realtime` | WebSocket URL (`FISH_AUDIO_REALTIME_URL`) |
+| `input_audio_transcription` | `Dict[str, Any]` | No | `{"model": "whisper-1"}` | Caller transcription settings; a value you pass replaces the default |
+| `instructions` | `str` | No | `None` | System instructions |
+| `greeting_message` | `str` | No | `None` | Greeting message |
+| `failure_message` | `str` | No | `None` | Message played when the model call fails |
+| `input_modalities` / `output_modalities` | `List[str]` | No | `None` | Modalities |
+| `messages` | `List[Dict]` | No | `None` | Conversation messages |
+| `params` | `Dict[str, Any]` | No | `None` | Additional parameters |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+```python
+from agora_agent import FishAudioRealtime
+
+mllm = FishAudioRealtime(api_key="your-fish-key", voice="your-fish-voice-id")
+```
+
 ### `AzureOpenAIRealtime`
 
 Global Azure OpenAI Realtime vendor (`mllm.vendor`: `"azure"`).
@@ -1137,15 +1167,15 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 
 `GeminiLive` supports existing Gemini Live models and both public Gemini 3.8 voice models on the production gateway. Preview-era imports remain available as compatibility aliases.
 
-The Gemini Live EAP models (`gemini-4-live`, `gemini-4-live-translate`) use the same class and request body, but the model name routes the session to the preview endpoint with `agora-feature: gemini`. See [Gemini Live EAP models](../guides/preview-endpoint.md#gemini-live-eap-models).
+The Gemini Live preview models (`gemini-4-live`, `gemini-4-live-translate`) use the same class and request body, but the model name routes the session to the preview endpoint with `agora-feature: gemini`. See [Gemini Live preview models](../guides/preview-endpoint.md#gemini-live-preview-models).
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `api_key` | `str` | Yes | — | Google Gemini API key |
 | `model` | `str` | No | `models/gemini-3.8-live` | Gemini Live model name |
-| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; only for 3.8 Extended Thinking and the `gemini-4-live` EAP model, omitted when unset |
+| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; only for 3.8 Extended Thinking and the `gemini-4-live` preview model, omitted when unset |
 | `language_codes` | `List[str]` | No | `None` | 3.8 language codes in `mllm.params.language_codes` |
-| `translate_to` | `str` | No | `None` | Target language code, sent as `mllm.params.translate_to`; used by the `gemini-4-live-translate` EAP translation model |
+| `translate_to` | `str` | No | `None` | Target language code, sent as `mllm.params.translate_to`; used by the `gemini-4-live-translate` preview translation model |
 | `echo_target_language` | `bool` | No | `None` | Sent as `mllm.params.echo_target_language` |
 | `url` | `str` | No | `None` | Custom endpoint; 3.8 defaults to the Gemini Developer API host |
 | `instructions` | `str` | No | `None` | System instructions |

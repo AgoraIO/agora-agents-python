@@ -19,9 +19,9 @@ class GeminiLiveModels:
 
     LIVE_38 = "models/gemini-3.8-live"
     LIVE_38_EXTENDED_THINKING = "models/gemini-3.8-live-extended-thinking"
-    #: Gemini Live EAP voice model. Accepts ``thinking_level``.
+    #: Gemini Live preview voice model. Accepts ``thinking_level``.
     LIVE_4 = "gemini-4-live"
-    #: Gemini Live EAP translation model. Set ``translate_to`` to use it.
+    #: Gemini Live preview translation model. Set ``translate_to`` to use it.
     LIVE_4_TRANSLATE = "gemini-4-live-translate"
 
 
@@ -31,8 +31,9 @@ GeminiThinkingLevel = Literal["low", "medium", "high"]
 GEMINI_MLLM_URL = "https://generativelanguage.googleapis.com"
 
 #: ``agora-feature`` value that routes a session to the preview endpoint for
-#: the Gemini Live EAP models. Re-exported as ``PreviewFeatures.GEMINI``.
-GEMINI_EAP_PREVIEW_FEATURE = "gemini"
+#: the Gemini Live preview models. Re-exported as ``PreviewFeatures.GEMINI``.
+GEMINI_PREVIEW_FEATURE = "gemini"
+GEMINI_EAP_PREVIEW_FEATURE = GEMINI_PREVIEW_FEATURE  # Deprecated: use GEMINI_PREVIEW_FEATURE.
 
 
 @dataclass(frozen=True)
@@ -54,13 +55,13 @@ class GeminiLiveModelSpec:
 
 #: Gemini Live models the SDK knows, keyed by the name callers pass as ``model``.
 #:
-#: The model name alone picks the builder and the route. The EAP rows are
+#: The model name alone picks the builder and the route. The preview rows are
 #: served only by the preview endpoint.
 GEMINI_LIVE_MODEL_TABLE: Dict[str, GeminiLiveModelSpec] = {
     GeminiLiveModels.LIVE_38: GeminiLiveModelSpec(),
     GeminiLiveModels.LIVE_38_EXTENDED_THINKING: GeminiLiveModelSpec(extended_thinking=True),
-    GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_EAP_PREVIEW_FEATURE, extended_thinking=True),
-    GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_EAP_PREVIEW_FEATURE),
+    GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
+    GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE),
 }
 
 
@@ -81,11 +82,12 @@ def gemini_live_preview_feature(model: Any) -> Optional[str]:
     return spec.preview if spec is not None else None
 
 
-#: Gemini Live EAP model names. Derived from
+#: Gemini Live preview model names. Derived from
 #: :data:`GEMINI_LIVE_MODEL_TABLE`; these are served only by the preview endpoint.
-GEMINI_EAP_MLLM_MODELS = frozenset(
-    name for name in GEMINI_LIVE_MODEL_TABLE if gemini_live_preview_feature(name) == GEMINI_EAP_PREVIEW_FEATURE
+GEMINI_PREVIEW_MLLM_MODELS = frozenset(
+    name for name in GEMINI_LIVE_MODEL_TABLE if gemini_live_preview_feature(name) == GEMINI_PREVIEW_FEATURE
 )
+GEMINI_EAP_MLLM_MODELS = GEMINI_PREVIEW_MLLM_MODELS  # Deprecated: use GEMINI_PREVIEW_MLLM_MODELS.
 
 
 class OpenAIGPTLive(BaseMLLM):
@@ -189,6 +191,24 @@ def _add_tool_configs(
         config["tools"] = dump_config_models(tools)
 
 
+class FishAudioRealtimeModels:
+    """Supported Fish Audio Realtime model names."""
+
+    #: Fish Realtime-1 Mini (preview).
+    MINI = "realtime-1-mini"
+
+
+#: Fish Audio Realtime WebSocket URL (the default for :class:`FishAudioRealtime`).
+FISH_AUDIO_REALTIME_URL = "wss://api.fish.audio/v1/realtime"
+_FISH_AUDIO_REALTIME_DEFAULT_MODEL = FishAudioRealtimeModels.MINI
+#: Fish omits caller transcripts unless input transcription is requested.
+_FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION: Dict[str, Any] = {"model": "whisper-1"}
+
+
+def _is_fish_audio_preview_model(model: Any) -> bool:
+    return isinstance(model, str) and model == _FISH_AUDIO_REALTIME_DEFAULT_MODEL
+
+
 class OpenAIRealtimeOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -254,6 +274,31 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
         _add_tool_configs(config, self.mcp_servers, self.tools)
 
         return config
+
+
+class FishAudioRealtime(OpenAIRealtime):
+    """Fish Audio Realtime MLLM vendor (preview).
+
+    Fish Realtime-1 Mini speaks the OpenAI Realtime protocol, so the REST body
+    is identical to ``OpenAIRealtime`` with the Fish URL (``mllm.vendor`` is
+    ``"openai"``). Preview routing is detected from that resolved body.
+    """
+
+    api_key: str = Field(..., description="Fish Audio API key")
+    voice: str = Field(..., description="Fish voice ID")  # type: ignore[assignment]
+    model: str = Field(default=_FISH_AUDIO_REALTIME_DEFAULT_MODEL, description="Fish Realtime model")  # type: ignore[assignment]
+    url: str = Field(default=FISH_AUDIO_REALTIME_URL, description="Fish Realtime WebSocket URL")
+    input_audio_transcription: Optional[Dict[str, Any]] = Field(
+        default_factory=lambda: dict(_FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION),
+        description="Audio transcription settings; a caller value replaces the default",
+    )
+
+    @field_validator("voice")
+    @classmethod
+    def _voice_not_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("voice must be a non-empty Fish voice ID")
+        return value
 
 
 class AzureOpenAIRealtimeOptions(BaseModel):
@@ -460,14 +505,14 @@ class GeminiLiveOptions(BaseModel):
         default=None,
         description=(
             "Reasoning budget (low, medium, high), sent as params.thinking_level for models that support it: "
-            "models/gemini-3.8-live-extended-thinking and the gemini-4-live EAP model. Omitted when unset"
+            "models/gemini-3.8-live-extended-thinking and the gemini-4-live preview model. Omitted when unset"
         ),
     )
     language_codes: Optional[List[str]] = Field(default=None, description="Languages for Gemini 3.8")
     translate_to: Optional[str] = Field(
         default=None,
         description=(
-            "Sent as params.translate_to. Switches a translation model such as the gemini-4-live-translate EAP model to speech "
+            "Sent as params.translate_to. Switches a translation model such as the gemini-4-live-translate preview model to speech "
             "translation. Codes are a vendor allow-list the SDK does not validate: es and pt-BR work, es-ES does "
             "not. A rejected code closes the session with a 1007."
         ),

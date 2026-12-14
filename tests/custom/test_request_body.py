@@ -1728,11 +1728,11 @@ MLLM_ENABLE_VENDORS = {
     "gemini-ga-extended-thinking": lambda: GeminiLive(
         api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_38_EXTENDED_THINKING, thinking_level="low"
     ),
-    "gemini-eap-4-live": lambda: GeminiLive(api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4),
-    "gemini-eap-4-live-thinking": lambda: GeminiLive(
+    "gemini-preview-4-live": lambda: GeminiLive(api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4),
+    "gemini-preview-4-live-thinking": lambda: GeminiLive(
         api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4, thinking_level="high"
     ),
-    "gemini-eap-4-live-translate": lambda: GeminiLive(
+    "gemini-preview-4-live-translate": lambda: GeminiLive(
         api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4_TRANSLATE, translate_to="es"
     ),
     "openai-realtime": lambda: OpenAIRealtime(api_key=MLLM_API_KEY),
@@ -1855,29 +1855,29 @@ def test_mllm_cascading_path_omits_advanced_features_left_empty() -> None:
 
 
 @pytest.mark.parametrize("model", [GeminiLiveModels.LIVE_4, GeminiLiveModels.LIVE_4_TRANSLATE])
-def test_eap_models_route_to_preview_with_the_ga_body_apart_from_model(model: str) -> None:
+def test_preview_models_route_to_preview_with_the_ga_body_apart_from_model(model: str) -> None:
     def factory(model_name: str):
         return lambda agent: agent.with_advanced_features({"enable_rtm": True}).with_mllm(
             GeminiLive(api_key=MLLM_API_KEY, model=model_name)
         )
 
     ga = _mllm_start(factory(GeminiLiveModels.LIVE_38))
-    eap = _mllm_start(factory(model))
+    preview = _mllm_start(factory(model))
 
-    assert str(eap.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-    assert eap.headers[PREVIEW_FEATURE_HEADER] == "gemini"
+    assert str(preview.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+    assert preview.headers[PREVIEW_FEATURE_HEADER] == "gemini"
     assert PREVIEW_FEATURE_HEADER not in ga.headers
     assert not str(ga.url).startswith(f"{PREVIEW_API_BASE_URL}/")
 
     ga_body = json.loads(ga.content)
-    eap_body = json.loads(eap.content)
-    assert eap_body["properties"]["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
-    assert "enable" not in eap_body["properties"]["mllm"]
-    assert eap_body["properties"]["mllm"]["params"]["model"] == model
-    eap_body["properties"]["mllm"]["params"]["model"] = GeminiLiveModels.LIVE_38
-    for body in (ga_body, eap_body):
+    preview_body = json.loads(preview.content)
+    assert preview_body["properties"]["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
+    assert "enable" not in preview_body["properties"]["mllm"]
+    assert preview_body["properties"]["mllm"]["params"]["model"] == model
+    preview_body["properties"]["mllm"]["params"]["model"] = GeminiLiveModels.LIVE_38
+    for body in (ga_body, preview_body):
         body["properties"].pop("token")
-    assert eap_body == ga_body
+    assert preview_body == ga_body
 
 
 def _mllm_debug_body(output: str) -> Dict[str, Any]:
@@ -1887,7 +1887,7 @@ def _mllm_debug_body(output: str) -> Dict[str, Any]:
     return json.loads(lines[0][len(prefix) :])
 
 
-@pytest.mark.parametrize("vendor", ["gemini-ga", "gemini-eap-4-live", "openai-realtime", "raw-config-with-enable"])
+@pytest.mark.parametrize("vendor", ["gemini-ga", "gemini-preview-4-live", "openai-realtime", "raw-config-with-enable"])
 def test_debug_output_equals_the_wire_body(vendor: str, capsys: pytest.CaptureFixture[str]) -> None:
     request = _mllm_start(
         lambda agent: agent.with_advanced_features({"enable_rtm": True}).with_mllm(MLLM_ENABLE_VENDORS[vendor]()),
