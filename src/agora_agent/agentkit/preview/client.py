@@ -18,7 +18,7 @@ import httpx
 from ...agent_management.client import AgentManagementClient, AsyncAgentManagementClient
 from ...agents.client import AgentsClient, AsyncAgentsClient
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
-from ..vendors.mllm import GEMINI_EAP_PREVIEW_FEATURE, gemini_live_preview_feature
+from ..vendors.mllm import GEMINI_EAP_PREVIEW_FEATURE, _is_fish_audio_eap_model, gemini_live_preview_feature
 from ..vendors.stt import _is_gemini_asr_eap_model
 
 #: Base URL that serves the preview providers.
@@ -39,6 +39,8 @@ class PreviewFeatures:
     vendors on the preview endpoint.
     """
 
+    #: Fish Audio Realtime speech-to-speech model.
+    FISH_AUDIO = "fish-audio"
     #: Gemini Live EAP models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
     #: Also used by Gemini ASR preview models.
     GEMINI = GEMINI_EAP_PREVIEW_FEATURE
@@ -172,9 +174,19 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
         if _is_gemini_asr_eap_model(model) and PreviewFeatures.GEMINI not in features:
             features.append(PreviewFeatures.GEMINI)
     mllm = properties.get("mllm")
-    if isinstance(mllm, dict) and mllm.get("vendor") == "gemini":
+    if isinstance(mllm, dict):
+        vendor = mllm.get("vendor")
         params = mllm.get("params")
-        feature = gemini_live_preview_feature(params.get("model")) if isinstance(params, dict) else None
+        model = params.get("model") if isinstance(params, dict) else None
+        feature = None
+        if vendor == "gemini":
+            feature = gemini_live_preview_feature(model)
+        elif (
+            vendor == "openai"
+            and mllm.get("url") == "wss://api.fish.audio/v1/realtime"
+            and _is_fish_audio_eap_model(model)
+        ):
+            feature = PreviewFeatures.FISH_AUDIO
         if feature is not None and feature not in features:
             features.append(feature)
     return features

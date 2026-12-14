@@ -189,6 +189,10 @@ def _add_tool_configs(
         config["tools"] = dump_config_models(tools)
 
 
+def _is_fish_audio_eap_model(model: Any) -> bool:
+    return isinstance(model, str) and model == "realtime-1-mini"
+
+
 class OpenAIRealtimeOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

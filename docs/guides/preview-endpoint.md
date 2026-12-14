@@ -35,6 +35,39 @@ Use the single production `GeminiLive(api_key=..., model=...)` class with `with_
 `gemini-4-live` EAP model. The Gemini
 credential is sent once as `mllm.api_key`, never as `mllm.params.api_key`.
 
+## Fish Audio Realtime Preview
+
+Fish Realtime-1 Mini handles speech input and output over the OpenAI Realtime protocol. Use `OpenAIRealtime`
+with a Fish API key, a Fish voice ID, and the Fish WebSocket URL. The SDK selects the Preview route with
+`agora-feature: fish-audio` when the resolved `mllm.vendor` is `openai`, `mllm.url` is
+`wss://api.fish.audio/v1/realtime`, and `mllm.params.model` is `realtime-1-mini`.
+
+<!-- snippet: fragment -->
+```python
+import os
+
+from agora_agent import Agent, OpenAIRealtime
+
+session = (
+    Agent(client)
+    .with_mllm(OpenAIRealtime(
+        api_key=os.environ["FISH_AUDIO_API_KEY"],
+        url="wss://api.fish.audio/v1/realtime",
+        model="realtime-1-mini",
+        voice=os.environ["FISH_AUDIO_VOICE_ID"],
+        input_audio_transcription={"model": "whisper-1"},
+    ))
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+agent_id = session.start()
+```
+
+Set `input_audio_transcription={"model": "whisper-1"}` to include the caller's spoken turns in the transcript.
+To receive transcripts over RTM, also call `.with_advanced_features(AdvancedFeatures(enable_rtm=True))` on the agent
+using `AdvancedFeatures` from `agora_agent.agentkit`.
+Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.FISH_AUDIO]`
+to `create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
+
 ## Gemini Live EAP models
 
 `gemini-4-live` and `gemini-4-live-translate` run on the preview endpoint behind `agora-feature: gemini`. Pass the
