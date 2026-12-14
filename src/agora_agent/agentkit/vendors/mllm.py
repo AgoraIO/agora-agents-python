@@ -7,7 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 from ...types.llm_tool import LlmTool
 from ...types.mllm_turn_detection import MllmTurnDetection
 from .base import BaseMLLM, McpServerInput, dump_config_models, ensure_mcp_transport
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing_extensions import Literal
 
 MllmTurnDetectionConfig = MllmTurnDetection
@@ -201,8 +201,11 @@ class FishAudioRealtimeModels:
 #: Fish Audio Realtime WebSocket URL (the default for :class:`FishAudioRealtime`).
 FISH_AUDIO_REALTIME_URL = "wss://api.fish.audio/v1/realtime"
 _FISH_AUDIO_REALTIME_DEFAULT_MODEL = FishAudioRealtimeModels.MINI
-#: Fish omits caller transcripts unless input transcription is requested.
-_FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION: Dict[str, Any] = {"model": "whisper-1"}
+# An empty object turns caller transcripts on; Fish always transcribes with its own
+# model. The Agora start request needs the object present (a missing key or null
+# gives no caller transcripts) until product makes transcription on by default, so
+# FishAudioRealtime always sends it and does not let callers set it.
+_FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION: Dict[str, Any] = {}
 
 
 def _is_fish_audio_preview_model(model: Any) -> bool:
@@ -281,17 +284,31 @@ class FishAudioRealtime(OpenAIRealtime):
 
     Fish Realtime-1 Mini speaks the OpenAI Realtime protocol, so the REST body
     is identical to ``OpenAIRealtime`` with the Fish URL (``mllm.vendor`` is
-    ``"openai"``). Preview routing is detected from that resolved body.
+    ``"openai"``). Preview routing is detected from that resolved body. Caller
+    transcripts are on by default; Fish transcribes with its own model and
+    delivers one transcript per completed turn.
     """
 
     api_key: str = Field(..., description="Fish Audio API key")
     voice: str = Field(..., description="Fish voice ID")  # type: ignore[assignment]
     model: str = Field(default=_FISH_AUDIO_REALTIME_DEFAULT_MODEL, description="Fish Realtime model")  # type: ignore[assignment]
     url: str = Field(default=FISH_AUDIO_REALTIME_URL, description="Fish Realtime WebSocket URL")
+    # Inherited from OpenAIRealtime so isinstance and the wire body stay identical.
+    # Not settable: the validator below rejects it and the default is always sent.
     input_audio_transcription: Optional[Dict[str, Any]] = Field(
         default_factory=lambda: dict(_FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION),
-        description="Audio transcription settings; a caller value replaces the default",
+        description="Not configurable; caller transcripts are always on",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_input_audio_transcription(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "input_audio_transcription" in data:
+            raise ValueError(
+                "input_audio_transcription is not configurable for FishAudioRealtime; "
+                "caller transcripts are on by default and Fish uses its own transcription model"
+            )
+        return data
 
     @field_validator("voice")
     @classmethod

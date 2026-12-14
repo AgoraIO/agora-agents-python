@@ -39,8 +39,7 @@ credential is sent once as `mllm.api_key`, never as `mllm.params.api_key`.
 
 Fish Realtime-1 Mini handles speech input and output over the OpenAI Realtime protocol. Use `FishAudioRealtime`
 with a Fish API key and a Fish voice ID. `model` defaults to `realtime-1-mini` (`FishAudioRealtimeModels.MINI`), `url`
-defaults to `wss://api.fish.audio/v1/realtime` (`FISH_AUDIO_REALTIME_URL`), and `input_audio_transcription` defaults to
-`{"model": "whisper-1"}`. A value you pass replaces that default. `api_key` and a non-empty `voice` are required.
+defaults to `wss://api.fish.audio/v1/realtime` (`FISH_AUDIO_REALTIME_URL`). `api_key` and a non-empty `voice` are required.
 
 `FishAudioRealtime` sends `mllm.vendor: "openai"` underneath, so the REST body is exactly what `OpenAIRealtime` with
 the Fish URL produces. That form still works and is equivalent. The SDK selects the Preview route with
@@ -75,11 +74,11 @@ OpenAIRealtime(
     url="wss://api.fish.audio/v1/realtime",
     model="realtime-1-mini",
     voice=os.environ["FISH_AUDIO_VOICE_ID"],
-    input_audio_transcription={"model": "whisper-1"},
+    input_audio_transcription={},
 )
 ```
 
-`FishAudioRealtime` requests `input_audio_transcription={"model": "whisper-1"}` by default, which Fish needs to include the caller's spoken turns in the transcript.
+`FishAudioRealtime` turns caller transcripts on by default. Fish transcribes with its own model, and each caller transcript arrives once per completed turn.
 To receive transcripts over RTM, also call `.with_advanced_features(AdvancedFeatures(enable_rtm=True))` on the agent
 using `AdvancedFeatures` from `agora_agent.agentkit`.
 Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.FISH_AUDIO]`

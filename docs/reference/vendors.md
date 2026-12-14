@@ -1105,7 +1105,6 @@ Fish Audio Realtime-1 Mini (preview). Speaks the OpenAI Realtime protocol and se
 | `voice` | `str` | Yes | — | Fish voice ID (non-empty) |
 | `model` | `str` | No | `realtime-1-mini` | Model (`FishAudioRealtimeModels.MINI`) |
 | `url` | `str` | No | `wss://api.fish.audio/v1/realtime` | WebSocket URL (`FISH_AUDIO_REALTIME_URL`) |
-| `input_audio_transcription` | `Dict[str, Any]` | No | `{"model": "whisper-1"}` | Caller transcription settings; a value you pass replaces the default |
 | `instructions` | `str` | No | `None` | System instructions |
 | `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
