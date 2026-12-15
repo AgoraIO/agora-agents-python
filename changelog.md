@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [v2.18.0] — 2026-12-15
+
+### Added
+
+- **Soniox Omnio (preview)** — Added `SonioxOmnio` speech-to-speech MLLM (Soniox Omnio). It sends `mllm.vendor: "soniox"` and takes `api_key` (required, non-empty). `voice` defaults to `Emma`, `model` to `omnio-v1-preview`, and `url` to `wss://interactions-rt.soniox.com/v1/interactions-websocket`. `instructions` becomes the first `system` entry in `mllm.messages`, ahead of any `messages`. Optional `greeting_message`, `failure_message`, `single_language`, `initial_language`, `language_hints`, `speed` (`0.7` to `1.3`), `params`, `tools`, and `mcp_servers` are sent only when set. Omnio decides end of turn and transcribes callers itself, so there is no `turn_detection` or `input_audio_transcription` option.
+- **Soniox Omnio preview routing** — A session goes to the preview endpoint with `agora-feature: avatar-actions` for its whole lifecycle when the resolved `mllm.vendor` is `soniox` and `mllm.params.model` is `omnio-v1-preview` or `omnio-v1`. `SonioxOmnio` and hand-written configs route the same way.
+- **New public constants** — `PreviewFeatures.SONIOX_OMNIO` (`"avatar-actions"`), `SonioxOmnioModels.V1_PREVIEW` (`"omnio-v1-preview"`), `SonioxOmnioModels.V1` (`"omnio-v1"`), and `SONIOX_OMNIO_URL`.
+
 ## [v2.17.0] — 2026-12-14
 
 ### Added

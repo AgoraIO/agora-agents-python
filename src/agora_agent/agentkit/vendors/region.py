@@ -78,6 +78,7 @@ GLOBAL_MLLM_VENDORS: typing.Tuple[str, ...] = (
     "gemini",
     "vertexai",
     "xai",
+    "soniox",
 )
 
 CN_LLM_VENDORS: typing.Tuple[str, ...] = (

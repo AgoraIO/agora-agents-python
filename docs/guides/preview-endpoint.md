@@ -84,6 +84,66 @@ using `AdvancedFeatures` from `agora_agent.agentkit`.
 Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.FISH_AUDIO]`
 to `create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
 
+## Soniox Omnio Preview
+
+Soniox Omnio is a speech-to-speech model: it takes caller audio and speaks its replies itself. Use `SonioxOmnio` with
+a Soniox API key. `model` defaults to `omnio-v1-preview` (`SonioxOmnioModels.V1_PREVIEW`; `omnio-v1` is
+`SonioxOmnioModels.V1`), `voice` defaults to `Emma`, and `url` defaults to
+`wss://interactions-rt.soniox.com/v1/interactions-websocket` (`SONIOX_OMNIO_URL`). Only `api_key` is required, and it
+must not be empty.
+
+`SonioxOmnio` sends `mllm.vendor: "soniox"`. The SDK selects the preview route with `agora-feature: avatar-actions`
+(`PreviewFeatures.SONIOX_OMNIO`) when the resolved `mllm.vendor` is `soniox` and `mllm.params.model` is `omnio-v1-preview`
+or `omnio-v1`. `SonioxOmnio` and hand-written configs route the same way, for start, stop, say, interrupt, and history.
+A Soniox config with another model stays on production.
+
+<!-- snippet: fragment -->
+```python
+import os
+
+from agora_agent import Agent, SonioxOmnio
+from agora_agent.agentkit import AdvancedFeatures
+
+session = (
+    Agent(client)
+    .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+    .with_mllm(SonioxOmnio(
+        api_key=os.environ["SONIOX_API_KEY"],
+        instructions="You are Emma, a friendly assistant.",
+        greeting_message="Hi, I'm Emma. How can I help?",
+    ))
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+agent_id = session.start()
+```
+
+The session posts to `https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent/v2/projects/<appid>/join` with
+`agora-feature: avatar-actions` and this body:
+
+```json
+"advanced_features": { "enable_rtm": true, "enable_mllm": true },
+"mllm": {
+  "vendor": "soniox",
+  "url": "wss://interactions-rt.soniox.com/v1/interactions-websocket",
+  "api_key": "<soniox-api-key>",
+  "greeting_message": "Hi, I'm Emma. How can I help?",
+  "messages": [ { "role": "system", "content": "You are Emma, a friendly assistant." } ],
+  "params": { "model": "omnio-v1-preview", "voice": "Emma" }
+}
+```
+
+`instructions` becomes the first `system` entry in `mllm.messages`, ahead of any `messages` you pass. The optional
+`single_language` (keep the whole call in the initial language), `initial_language` (a language code such as `"en"`),
+`language_hints` (a list of language codes), and `speed` (`0.7` to `1.3`) are sent in `mllm.params` only when set.
+`params` merges extra fields into `mllm.params`; the typed options win. `failure_message`, `tools`, and `mcp_servers`
+are sent as `mllm.failure_message`, `mllm.tools`, and `mllm.mcp_servers`.
+
+Omnio decides the end of each turn and transcribes callers itself, so `SonioxOmnio` has no `turn_detection` or
+`input_audio_transcription` option and rejects both, including inside `params`. As for every MLLM, the body has no
+`mllm.enable` and no `asr`, `llm`, or `tts`. Use `session.stop()` when the call ends. If you only have the agent ID,
+pass `[PreviewFeatures.SONIOX_OMNIO]` to `create_preview_session_clients()`.
+[Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
+
 ## Gemini Live preview models
 
 `gemini-4-live` and `gemini-4-live-translate` run on the preview endpoint behind `agora-feature: gemini`. Pass the

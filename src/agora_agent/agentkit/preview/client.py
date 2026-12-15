@@ -18,7 +18,12 @@ import httpx
 from ...agent_management.client import AgentManagementClient, AsyncAgentManagementClient
 from ...agents.client import AgentsClient, AsyncAgentsClient
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
-from ..vendors.mllm import GEMINI_PREVIEW_FEATURE, _is_fish_audio_preview_model, gemini_live_preview_feature
+from ..vendors.mllm import (
+    GEMINI_PREVIEW_FEATURE,
+    _is_fish_audio_preview_model,
+    _is_soniox_omnio_preview_model,
+    gemini_live_preview_feature,
+)
 from ..vendors.stt import _is_gemini_asr_preview_model
 
 #: Base URL that serves the preview providers.
@@ -41,6 +46,8 @@ class PreviewFeatures:
 
     #: Fish Audio Realtime speech-to-speech model.
     FISH_AUDIO = "fish-audio"
+    #: Soniox Omnio speech-to-speech models.
+    SONIOX_OMNIO = "avatar-actions"
     #: Gemini Live preview models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
     #: Also used by Gemini ASR preview models.
     GEMINI = GEMINI_PREVIEW_FEATURE
@@ -187,6 +194,8 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
             and _is_fish_audio_preview_model(model)
         ):
             feature = PreviewFeatures.FISH_AUDIO
+        elif vendor == "soniox" and _is_soniox_omnio_preview_model(model):
+            feature = PreviewFeatures.SONIOX_OMNIO
         if feature is not None and feature not in features:
             features.append(feature)
     return features
