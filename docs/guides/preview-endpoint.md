@@ -84,18 +84,17 @@ using `AdvancedFeatures` from `agora_agent.agentkit`.
 Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.FISH_AUDIO]`
 to `create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
 
-## Soniox Omnio Preview
+## Soniox Omnio
 
-Soniox Omnio is a speech-to-speech model: it takes caller audio and speaks its replies itself. Use `SonioxOmnio` with
-a Soniox API key. `model` defaults to `omnio-v1-preview` (`SonioxOmnioModels.V1_PREVIEW`; `omnio-v1` is
-`SonioxOmnioModels.V1`), `voice` defaults to `Emma`, and `url` defaults to
-`wss://interactions-rt.soniox.com/v1/interactions-websocket` (`SONIOX_OMNIO_URL`). Only `api_key` is required, and it
-must not be empty.
+Soniox Omnio is a speech-to-speech model: it takes caller audio and speaks its replies itself. Soniox Omnio is served
+through Agora's preview endpoint. Use `SonioxOmnio` with a Soniox API key. `model` defaults to `omnio-v1`
+(`SonioxOmnioModels.V1`), `voice` defaults to `Emma`, and `url` defaults to
+`wss://interactions-rt.soniox.com/v1/interactions-websocket` (`SONIOX_OMNIO_URL`). Empty or whitespace-only `voice`,
+`model`, and `url` use the defaults. Only `api_key` is required, and it must not be empty or whitespace-only.
 
 `SonioxOmnio` sends `mllm.vendor: "soniox"`. The SDK selects the preview route with `agora-feature: avatar-actions`
-(`PreviewFeatures.SONIOX_OMNIO`) when the resolved `mllm.vendor` is `soniox` and `mllm.params.model` is `omnio-v1-preview`
-or `omnio-v1`. `SonioxOmnio` and hand-written configs route the same way, for start, stop, say, interrupt, and history.
-A Soniox config with another model stays on production.
+(`PreviewFeatures.SONIOX_OMNIO`) whenever the resolved `mllm.vendor` is `soniox`, whatever the model. `SonioxOmnio` and
+hand-written configs route the same way, for start, stop, say, interrupt, and history.
 
 <!-- snippet: fragment -->
 ```python
@@ -128,15 +127,21 @@ The session posts to `https://us-west-1-preview.ai.agora.io/api/conversational-a
   "api_key": "<soniox-api-key>",
   "greeting_message": "Hi, I'm Emma. How can I help?",
   "messages": [ { "role": "system", "content": "You are Emma, a friendly assistant." } ],
-  "params": { "model": "omnio-v1-preview", "voice": "Emma" }
+  "params": { "model": "omnio-v1", "voice": "Emma" }
 }
 ```
 
-`instructions` becomes the first `system` entry in `mllm.messages`, ahead of any `messages` you pass. The optional
-`single_language` (keep the whole call in the initial language), `initial_language` (a language code such as `"en"`),
-`language_hints` (a list of language codes), and `speed` (`0.7` to `1.3`) are sent in `mllm.params` only when set.
-`params` merges extra fields into `mllm.params`; the typed options win. `failure_message`, `tools`, and `mcp_servers`
-are sent as `mllm.failure_message`, `mllm.tools`, and `mllm.mcp_servers`.
+`instructions` is optional. When set, it becomes the first `system` entry in `mllm.messages`, ahead of any `messages`
+you pass; with no `instructions` and no messages, `mllm.messages` is omitted. The optional `single_language` (keep the
+whole call in the initial language), `initial_language` (a language code such as `"en"`), `language_hints` (a list of
+language codes), and `speed` are sent in `mllm.params` only when set. `speed` accepts `0.7` to `1.3`; Soniox rejects
+other values, and the SDK does not check the range. `failure_message`, `tools`, and `mcp_servers` are sent as
+`mllm.failure_message`, `mllm.tools`, and `mllm.mcp_servers`.
+
+`params` entries are sent in `mllm.params` unchanged; the typed options win on conflict. Use `params` for other Soniox
+Omnio session fields, for example `timezone`, `recognition_context`, `max_duration_ms`, or `voice_isolation_enabled`.
+Soniox ignores fields it doesn't recognise, so check the spelling against the
+[Soniox Omnio configuration reference](https://docs.soniox.com/omnio/configuration).
 
 Omnio decides the end of each turn and transcribes callers itself, so `SonioxOmnio` has no `turn_detection` or
 `input_audio_transcription` option and rejects both, including inside `params`. As for every MLLM, the body has no

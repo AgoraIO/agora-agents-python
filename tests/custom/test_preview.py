@@ -432,7 +432,7 @@ def _expected_soniox_mllm() -> Dict[str, object]:
         "api_key": "test-soniox-key",
         "greeting_message": SONIOX_GREETING,
         "messages": [{"role": "system", "content": SONIOX_SYSTEM_PROMPT}],
-        "params": {"model": "omnio-v1-preview", "voice": "Emma"},
+        "params": {"model": "omnio-v1", "voice": "Emma"},
     }
 
 
@@ -450,7 +450,6 @@ def _assert_soniox_start(request: httpx.Request) -> None:
 
 def test_soniox_omnio_constants() -> None:
     assert SONIOX_OMNIO_URL == SONIOX_URL
-    assert SonioxOmnioModels.V1_PREVIEW == "omnio-v1-preview"
     assert SonioxOmnioModels.V1 == "omnio-v1"
     assert PreviewFeatures.SONIOX_OMNIO == SONIOX_FEATURE
 
@@ -461,7 +460,7 @@ def test_soniox_omnio_default_body() -> None:
         "vendor": "soniox",
         "url": SONIOX_URL,
         "api_key": "k",
-        "params": {"model": "omnio-v1-preview", "voice": "Emma"},
+        "params": {"model": "omnio-v1", "voice": "Emma"},
     }
 
 
@@ -511,12 +510,29 @@ def test_soniox_omnio_messages_without_instructions() -> None:
     assert SonioxOmnio(api_key="k", messages=messages).to_config()["messages"] == messages
 
 
+def test_soniox_omnio_empty_messages_without_instructions_are_omitted() -> None:
+    assert "messages" not in SonioxOmnio(api_key="k", messages=[]).to_config()
+
+
+def test_soniox_omnio_empty_messages_with_instructions() -> None:
+    config = SonioxOmnio(api_key="k", instructions="sys", messages=[]).to_config()
+    assert config["messages"] == [{"role": "system", "content": "sys"}]
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+def test_soniox_omnio_blank_voice_model_url_use_defaults(blank: str) -> None:
+    config = SonioxOmnio(api_key="k", voice=blank, model=blank, url=blank).to_config()
+    assert config["url"] == SONIOX_URL
+    assert config["params"] == {"model": "omnio-v1", "voice": "Emma"}
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
         {},
         {"api_key": ""},
         {"api_key": "   "},
+        {"api_key": "\t\n"},
         {"api_key": "k", "turn_detection": {"type": "server_vad"}},
         {"api_key": "k", "input_audio_transcription": {}},
         {"api_key": "k", "params": {"turn_detection": {}}},
@@ -537,12 +553,14 @@ def test_soniox_omnio_debug_redaction_hides_api_key() -> None:
 @pytest.mark.parametrize(
     ("mllm", "features"),
     [
-        ({"vendor": "soniox", "params": {"model": "omnio-v1-preview"}}, [SONIOX_FEATURE]),
         ({"vendor": "soniox", "url": SONIOX_URL, "params": {"model": "omnio-v1"}}, [SONIOX_FEATURE]),
-        ({"vendor": "soniox", "params": {"model": "omnio-v2"}}, []),
-        ({"vendor": "soniox", "params": {}}, []),
-        ({"vendor": "soniox"}, []),
-        ({"vendor": "openai", "params": {"model": "omnio-v1-preview"}}, []),
+        ({"vendor": "soniox", "params": {"model": "omnio-v2"}}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox", "params": {"model": "some-future-model"}}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox", "params": {}}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox", "params": None}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox"}, [SONIOX_FEATURE]),
+        ({"vendor": "openai", "params": {"model": "omnio-v1"}}, []),
+        ({"vendor": "openai", "url": SONIOX_URL, "params": {"model": "omnio-v1"}}, []),
     ],
 )
 def test_soniox_omnio_preview_routing_uses_resolved_mllm_config(mllm, features) -> None:
@@ -623,9 +641,24 @@ def test_hand_written_soniox_config_routes_to_preview() -> None:
     _assert_soniox_start(request)
 
 
-def test_hand_written_soniox_config_with_unknown_model_stays_on_production() -> None:
+@pytest.mark.parametrize(
+    "params",
+    [{"model": "omnio-v9", "voice": "Emma"}, {"voice": "Emma"}, None],
+)
+def test_hand_written_soniox_config_with_any_model_routes_to_preview(params) -> None:
     config = _expected_soniox_mllm()
-    config["params"] = {"model": "omnio-v9", "voice": "Emma"}
+    if params is None:
+        del config["params"]
+    else:
+        config["params"] = params
+    request = _start_raw_mllm(config)
+    assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+    assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
+
+
+def test_hand_written_openai_config_with_omnio_model_stays_on_production() -> None:
+    config = _expected_soniox_mllm()
+    config["vendor"] = "openai"
     request = _start_raw_mllm(config)
     assert not str(request.url).startswith(PREVIEW_API_BASE_URL)
     assert PREVIEW_FEATURE_HEADER not in request.headers

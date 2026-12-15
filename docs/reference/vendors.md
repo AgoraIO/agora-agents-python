@@ -1122,23 +1122,23 @@ mllm = FishAudioRealtime(api_key="your-fish-key", voice="your-fish-voice-id")
 
 ### `SonioxOmnio`
 
-Soniox Omnio speech-to-speech model (preview). Sends `mllm.vendor: "soniox"`. Sessions route to the preview endpoint with `agora-feature: avatar-actions`; see [Preview endpoint](../guides/preview-endpoint.md#soniox-omnio-preview). Omnio decides end of turn itself, so there is no `turn_detection` or `input_audio_transcription` option.
+Soniox Omnio speech-to-speech model. Sends `mllm.vendor: "soniox"`. Soniox Omnio is served through Agora's preview endpoint, so sessions route there with `agora-feature: avatar-actions`; see [Preview endpoint](../guides/preview-endpoint.md#soniox-omnio). Omnio decides end of turn itself, so there is no `turn_detection` or `input_audio_transcription` option, and both are rejected inside `params` too.
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Soniox API key (non-empty) |
-| `voice` | `str` | No | `Emma` | Voice (`mllm.params.voice`) |
-| `model` | `str` | No | `omnio-v1-preview` | Model (`SonioxOmnioModels.V1_PREVIEW`; also `SonioxOmnioModels.V1`) |
-| `url` | `str` | No | `wss://interactions-rt.soniox.com/v1/interactions-websocket` | WebSocket URL (`SONIOX_OMNIO_URL`) |
-| `instructions` | `str` | No | `None` | System prompt, sent as the first `system` entry in `mllm.messages` |
+| `api_key` | `str` | Yes | — | Soniox API key (not empty or whitespace-only) |
+| `voice` | `str` | No | `Emma` | Voice (`mllm.params.voice`); empty uses the default |
+| `model` | `str` | No | `omnio-v1` | Model (`SonioxOmnioModels.V1`); empty uses the default |
+| `url` | `str` | No | `wss://interactions-rt.soniox.com/v1/interactions-websocket` | WebSocket URL (`SONIOX_OMNIO_URL`); empty uses the default |
+| `instructions` | `str` | No | `None` | System prompt (optional), sent as the first `system` entry in `mllm.messages` |
 | `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `single_language` | `bool` | No | `None` | Keep the whole call in the initial language |
 | `initial_language` | `str` | No | `None` | Initial language code, for example `"en"` |
 | `language_hints` | `List[str]` | No | `None` | Expected language codes |
-| `speed` | `float` | No | `None` | Speech speed, `0.7` to `1.3` |
-| `params` | `Dict[str, Any]` | No | `None` | Extra `mllm.params` fields; typed options win |
+| `speed` | `float` | No | `None` | Speech speed, `0.7` to `1.3`; Soniox rejects other values (no SDK-side check) |
+| `params` | `Dict[str, Any]` | No | `None` | Extra `mllm.params` fields, sent unchanged; typed options win |
 | `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
 
 ```python
@@ -1146,6 +1146,8 @@ from agora_agent import SonioxOmnio
 
 mllm = SonioxOmnio(api_key="your-soniox-key", instructions="You are Emma, a friendly assistant.")
 ```
+
+Other Soniox Omnio session fields, for example `timezone`, `recognition_context`, `max_duration_ms`, and `voice_isolation_enabled`, can be set through `params`. Soniox ignores fields it doesn't recognise, so check the spelling against the [Soniox Omnio configuration reference](https://docs.soniox.com/omnio/configuration).
 
 ### `AzureOpenAIRealtime`
 

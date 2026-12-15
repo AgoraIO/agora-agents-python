@@ -7,7 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 from ...types.llm_tool import LlmTool
 from ...types.mllm_turn_detection import MllmTurnDetection
 from .base import BaseMLLM, McpServerInput, dump_config_models, ensure_mcp_transport
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from typing_extensions import Literal
 
 MllmTurnDetectionConfig = MllmTurnDetection
@@ -321,32 +321,33 @@ class FishAudioRealtime(OpenAIRealtime):
 class SonioxOmnioModels:
     """Supported Soniox Omnio model names."""
 
-    #: Soniox Omnio v1 preview (the default).
-    V1_PREVIEW = "omnio-v1-preview"
-    #: Soniox Omnio v1.
+    #: Soniox Omnio v1 (the default).
     V1 = "omnio-v1"
 
 
 #: Soniox Omnio WebSocket URL (the default for :class:`SonioxOmnio`).
 SONIOX_OMNIO_URL = "wss://interactions-rt.soniox.com/v1/interactions-websocket"
-_SONIOX_OMNIO_DEFAULT_MODEL = SonioxOmnioModels.V1_PREVIEW
+_SONIOX_OMNIO_DEFAULT_MODEL = SonioxOmnioModels.V1
 _SONIOX_OMNIO_DEFAULT_VOICE = "Emma"
-_SONIOX_OMNIO_PREVIEW_MODELS = frozenset({SonioxOmnioModels.V1_PREVIEW, SonioxOmnioModels.V1})
 # Omnio decides end of turn and transcribes callers itself.
-_SONIOX_OMNIO_UNSUPPORTED_PARAMS = ("turn_detection", "input_audio_transcription")
-
-
-def _is_soniox_omnio_preview_model(model: Any) -> bool:
-    """Return True for Omnio models Agora serves on the preview endpoint."""
-    return isinstance(model, str) and model in _SONIOX_OMNIO_PREVIEW_MODELS
+_SONIOX_OMNIO_UNSUPPORTED_PARAMS = {
+    "turn_detection": "Omnio handles turn-taking itself",
+    "input_audio_transcription": "Omnio transcribes the caller with its own model",
+}
 
 
 class SonioxOmnio(BaseMLLM):
-    """Soniox Omnio speech-to-speech MLLM vendor (preview).
+    """Soniox Omnio speech-to-speech MLLM vendor.
 
-    Sends ``mllm.vendor: "soniox"``. Sessions route to the preview endpoint
-    with ``agora-feature: avatar-actions``. Omnio decides end of turn itself,
-    so there is no ``turn_detection`` or ``input_audio_transcription`` option.
+    Sends ``mllm.vendor: "soniox"``. Soniox Omnio is served through Agora's
+    preview endpoint, so sessions route there with
+    ``agora-feature: avatar-actions``. Omnio decides end of turn itself, so
+    there is no ``turn_detection`` or ``input_audio_transcription`` option.
+
+    Empty or whitespace-only ``voice``, ``model`` and ``url`` fall back to
+    the defaults. ``params`` entries are sent in ``mllm.params`` unchanged
+    (typed options win on conflict); Soniox ignores fields it does not
+    recognise. ``speed`` accepts 0.7 to 1.3 and Soniox rejects other values.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -378,12 +379,23 @@ class SonioxOmnio(BaseMLLM):
             raise ValueError("api_key must be a non-empty Soniox API key")
         return value
 
+    @field_validator("voice", "model", "url", mode="before")
+    @classmethod
+    def _blank_uses_default(cls, value: Any, info: ValidationInfo) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return {
+                "voice": _SONIOX_OMNIO_DEFAULT_VOICE,
+                "model": _SONIOX_OMNIO_DEFAULT_MODEL,
+                "url": SONIOX_OMNIO_URL,
+            }[info.field_name or ""]
+        return value
+
     @field_validator("params")
     @classmethod
     def _reject_unsupported_params(cls, value: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-        for name in _SONIOX_OMNIO_UNSUPPORTED_PARAMS:
+        for name, reason in _SONIOX_OMNIO_UNSUPPORTED_PARAMS.items():
             if value is not None and name in value:
-                raise ValueError(f"{name} is not supported by SonioxOmnio; Omnio handles it itself")
+                raise ValueError(f"SonioxOmnio does not support params.{name}; {reason}")
         return value
 
     def to_config(self) -> Dict[str, Any]:
@@ -409,7 +421,7 @@ class SonioxOmnio(BaseMLLM):
             messages.append({"role": "system", "content": self.instructions})
         if self.messages is not None:
             messages.extend(self.messages)
-        if self.instructions is not None or self.messages is not None:
+        if messages:
             config["messages"] = messages
         config["params"] = params
         _add_tool_configs(config, self.mcp_servers, self.tools)
