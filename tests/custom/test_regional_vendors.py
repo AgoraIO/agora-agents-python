@@ -334,3 +334,16 @@ def test_fish_audio_realtime_is_global_mllm_vendor() -> None:
     agent = Agent(client=_client(Area.US)).with_mllm(FishAudioRealtime(api_key="fish-key", voice="v"))
     assert agent.__class__.__name__ == "GlobalAgent"
     assert agent.mllm is not None and agent.mllm["vendor"] == "openai"
+
+
+def test_soniox_omnio_is_global_mllm_vendor() -> None:
+    from agora_agent import SonioxOmnio
+    from agora_agent.agentkit.regional_agent import GlobalMLLM
+    from agora_agent.agentkit.vendors.namespaces import GlobalMLLMVendors
+
+    assert GLOBAL_VENDOR_NAMESPACE.mllm["soniox"] is SonioxOmnio
+    assert GlobalMLLMVendors.soniox is SonioxOmnio
+    assert SonioxOmnio in get_args(GlobalMLLM)
+    agent = Agent(client=_client(Area.US)).with_mllm(SonioxOmnio(api_key="soniox-key"))
+    assert agent.__class__.__name__ == "GlobalAgent"
+    assert agent.mllm is not None and agent.mllm["vendor"] == "soniox"

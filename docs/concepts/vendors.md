@@ -169,6 +169,7 @@ Used with `agent.with_mllm()` for the [MLLM flow](../guides/mllm-flow.md). These
 |---|---|---|---|
 | `OpenAIRealtime` | OpenAI Realtime | Global | `api_key`; optional `turn_detection` |
 | `FishAudioRealtime` | Fish Audio Realtime-1 Mini (preview; sends `mllm.vendor`: `openai`) | Global | `api_key`, `voice`; `model` and `url` have Fish defaults; caller transcripts are on by default |
+| `SonioxOmnio` | Soniox Omnio (served through Agora's preview endpoint; `mllm.vendor`: `soniox`) | Global | `api_key`; `voice` defaults to `Emma`, `model` to `omnio-v1`, `url` to the Soniox Omnio URL |
 | `OpenAIGPTLive` | OpenAI GPT Live | Global | `api_key`; optional `greeting` |
 | `AzureOpenAIRealtime` | Azure OpenAI Realtime | Global | `api_key`, `url`, `turn_detection`; optional `max_history` |
 | `GeminiLive` | Google Gemini Live API | Global | `api_key`; `model` defaults to `models/gemini-3.8-live`. All model IDs use production routing. |

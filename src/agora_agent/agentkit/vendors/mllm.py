@@ -7,7 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 from ...types.llm_tool import LlmTool
 from ...types.mllm_turn_detection import MllmTurnDetection
 from .base import BaseMLLM, McpServerInput, dump_config_models, ensure_mcp_transport
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from typing_extensions import Literal
 
 MllmTurnDetectionConfig = MllmTurnDetection
@@ -316,6 +316,116 @@ class FishAudioRealtime(OpenAIRealtime):
         if not value.strip():
             raise ValueError("voice must be a non-empty Fish voice ID")
         return value
+
+
+class SonioxOmnioModels:
+    """Supported Soniox Omnio model names."""
+
+    #: Soniox Omnio v1 (the default).
+    V1 = "omnio-v1"
+
+
+#: Soniox Omnio WebSocket URL (the default for :class:`SonioxOmnio`).
+SONIOX_OMNIO_URL = "wss://interactions-rt.soniox.com/v1/interactions-websocket"
+_SONIOX_OMNIO_DEFAULT_MODEL = SonioxOmnioModels.V1
+_SONIOX_OMNIO_DEFAULT_VOICE = "Emma"
+# Omnio decides end of turn and transcribes callers itself.
+_SONIOX_OMNIO_UNSUPPORTED_PARAMS = {
+    "turn_detection": "Omnio handles turn-taking itself",
+    "input_audio_transcription": "Omnio transcribes the caller with its own model",
+}
+
+
+class SonioxOmnio(BaseMLLM):
+    """Soniox Omnio speech-to-speech MLLM vendor.
+
+    Sends ``mllm.vendor: "soniox"``. Soniox Omnio is served through Agora's
+    preview endpoint, so sessions route there with
+    ``agora-feature: avatar-actions``. Omnio decides end of turn itself, so
+    there is no ``turn_detection`` or ``input_audio_transcription`` option.
+
+    Empty or whitespace-only ``voice``, ``model`` and ``url`` fall back to
+    the defaults. ``params`` entries are sent in ``mllm.params`` unchanged
+    (typed options win on conflict); Soniox ignores fields it does not
+    recognise. ``speed`` accepts 0.7 to 1.3 and Soniox rejects other values.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(..., description="Soniox API key")
+    voice: str = Field(default=_SONIOX_OMNIO_DEFAULT_VOICE, description="Soniox Omnio voice")
+    model: str = Field(default=_SONIOX_OMNIO_DEFAULT_MODEL, description="Soniox Omnio model")
+    url: str = Field(default=SONIOX_OMNIO_URL, description="Soniox Omnio WebSocket URL")
+    instructions: Optional[str] = Field(
+        default=None, description="System prompt, sent as the first system message in mllm.messages"
+    )
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
+    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
+    failure_message: Optional[str] = Field(default=None, description="Message played on failure")
+    single_language: Optional[bool] = Field(
+        default=None, description="Keep the whole call in the initial language"
+    )
+    initial_language: Optional[str] = Field(default=None, description="Initial language code, e.g. 'en'")
+    language_hints: Optional[List[str]] = Field(default=None, description="Expected language codes")
+    speed: Optional[float] = Field(default=None, description="Speech speed; Soniox accepts 0.7 to 1.3")
+    params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
+    mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
+    tools: Optional[List[MllmToolInput]] = Field(default=None)
+
+    @field_validator("api_key")
+    @classmethod
+    def _api_key_not_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("api_key must be a non-empty Soniox API key")
+        return value
+
+    @field_validator("voice", "model", "url", mode="before")
+    @classmethod
+    def _blank_uses_default(cls, value: Any, info: ValidationInfo) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return {
+                "voice": _SONIOX_OMNIO_DEFAULT_VOICE,
+                "model": _SONIOX_OMNIO_DEFAULT_MODEL,
+                "url": SONIOX_OMNIO_URL,
+            }[info.field_name or ""]
+        return value
+
+    @field_validator("params")
+    @classmethod
+    def _reject_unsupported_params(cls, value: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        for name, reason in _SONIOX_OMNIO_UNSUPPORTED_PARAMS.items():
+            if value is not None and name in value:
+                raise ValueError(f"SonioxOmnio does not support params.{name}; {reason}")
+        return value
+
+    def to_config(self) -> Dict[str, Any]:
+        params: Dict[str, Any] = dict(self.params or {})
+        params["model"] = self.model
+        params["voice"] = self.voice
+        for name in ("single_language", "initial_language", "language_hints", "speed"):
+            value = getattr(self, name)
+            if value is not None:
+                params[name] = value
+
+        config: Dict[str, Any] = {
+            "vendor": "soniox",
+            "url": self.url,
+            "api_key": self.api_key,
+        }
+        if self.greeting_message is not None:
+            config["greeting_message"] = self.greeting_message
+        if self.failure_message is not None:
+            config["failure_message"] = self.failure_message
+        messages: List[Dict[str, Any]] = []
+        if self.instructions is not None:
+            messages.append({"role": "system", "content": self.instructions})
+        if self.messages is not None:
+            messages.extend(self.messages)
+        if messages:
+            config["messages"] = messages
+        config["params"] = params
+        _add_tool_configs(config, self.mcp_servers, self.tools)
+        return config
 
 
 class AzureOpenAIRealtimeOptions(BaseModel):

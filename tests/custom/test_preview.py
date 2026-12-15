@@ -8,6 +8,7 @@ import pytest
 from pydantic import ConfigDict, ValidationError
 
 from agora_agent import (
+    SONIOX_OMNIO_URL,
     Agent,
     Agora,
     Area,
@@ -17,8 +18,11 @@ from agora_agent import (
     Gemini,
     GoogleTTS,
     OpenAIRealtime,
+    SonioxOmnio,
+    SonioxOmnioModels,
 )
 from agora_agent.agentkit import AdvancedFeatures
+from agora_agent.agentkit.debug import REDACTED, redact_secrets
 from agora_agent.agentkit.preview import (
     PREVIEW_API_BASE_URL,
     PREVIEW_FEATURE_HEADER,
@@ -27,7 +31,7 @@ from agora_agent.agentkit.preview import (
     required_preview_features,
 )
 from agora_agent.agentkit.preview import client as preview_client
-from agora_agent.agentkit.vendors import BaseSTT
+from agora_agent.agentkit.vendors import BaseMLLM, BaseSTT
 
 API_KEY = "test-google-api-key"
 APP_ID = "0" * 32
@@ -405,3 +409,256 @@ async def test_async_preview_gate_survives_case_variant_per_call_headers() -> No
     custom_headers = client._client_wrapper.get_custom_headers()
     assert custom_headers is not None
     assert custom_headers["Agora-Feature"] == "caller-value"
+
+
+SONIOX_URL = "wss://interactions-rt.soniox.com/v1/interactions-websocket"
+SONIOX_FEATURE = "avatar-actions"
+SONIOX_SYSTEM_PROMPT = "You are Emma, a friendly assistant."
+SONIOX_GREETING = "Hi, I'm Emma. How can I help?"
+
+
+def _soniox_omnio() -> SonioxOmnio:
+    return SonioxOmnio(
+        api_key="test-soniox-key",
+        instructions=SONIOX_SYSTEM_PROMPT,
+        greeting_message=SONIOX_GREETING,
+    )
+
+
+def _expected_soniox_mllm() -> Dict[str, object]:
+    return {
+        "vendor": "soniox",
+        "url": SONIOX_URL,
+        "api_key": "test-soniox-key",
+        "greeting_message": SONIOX_GREETING,
+        "messages": [{"role": "system", "content": SONIOX_SYSTEM_PROMPT}],
+        "params": {"model": "omnio-v1", "voice": "Emma"},
+    }
+
+
+def _assert_soniox_start(request: httpx.Request) -> None:
+    properties = json.loads(request.content)["properties"]
+    assert properties["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
+    assert properties["mllm"] == _expected_soniox_mllm()
+    for absent in ("asr", "llm", "tts", "turn_detection"):
+        assert absent not in properties
+    body = json.dumps(properties)
+    assert '"enable":' not in body
+    assert "turn_detection" not in body
+    assert "input_audio_transcription" not in body
+
+
+def test_soniox_omnio_constants() -> None:
+    assert SONIOX_OMNIO_URL == SONIOX_URL
+    assert SonioxOmnioModels.V1 == "omnio-v1"
+    assert PreviewFeatures.SONIOX_OMNIO == SONIOX_FEATURE
+
+
+def test_soniox_omnio_default_body() -> None:
+    assert _soniox_omnio().to_config() == _expected_soniox_mllm()
+    assert SonioxOmnio(api_key="k").to_config() == {
+        "vendor": "soniox",
+        "url": SONIOX_URL,
+        "api_key": "k",
+        "params": {"model": "omnio-v1", "voice": "Emma"},
+    }
+
+
+def test_soniox_omnio_all_options() -> None:
+    tool = {"type": "function", "name": "lookup", "description": "Look up", "parameters": {"type": "object"}}
+    config = SonioxOmnio(
+        api_key="k",
+        voice="Adrian",
+        model=SonioxOmnioModels.V1,
+        url="wss://example.test/omnio",
+        instructions="system prompt",
+        messages=[{"role": "user", "content": "earlier turn"}],
+        greeting_message="hello",
+        failure_message="sorry",
+        single_language=True,
+        initial_language="en",
+        language_hints=["en", "es"],
+        speed=1.2,
+        params={"custom": 1, "voice": "ignored", "speed": 0.1},
+        tools=[tool],
+    ).to_config()
+    assert config == {
+        "vendor": "soniox",
+        "url": "wss://example.test/omnio",
+        "api_key": "k",
+        "greeting_message": "hello",
+        "failure_message": "sorry",
+        "messages": [
+            {"role": "system", "content": "system prompt"},
+            {"role": "user", "content": "earlier turn"},
+        ],
+        "params": {
+            "custom": 1,
+            "model": "omnio-v1",
+            "voice": "Adrian",
+            "single_language": True,
+            "initial_language": "en",
+            "language_hints": ["en", "es"],
+            "speed": 1.2,
+        },
+        "tools": [tool],
+    }
+
+
+def test_soniox_omnio_messages_without_instructions() -> None:
+    messages = [{"role": "system", "content": "only"}]
+    assert SonioxOmnio(api_key="k", messages=messages).to_config()["messages"] == messages
+
+
+def test_soniox_omnio_empty_messages_without_instructions_are_omitted() -> None:
+    assert "messages" not in SonioxOmnio(api_key="k", messages=[]).to_config()
+
+
+def test_soniox_omnio_empty_messages_with_instructions() -> None:
+    config = SonioxOmnio(api_key="k", instructions="sys", messages=[]).to_config()
+    assert config["messages"] == [{"role": "system", "content": "sys"}]
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+def test_soniox_omnio_blank_voice_model_url_use_defaults(blank: str) -> None:
+    config = SonioxOmnio(api_key="k", voice=blank, model=blank, url=blank).to_config()
+    assert config["url"] == SONIOX_URL
+    assert config["params"] == {"model": "omnio-v1", "voice": "Emma"}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"api_key": ""},
+        {"api_key": "   "},
+        {"api_key": "\t\n"},
+        {"api_key": "k", "turn_detection": {"type": "server_vad"}},
+        {"api_key": "k", "input_audio_transcription": {}},
+        {"api_key": "k", "params": {"turn_detection": {}}},
+        {"api_key": "k", "params": {"input_audio_transcription": {}}},
+    ],
+)
+def test_soniox_omnio_rejects_invalid_options(kwargs) -> None:
+    with pytest.raises(ValidationError):
+        SonioxOmnio(**kwargs)
+
+
+def test_soniox_omnio_debug_redaction_hides_api_key() -> None:
+    redacted = redact_secrets({"mllm": _soniox_omnio().to_config()})
+    assert redacted["mllm"]["api_key"] == REDACTED
+    assert "test-soniox-key" not in json.dumps(redacted)
+
+
+@pytest.mark.parametrize(
+    ("mllm", "features"),
+    [
+        ({"vendor": "soniox", "url": SONIOX_URL, "params": {"model": "omnio-v1"}}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox", "params": {"model": "omnio-v2"}}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox", "params": {"model": "some-future-model"}}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox", "params": {}}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox", "params": None}, [SONIOX_FEATURE]),
+        ({"vendor": "soniox"}, [SONIOX_FEATURE]),
+        ({"vendor": "openai", "params": {"model": "omnio-v1"}}, []),
+        ({"vendor": "openai", "url": SONIOX_URL, "params": {"model": "omnio-v1"}}, []),
+    ],
+)
+def test_soniox_omnio_preview_routing_uses_resolved_mllm_config(mllm, features) -> None:
+    assert required_preview_features({"mllm": mllm}) == features
+
+
+def test_soniox_omnio_session_lifecycle_stays_on_preview() -> None:
+    recorder = _Recorder()
+    with httpx.Client(transport=recorder) as transport:
+        client = Agora(
+            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
+            headers={"x-custom": "kept"}, httpx_client=transport,
+        )
+        session = (
+            Agent(client)
+            .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+            .with_mllm(_soniox_omnio())
+            .create_session(channel="soniox-preview", agent_uid="1", remote_uids=["100"])
+        )
+        session.start()
+        session.say("hello")
+        session.interrupt()
+        session.get_history()
+        session.stop()
+
+    assert len(recorder.requests) == 5
+    for request in recorder.requests:
+        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
+        assert request.headers["x-custom"] == "kept"
+    assert str(recorder.requests[0].url).endswith("/join")
+    _assert_soniox_start(recorder.requests[0])
+
+
+@pytest.mark.asyncio
+async def test_soniox_omnio_async_session_uses_preview() -> None:
+    recorder = _Recorder()
+    async with httpx.AsyncClient(transport=recorder) as transport:
+        client = AsyncAgora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
+        session = (
+            Agent(client)
+            .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+            .with_mllm(_soniox_omnio())
+            .create_async_session(channel="soniox-preview", agent_uid="1", remote_uids=["100"])
+        )
+        await session.start()
+        await session.stop()
+
+    assert len(recorder.requests) == 2
+    for request in recorder.requests:
+        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
+    _assert_soniox_start(recorder.requests[0])
+
+
+class _RawMLLM(BaseMLLM):
+    model_config = ConfigDict(extra="forbid")
+    config: Dict[str, object]
+
+    def to_config(self) -> Dict[str, object]:
+        return dict(self.config)
+
+
+def _start_raw_mllm(config: Dict[str, object]) -> httpx.Request:
+    recorder = _Recorder()
+    with httpx.Client(transport=recorder) as transport:
+        client = Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
+        Agent(client).with_advanced_features(AdvancedFeatures(enable_rtm=True)).with_mllm(
+            _RawMLLM(config=config)
+        ).create_session(channel="c", agent_uid="1", remote_uids=["100"]).start()
+    return recorder.requests[0]
+
+
+def test_hand_written_soniox_config_routes_to_preview() -> None:
+    request = _start_raw_mllm(_expected_soniox_mllm())
+    assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+    assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
+    _assert_soniox_start(request)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"model": "omnio-v9", "voice": "Emma"}, {"voice": "Emma"}, None],
+)
+def test_hand_written_soniox_config_with_any_model_routes_to_preview(params) -> None:
+    config = _expected_soniox_mllm()
+    if params is None:
+        del config["params"]
+    else:
+        config["params"] = params
+    request = _start_raw_mllm(config)
+    assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+    assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
+
+
+def test_hand_written_openai_config_with_omnio_model_stays_on_production() -> None:
+    config = _expected_soniox_mllm()
+    config["vendor"] = "openai"
+    request = _start_raw_mllm(config)
+    assert not str(request.url).startswith(PREVIEW_API_BASE_URL)
+    assert PREVIEW_FEATURE_HEADER not in request.headers

@@ -41,6 +41,8 @@ class PreviewFeatures:
 
     #: Fish Audio Realtime speech-to-speech model.
     FISH_AUDIO = "fish-audio"
+    #: Soniox Omnio speech-to-speech MLLM (any ``mllm.vendor: "soniox"``).
+    SONIOX_OMNIO = "avatar-actions"
     #: Gemini Live preview models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
     #: Also used by Gemini ASR preview models.
     GEMINI = GEMINI_PREVIEW_FEATURE
@@ -187,6 +189,10 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
             and _is_fish_audio_preview_model(model)
         ):
             feature = PreviewFeatures.FISH_AUDIO
+        elif vendor == "soniox":
+            # Route every Soniox MLLM through the preview endpoint, whatever the
+            # model, until Agora serves it in production.
+            feature = PreviewFeatures.SONIOX_OMNIO
         if feature is not None and feature not in features:
             features.append(feature)
     return features
