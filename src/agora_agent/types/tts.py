@@ -33,6 +33,7 @@ from .rime_tts_params import RimeTtsParams
 from .sarvam_tts_params import SarvamTtsParams
 from .smallest_ai_tts_params import SmallestAiTtsParams
 from .soniox_tts_params import SonioxTtsParams
+from .speko_tts_params import SpekoTtsParams
 from .stepfun_tts_params import StepfunTtsParams
 from .tencent_tts_params import TencentTtsParams
 from .typecast_tts_params import TypecastTtsParams
@@ -436,6 +437,21 @@ class Tts_Soniox(UncheckedBaseModel):
             extra = pydantic.Extra.allow
 
 
+class Tts_Speko(UncheckedBaseModel):
+    vendor: typing.Literal["speko"] = "speko"
+    params: SpekoTtsParams
+    skip_patterns: typing.Optional[typing.List[int]] = None
+
+    if IS_PYDANTIC_V2:
+        model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2
+    else:
+
+        class Config:
+            frozen = True
+            smart_union = True
+            extra = pydantic.Extra.allow
+
+
 Tts = typing_extensions.Annotated[
     typing.Union[
         Tts_Tencent,
@@ -464,6 +480,7 @@ Tts = typing_extensions.Annotated[
         Tts_Typecast,
         Tts_Smallestai,
         Tts_Soniox,
+        Tts_Speko,
     ],
     UnionMetadata(discriminant="vendor"),
 ]

@@ -22,6 +22,11 @@ class LlmParams(UncheckedBaseModel):
     Maximum tokens in the response.
     """
 
+    reasoning_effort: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Reasoning effort for LLMs that support this setting. Speko Router accepts `none` to disable reasoning for low-latency voice interactions.
+    """
+
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2
     else:
