@@ -18,6 +18,7 @@ from .mllm import (
     AzureOpenAIRealtime,
     FishAudioRealtime,
     GeminiLive,
+    GeminiLiveDuplex,
     OpenAIGPTLive,
     OpenAIRealtime,
     SonioxOmnio,
@@ -124,6 +125,7 @@ class GlobalMLLMVendors:
     openai_gpt_live = OpenAIGPTLive
     azure = AzureOpenAIRealtime
     gemini = GeminiLive
+    gemini_duplex = GeminiLiveDuplex
     vertexai = VertexAI
     xai = XaiGrok
 

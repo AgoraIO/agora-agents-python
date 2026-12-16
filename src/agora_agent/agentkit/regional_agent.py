@@ -62,6 +62,7 @@ from .vendors.mllm import (
     AzureOpenAIRealtime,
     FishAudioRealtime,
     GeminiLive,
+    GeminiLiveDuplex,
     OpenAIGPTLive,
     OpenAIRealtime,
     SonioxOmnio,
@@ -152,7 +153,7 @@ GlobalLLM = typing.Union[
     CustomLLM,
     SpekoLLM,
 ]
-GlobalMLLM = typing.Union[OpenAIRealtime, FishAudioRealtime, SonioxOmnio, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, VertexAI, XaiGrok]
+GlobalMLLM = typing.Union[OpenAIRealtime, FishAudioRealtime, SonioxOmnio, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, GeminiLiveDuplex, VertexAI, XaiGrok]
 GlobalAvatar = typing.Union[AkoolAvatar, LiveAvatarAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar]
 
 

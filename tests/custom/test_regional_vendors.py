@@ -368,6 +368,17 @@ def test_fish_audio_realtime_is_global_mllm_vendor() -> None:
     assert agent.mllm is not None and agent.mllm["vendor"] == "openai"
 
 
+def test_gemini_live_duplex_is_global_mllm_vendor() -> None:
+    from typing import get_args
+
+    from agora_agent import GeminiLiveDuplex
+    from agora_agent.agentkit.regional_agent import GlobalMLLM
+
+    assert GeminiLiveDuplex in get_args(GlobalMLLM)
+    agent = Agent(client=_client(Area.US)).with_mllm(GeminiLiveDuplex(api_key="k"))
+    assert agent.mllm is not None and agent.mllm["vendor"] == "gemini_duplex"
+
+
 def test_soniox_omnio_is_global_mllm_vendor() -> None:
     from agora_agent import SonioxOmnio
     from agora_agent.agentkit.regional_agent import GlobalMLLM

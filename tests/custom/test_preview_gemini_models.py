@@ -26,7 +26,12 @@ from agora_agent.agents.types.start_agents_request_properties_advanced_features 
 )
 
 API_KEY = "test-google-api-key"
-PREVIEW_MODELS = [GeminiLiveModels.LIVE_4, GeminiLiveModels.LIVE_4_TRANSLATE]
+PREVIEW_MODELS = [
+    GeminiLiveModels.LIVE_4,
+    GeminiLiveModels.LIVE_4_TRANSLATE,
+    GeminiLiveModels.LIVE_1,
+]
+THINKING_PREVIEW_MODELS = [GeminiLiveModels.LIVE_4, GeminiLiveModels.LIVE_1]
 
 
 class _Recorder(httpx.MockTransport):
@@ -66,15 +71,17 @@ def _properties(request: httpx.Request) -> Dict[str, Any]:
 def test_model_names_are_exact() -> None:
     assert GeminiLiveModels.LIVE_4 == "gemini-4-live"
     assert GeminiLiveModels.LIVE_4_TRANSLATE == "gemini-4-live-translate"
+    assert GeminiLiveModels.LIVE_1 == "models/gemini-live-1"
 
 
 def test_model_table_and_enum_list_only_the_supported_models() -> None:
-    """Retired preview code names are gone: no enum member, no table row, no alias."""
+    """Retired preview names are gone: no enum member, no table row, no alias."""
     supported = {
         GeminiLiveModels.LIVE_38,
         GeminiLiveModels.LIVE_38_EXTENDED_THINKING,
         GeminiLiveModels.LIVE_4,
         GeminiLiveModels.LIVE_4_TRANSLATE,
+        GeminiLiveModels.LIVE_1,
     }
     assert set(GEMINI_LIVE_MODEL_TABLE) == supported
     members = {name: value for name, value in vars(GeminiLiveModels).items() if name.isupper()}
@@ -83,6 +90,7 @@ def test_model_table_and_enum_list_only_the_supported_models() -> None:
         "LIVE_38_EXTENDED_THINKING": "models/gemini-3.8-live-extended-thinking",
         "LIVE_4": "gemini-4-live",
         "LIVE_4_TRANSLATE": "gemini-4-live-translate",
+        "LIVE_1": "models/gemini-live-1",
     }
 
 
@@ -97,6 +105,7 @@ def test_preview_models_are_derived_from_the_model_table() -> None:
     assert GEMINI_PREVIEW_MLLM_MODELS == frozenset(PREVIEW_MODELS)
     assert GEMINI_LIVE_MODEL_TABLE[GeminiLiveModels.LIVE_4].extended_thinking is True
     assert GEMINI_LIVE_MODEL_TABLE[GeminiLiveModels.LIVE_4_TRANSLATE].extended_thinking is False
+    assert GEMINI_LIVE_MODEL_TABLE[GeminiLiveModels.LIVE_1].extended_thinking is True
     for model in PREVIEW_MODELS:
         assert GEMINI_LIVE_MODEL_TABLE[model].preview == PreviewFeatures.GEMINI
     for model in (GeminiLiveModels.LIVE_38, GeminiLiveModels.LIVE_38_EXTENDED_THINKING):
@@ -225,10 +234,15 @@ def test_preview_routing_is_derived_from_the_request_body() -> None:
 
     assert required_preview_features(config("gemini", "gemini-4-live")) == ["gemini"]
     assert required_preview_features(config("gemini", "gemini-4-live-translate")) == ["gemini"]
+    assert required_preview_features(config("gemini", "models/gemini-live-1")) == ["gemini"]
+    assert required_preview_features(config("gemini_duplex", "models/gemini-live-duplex-1")) == ["gemini"]
+    assert required_preview_features(config("gemini_duplex", "anything")) == ["gemini"]
     assert required_preview_features(config("gemini", GeminiLiveModels.LIVE_38)) == []
     assert required_preview_features(config("gemini", "models/gemini-unknown")) == []
     assert required_preview_features(config("gemini", "models/gemini-4-live")) == []
+    assert required_preview_features(config("gemini", "gemini-live-1")) == []
     assert required_preview_features(config("openai", "gemini-4-live")) == []
+    assert required_preview_features(config("openai", "models/gemini-live-1")) == []
 
 
 def test_preview_honours_an_explicit_voice_and_url() -> None:
@@ -247,21 +261,49 @@ def test_preview_defaults_match_ga() -> None:
         assert config["params"] == {"model": model, "voice": "Puck"}
 
 
+@pytest.mark.parametrize("model", THINKING_PREVIEW_MODELS)
 @pytest.mark.parametrize("level", GEMINI_THINKING_LEVELS)
-def test_gemini_4_live_sends_thinking_level_when_set(level: str) -> None:
-    request = _start(GeminiLiveModels.LIVE_4, thinking_level=level)
+def test_preview_voice_models_send_thinking_level_when_set(model: str, level: str) -> None:
+    request = _start(model, thinking_level=level)
 
     assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
     assert request.headers[PREVIEW_FEATURE_HEADER] == "gemini"
     params = _properties(request)["mllm"]["params"]
-    assert params == {"model": "gemini-4-live", "voice": "Puck", "thinking_level": level}
+    assert params == {"model": model, "voice": "Puck", "thinking_level": level}
 
 
-def test_gemini_4_live_omits_thinking_level_when_unset() -> None:
-    params = _properties(_start(GeminiLiveModels.LIVE_4))["mllm"]["params"]
+@pytest.mark.parametrize("model", THINKING_PREVIEW_MODELS)
+def test_preview_voice_models_omit_thinking_level_when_unset(model: str) -> None:
+    params = _properties(_start(model))["mllm"]["params"]
 
     assert "thinking_level" not in params
-    assert params == {"model": "gemini-4-live", "voice": "Puck"}
+    assert params == {"model": model, "voice": "Puck"}
+
+
+def test_bare_gemini_live_1_is_not_preview() -> None:
+    request = _start("gemini-live-1")
+
+    assert PREVIEW_FEATURE_HEADER not in request.headers
+    assert not str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", [GeminiLiveModels.LIVE_1])
+async def test_live_1_async_session_uses_the_preview_route(model: str) -> None:
+    recorder = _Recorder()
+    client = AsyncAgora(**_client_kwargs(), httpx_client=httpx.AsyncClient(transport=recorder))
+    session = (
+        Agent(client=client)
+        .with_mllm(GeminiLive(api_key=API_KEY, model=model, thinking_level="low"))
+        .create_async_session(channel="preview-channel", agent_uid="1", remote_uids=["100"])
+    )
+
+    await session.start()
+
+    request = recorder.requests[0]
+    assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
+    assert request.headers[PREVIEW_FEATURE_HEADER] == "gemini"
+    assert _properties(request)["mllm"]["params"]["thinking_level"] == "low"
 
 
 def test_gemini_4_live_thinking_level_matches_the_38_extended_thinking_placement() -> None:
@@ -304,8 +346,14 @@ def test_gemini_4_live_translate_sends_translation_options_on_the_preview_route(
 
 
 def test_unknown_gemini_models_stay_on_production() -> None:
-    """Models outside the table, including any retired preview code name, use production routing."""
+    """Models outside the table, including retired preview names, use production routing."""
     request = _start("models/gemini-unknown")
 
     assert not str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
     assert PREVIEW_FEATURE_HEADER not in request.headers
+
+
+@pytest.mark.parametrize("model", ["models/gemini-live-duplex-1", "gemini-live-duplex-1", " models/gemini-live-duplex-1 "])
+def test_gemini_live_rejects_the_duplex_model(model: str) -> None:
+    with pytest.raises(ValueError, match="GeminiLiveDuplex"):
+        GeminiLive(api_key=API_KEY, model=model)

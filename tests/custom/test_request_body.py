@@ -84,7 +84,7 @@ from agora_agent.agentkit import AgentSession
 from agora_agent.agentkit.debug import redact_secrets
 from agora_agent.agentkit.preview import PREVIEW_API_BASE_URL, PREVIEW_FEATURE_HEADER
 from agora_agent.agentkit.presets import resolve_session_presets
-from agora_agent.agentkit.vendors import GeminiLiveModels
+from agora_agent.agentkit.vendors import GeminiLiveDuplex, GeminiLiveModels
 from agora_agent.agentkit.vendors.base import BaseMLLM
 from agora_agent.agents.types.start_agents_request_properties_advanced_features import (
     StartAgentsRequestPropertiesAdvancedFeatures,
@@ -1785,6 +1785,10 @@ MLLM_ENABLE_VENDORS = {
     "gemini-preview-4-live-thinking": lambda: GeminiLive(
         api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4, thinking_level="high"
     ),
+    "gemini-preview-live-1": lambda: GeminiLive(
+        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_1, thinking_level="low"
+    ),
+    "gemini-live-duplex": lambda: GeminiLiveDuplex(api_key=MLLM_API_KEY),
     "gemini-preview-4-live-translate": lambda: GeminiLive(
         api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4_TRANSLATE, translate_to="es"
     ),
@@ -1907,7 +1911,14 @@ def test_mllm_cascading_path_omits_advanced_features_left_empty() -> None:
     assert "advanced_features" not in properties
 
 
-@pytest.mark.parametrize("model", [GeminiLiveModels.LIVE_4, GeminiLiveModels.LIVE_4_TRANSLATE])
+@pytest.mark.parametrize(
+    "model",
+    [
+        GeminiLiveModels.LIVE_4,
+        GeminiLiveModels.LIVE_4_TRANSLATE,
+        GeminiLiveModels.LIVE_1,
+    ],
+)
 def test_preview_models_route_to_preview_with_the_ga_body_apart_from_model(model: str) -> None:
     def factory(model_name: str):
         return lambda agent: agent.with_advanced_features({"enable_rtm": True}).with_mllm(
