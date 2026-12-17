@@ -1230,13 +1230,13 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 
 `GeminiLive` supports existing Gemini Live models and both public Gemini 3.8 voice models on the production gateway. Preview-era imports remain available as compatibility aliases.
 
-The Gemini Live preview models (`gemini-4-live`, `gemini-4-live-translate`) use the same class and request body, but the model name routes the session to the preview endpoint with `agora-feature: gemini`. See [Gemini Live preview models](../guides/preview-endpoint.md#gemini-live-preview-models).
+The Gemini Live preview models (`gemini-4-live`, `gemini-4-live-translate`, `models/gemini-live-1`) use the same class and request body, but the model name routes the session to the preview endpoint with `agora-feature: gemini`. Gemini Live Duplex 1 uses [`GeminiLiveDuplex`](#geminilive-duplex) instead. See [Gemini Live preview models](../guides/preview-endpoint.md#gemini-live-preview-models).
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `api_key` | `str` | Yes | — | Google Gemini API key |
 | `model` | `str` | No | `models/gemini-3.8-live` | Gemini Live model name |
-| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; only for 3.8 Extended Thinking and the `gemini-4-live` preview model, omitted when unset |
+| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; only for 3.8 Extended Thinking and the `gemini-4-live` and `models/gemini-live-1` preview models, omitted when unset |
 | `language_codes` | `List[str]` | No | `None` | 3.8 language codes in `mllm.params.language_codes` |
 | `translate_to` | `str` | No | `None` | Target language code, sent as `mllm.params.translate_to`; used by the `gemini-4-live-translate` preview translation model |
 | `echo_target_language` | `bool` | No | `None` | Sent as `mllm.params.echo_target_language` |
@@ -1250,6 +1250,27 @@ The Gemini Live preview models (`gemini-4-live`, `gemini-4-live-translate`) use 
 | `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
+
+### `GeminiLiveDuplex`
+
+Gemini Live Duplex 1 preview full-duplex voice model. It only works with the Interactions API, so it has its own class instead of running on `GeminiLive`; `GeminiLive(model="models/gemini-live-duplex-1")` raises an error pointing here. Sends `mllm.vendor: "gemini_duplex"`, and any session with that vendor routes to the preview endpoint with `agora-feature: gemini`. See [Gemini Live Duplex 1](../guides/preview-endpoint.md#gemini-live-duplex-1).
+
+Limits: English (en-US) only, server VAD only, no conversation history or text input, prebuilt voices only.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Google API key |
+| `model` | `str` | No | `models/gemini-live-duplex-1` | Model (`GeminiLiveDuplexModels.LIVE_DUPLEX_1`) |
+| `url` | `str` | No | `wss://generativelanguage.googleapis.com/v1beta/interactions/live` | Interactions live WebSocket URL (`GEMINI_LIVE_DUPLEX_URL`); empty uses the default |
+| `voice` | `str` | No | `None` | Prebuilt voice, sent as `mllm.params.voice` |
+| `language` | `str` | No | `None` | Language code, sent as `mllm.params.language`; the preview supports `en-US` only |
+| `instructions` | `str` | No | `None` | System instructions, sent as `mllm.params.instructions` |
+| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; omitted when unset |
+| `google_search` | `bool` | No | `None` | Sent as `mllm.params.google_search`; omitted when unset |
+| `greeting_message` | `str` | No | `None` | Greeting message |
+| `failure_message` | `str` | No | `None` | Message played when the model call fails |
+| `additional_params` | `Dict[str, Any]` | No | `None` | Additional `mllm.params` |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | Always sent as `server_vad`; any other mode is rejected |
 
 ### `VertexAI`
 

@@ -23,6 +23,8 @@ class GeminiLiveModels:
     LIVE_4 = "gemini-4-live"
     #: Gemini Live preview translation model. Set ``translate_to`` to use it.
     LIVE_4_TRANSLATE = "gemini-4-live-translate"
+    #: Gemini Live 1 preview voice model. Accepts ``thinking_level``.
+    LIVE_1 = "models/gemini-live-1"
 
 
 GEMINI_MLLM_DEFAULT_MODEL = GeminiLiveModels.LIVE_38
@@ -62,6 +64,7 @@ GEMINI_LIVE_MODEL_TABLE: Dict[str, GeminiLiveModelSpec] = {
     GeminiLiveModels.LIVE_38_EXTENDED_THINKING: GeminiLiveModelSpec(extended_thinking=True),
     GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
     GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE),
+    GeminiLiveModels.LIVE_1: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
 }
 
 
@@ -623,6 +626,9 @@ class VertexAI(VertexAIOptions, BaseMLLM):
         return config
 
 
+_GEMINI_DUPLEX_MODEL_NAMES = frozenset({"models/gemini-live-duplex-1", "gemini-live-duplex-1"})
+
+
 class GeminiLiveOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -632,7 +638,7 @@ class GeminiLiveOptions(BaseModel):
         default=None,
         description=(
             "Reasoning budget (low, medium, high), sent as params.thinking_level for models that support it: "
-            "models/gemini-3.8-live-extended-thinking and the gemini-4-live preview model. Omitted when unset"
+            "models/gemini-3.8-live-extended-thinking and the gemini-4-live and models/gemini-live-1 preview models. Omitted when unset"
         ),
     )
     language_codes: Optional[List[str]] = Field(default=None, description="Languages for Gemini 3.8")
@@ -671,6 +677,15 @@ class GeminiLiveOptions(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("GeminiLive requires api_key")
+        return value
+
+    @field_validator("model")
+    @classmethod
+    def _reject_duplex_model(cls, value: str) -> str:
+        if value.strip() in _GEMINI_DUPLEX_MODEL_NAMES:
+            raise ValueError(
+                "Gemini Live Duplex models only work with the Interactions API; use GeminiLiveDuplex instead of GeminiLive"
+            )
         return value
 
 
@@ -729,4 +744,99 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
             config["turn_detection"] = self.turn_detection
         _add_tool_configs(config, self.mcp_servers, self.tools)
 
+        return config
+
+
+class GeminiLiveDuplexModels:
+    """Supported Gemini Live Duplex model names."""
+
+    #: Gemini Live Duplex 1 preview full-duplex voice model.
+    LIVE_DUPLEX_1 = "models/gemini-live-duplex-1"
+
+
+#: Gemini Interactions live WebSocket URL (the default for :class:`GeminiLiveDuplex`).
+GEMINI_LIVE_DUPLEX_URL = "wss://generativelanguage.googleapis.com/v1beta/interactions/live"
+GEMINI_LIVE_DUPLEX_DEFAULT_MODEL = GeminiLiveDuplexModels.LIVE_DUPLEX_1
+
+
+class GeminiLiveDuplex(BaseMLLM):
+    """Gemini Live Duplex 1 preview full-duplex voice MLLM vendor.
+
+    Sends ``mllm.vendor: "gemini_duplex"``. The model only works with the
+    Interactions API, so it cannot run on :class:`GeminiLive`. Sessions route
+    to the preview endpoint with ``agora-feature: gemini``.
+
+    Limits: English (en-US) only, server VAD only, no conversation history or
+    text input, prebuilt voices only. ``turn_detection`` is always sent as
+    ``{"mode": "server_vad"}``; any other mode is rejected.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(..., description="Google API key")
+    model: str = Field(default=GEMINI_LIVE_DUPLEX_DEFAULT_MODEL, description="Gemini Live Duplex model name")
+    url: str = Field(default=GEMINI_LIVE_DUPLEX_URL, description="Interactions live WebSocket URL")
+    voice: Optional[str] = Field(default=None, description="Prebuilt voice name")
+    language: Optional[str] = Field(default=None, description="Language code; the preview supports en-US only")
+    instructions: Optional[str] = Field(default=None, description="System instructions")
+    thinking_level: Optional[GeminiThinkingLevel] = Field(
+        default=None, description="Reasoning budget (low, medium, high), sent as params.thinking_level"
+    )
+    google_search: Optional[bool] = Field(default=None, description="Enable Google Search, sent as params.google_search")
+    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
+    failure_message: Optional[str] = Field(default=None, description="Message played on failure")
+    additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
+    turn_detection: Optional[MllmTurnDetectionConfig] = Field(
+        default=None, description="Must use mode server_vad; server_vad is sent when unset"
+    )
+    mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
+    tools: Optional[List[MllmToolInput]] = Field(default=None)
+
+    @field_validator("api_key")
+    @classmethod
+    def _validate_api_key(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("GeminiLiveDuplex requires api_key")
+        return value
+
+    @field_validator("model", "url", mode="before")
+    @classmethod
+    def _blank_uses_default(cls, value: Any, info: ValidationInfo) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return {"model": GEMINI_LIVE_DUPLEX_DEFAULT_MODEL, "url": GEMINI_LIVE_DUPLEX_URL}[info.field_name or ""]
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("turn_detection")
+    @classmethod
+    def _server_vad_only(cls, value: Optional[MllmTurnDetectionConfig]) -> Optional[MllmTurnDetectionConfig]:
+        if value is not None and value.mode not in (None, "server_vad"):
+            raise ValueError("GeminiLiveDuplex supports turn_detection mode server_vad only")
+        return value
+
+    def to_config(self) -> Dict[str, Any]:
+        params: Dict[str, Any] = dict(self.additional_params or {})
+        params["model"] = self.model
+        for name in ("voice", "language", "instructions", "thinking_level", "google_search"):
+            value = getattr(self, name)
+            if value is not None:
+                params[name] = value
+
+        turn_detection: Dict[str, Any] = {"mode": "server_vad"}
+        if self.turn_detection is not None:
+            turn_detection.update(dump_config_models(self.turn_detection))
+            turn_detection["mode"] = "server_vad"
+
+        config: Dict[str, Any] = {
+            "vendor": "gemini_duplex",
+            "url": self.url,
+            "api_key": self.api_key,
+            "params": params,
+            "turn_detection": turn_detection,
+        }
+        if self.greeting_message is not None:
+            config["greeting_message"] = self.greeting_message
+        if self.failure_message is not None:
+            config["failure_message"] = self.failure_message
+        _add_tool_configs(config, self.mcp_servers, self.tools)
         return config

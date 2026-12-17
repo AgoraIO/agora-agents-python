@@ -189,6 +189,9 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
             and _is_fish_audio_preview_model(model)
         ):
             feature = PreviewFeatures.FISH_AUDIO
+        elif vendor == "gemini_duplex":
+            # Gemini Live Duplex models are served only by the preview endpoint.
+            feature = PreviewFeatures.GEMINI
         elif vendor == "soniox":
             # Route every Soniox MLLM through the preview endpoint, whatever the
             # model, until Agora serves it in production.

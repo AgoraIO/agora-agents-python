@@ -151,7 +151,7 @@ pass `[PreviewFeatures.SONIOX_OMNIO]` to `create_preview_session_clients()`.
 
 ## Gemini Live preview models
 
-`gemini-4-live` and `gemini-4-live-translate` run on the preview endpoint behind `agora-feature: gemini`. Pass the
+`gemini-4-live`, `gemini-4-live-translate` and `models/gemini-live-1` run on the preview endpoint behind `agora-feature: gemini`. Pass the
 names exactly as written, without a `models/` prefix. Apart from the model name, they use the GA Gemini Live path: same
 builder, same defaults, same request body.
 Only the route differs, and the model name alone picks it. Sessions read it from `mllm.params.model` in the resolved
@@ -161,6 +161,7 @@ body, so `GeminiLive` and hand-written configs route the same way.
 | ----- | ----- |
 | `gemini-4-live` (`GeminiLiveModels.LIVE_4`) | Voice model. Accepts `thinking_level`. |
 | `gemini-4-live-translate` (`GeminiLiveModels.LIVE_4_TRANSLATE`) | Live Translate: speech in, translated speech out. Set `translate_to`. |
+| `models/gemini-live-1` (`GeminiLiveModels.LIVE_1`) | Gemini Live 1 preview voice model. Accepts `thinking_level`. Keep the `models/` prefix. |
 
 ```python
 GeminiLive(
@@ -176,6 +177,38 @@ GeminiLive(
     echo_target_language=False,
 )
 ```
+
+### Gemini Live Duplex 1
+
+`GeminiLiveDuplex` runs Gemini Live Duplex 1, a full-duplex voice model that only works with the Interactions API, so it
+has its own vendor class and cannot run on `GeminiLive`. It sends `mllm.vendor: "gemini_duplex"`, and any session with
+that vendor goes to the preview endpoint behind `agora-feature: gemini` for the whole lifecycle, sync and async.
+`GeminiLive(model="models/gemini-live-duplex-1")` raises an error that points here.
+
+```python
+GeminiLiveDuplex(
+    api_key=google_api_key,
+    voice="Puck",
+    thinking_level="medium",
+    google_search=True,
+)
+```
+
+A default `GeminiLiveDuplex(api_key=...)` sends:
+
+```json
+{
+  "vendor": "gemini_duplex",
+  "url": "wss://generativelanguage.googleapis.com/v1beta/interactions/live",
+  "api_key": "<api_key>",
+  "params": { "model": "models/gemini-live-duplex-1" },
+  "turn_detection": { "mode": "server_vad" }
+}
+```
+
+`voice`, `language`, `instructions`, `thinking_level` and `google_search` go in `mllm.params` and are omitted when unset.
+Limits: English (en-US) only, server VAD only (`turn_detection` is always `server_vad`, and any other mode is rejected),
+no conversation history or text input, prebuilt voices only.
 
 `thinking_level` (`"low"`, `"medium"`, or `"high"`) is sent as `mllm.params.thinking_level`, the same placement as for
 `models/gemini-3.8-live-extended-thinking`. Leave it unset to omit the field and use the model default. Other models
@@ -205,6 +238,7 @@ GEMINI_LIVE_MODEL_TABLE = {
     GeminiLiveModels.LIVE_38_EXTENDED_THINKING: GeminiLiveModelSpec(extended_thinking=True),
     GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
     GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE),
+    GeminiLiveModels.LIVE_1: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
 }
 ```
 

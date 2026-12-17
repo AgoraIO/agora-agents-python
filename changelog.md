@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [v2.20.0] — 2026-12-16
+
+### Added
+
+- **Gemini Live 1 preview model** — `GeminiLive` now supports `models/gemini-live-1` (`GeminiLiveModels.LIVE_1`, Gemini Live 1). It accepts `thinking_level` (`low`, `medium`, `high`) and routes to the preview endpoint with `agora-feature: gemini` from the model name alone. It is listed in `GEMINI_LIVE_MODEL_TABLE` and `GEMINI_PREVIEW_MLLM_MODELS`. Pass the ID with the `models/` prefix; the bare `gemini-live-1` is not recognized.
+- **Gemini Live Duplex 1 preview model** — New `GeminiLiveDuplex` MLLM vendor for the Gemini Live Duplex 1 full-duplex voice model, which only works with the Interactions API and so cannot run on `GeminiLive`. It sends `mllm.vendor: "gemini_duplex"` with `mllm.url` defaulting to `wss://generativelanguage.googleapis.com/v1beta/interactions/live`, and takes `api_key` (required), `model` (default `GeminiLiveDuplexModels.LIVE_DUPLEX_1`, `models/gemini-live-duplex-1`), `url`, `voice`, `language`, `instructions`, `thinking_level`, `google_search`, `greeting_message` and `failure_message`. `thinking_level`, `google_search`, `voice`, `language` and `instructions` go in `mllm.params` and are omitted when unset. `turn_detection` is always sent as `{"mode": "server_vad"}`; any other mode is rejected. Limits: English (en-US) only, server VAD only, no conversation history or text input, prebuilt voices only.
+- **Gemini Live Duplex routing** — Any session whose resolved `mllm.vendor` is `gemini_duplex`, including hand-written configs, goes to the preview endpoint with `agora-feature: gemini` for the whole session lifecycle, sync and async.
+- **Guard** — `GeminiLive(model="models/gemini-live-duplex-1")` (or `gemini-live-duplex-1`) now raises an error that points to `GeminiLiveDuplex`.
+- **New public constants** — `GeminiLiveDuplex`, `GeminiLiveDuplexModels` and `GEMINI_LIVE_DUPLEX_URL`.
+
 ## [v2.19.0] — 2026-12-16
 
 ### Added
