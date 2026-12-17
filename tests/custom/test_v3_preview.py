@@ -364,12 +364,17 @@ def test_variable_validation(name, definition):
         Agent(client=make_client(lambda _: None)).with_variable(name, definition)
 
 
+def test_agent_rejects_legacy_rtc_config():
+    with pytest.raises(TypeError, match="rtc"):
+        Agent(client=make_client(lambda _: pytest.fail("must not send")), rtc={})
+
+
 def test_strict_unsupported_fields_are_aggregated_before_network():
-    agent = (Agent(client=make_client(lambda _: pytest.fail("must not send")), rtc={}, sal={}, pipeline_id="p")
+    agent = (Agent(client=make_client(lambda _: pytest.fail("must not send")), sal={}, pipeline_id="p")
              .with_parameters({"enable_metrics": True, "data_channel": "rtm"}))
     with pytest.raises(UnsupportedFieldError) as exc:
         agent.save()
-    assert {"rtc", "sal", "pipeline_id", "parameters.enable_metrics", "parameters.data_channel"} <= set(exc.value.fields)
+    assert {"sal", "pipeline_id", "parameters.enable_metrics", "parameters.data_channel"} <= set(exc.value.fields)
 
 
 def test_multipart_credentials_and_numeric_skip_patterns_rejected():

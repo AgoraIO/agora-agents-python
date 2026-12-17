@@ -142,17 +142,22 @@ async def test_inline_and_saved_sessions_after_save(async_):
         await result
     assert requests[-1].url.path.endswith("/sessions/ephemeral")
     assert json.loads(requests[-1].content)["lifecycle"] == {"idle_timeout_ms": 30000}
-    result = handle.create_session(channel="room", agent_uid="1", remote_uids=["2"], audio_scenario="chorus").start()
+    assert "encryption" not in json.loads(requests[-1].content)["transport"]
+    encryption = {"mode": "aes_128_gcm", "key": "key"}
+    result = handle.create_session(channel="room", agent_uid="1", remote_uids=["2"], audio_scenario="chorus", encryption=encryption).start()
     if async_:
         await result
     assert requests[-1].url.path.endswith("/sessions")
     assert json.loads(requests[-1].content)["agent_id"] == "saved"
     assert json.loads(requests[-1].content)["transport"]["audio_scenario"] == "chorus"
+    assert json.loads(requests[-1].content)["transport"]["encryption"] == encryption
     for saved in (False, True):
         owner = handle if saved else agent
         call = owner.call if saved or not async_ else owner.call_async
         with pytest.raises(ValueError, match="RTC"):
             call(from_number="n", to="+12025550123", audio_scenario="chorus")
+        with pytest.raises(ValueError, match="RTC"):
+            call(from_number="n", to="+12025550123", encryption=encryption)
         session = call(from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000}, labels={"team": "support"})
         result = session.start()
         if async_:

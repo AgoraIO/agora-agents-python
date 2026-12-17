@@ -5,6 +5,7 @@ import warnings
 
 import typing_extensions
 
+from ..v3.types import RtcEncryption
 from .constants import AudioScenarioValue
 
 if typing.TYPE_CHECKING:
@@ -49,7 +50,6 @@ from ..agents.types.start_agents_request_properties_parameters_data_channel impo
 from ..agents.types.start_agents_request_properties_parameters_farewell_config import (
     StartAgentsRequestPropertiesParametersFarewellConfig,
 )
-from ..agents.types.start_agents_request_properties_rtc import StartAgentsRequestPropertiesRtc
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
 from ..v3 import types as platform_types
@@ -154,6 +154,7 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
     name: str  # Agent instance name sent to the Start Agent API; defaults to agent-{timestamp} when omitted.
     channel: str
     audio_scenario: AudioScenarioValue
+    encryption: RtcEncryption
     labels: Labels
     token: str
     agent_uid: str
@@ -197,7 +198,6 @@ McpServersItem = typing.Union[typing.Dict[str, typing.Any], McpServer]
 
 # Additional top-level config aliases
 GeofenceConfig = StartAgentsRequestPropertiesGeofence
-RtcConfig = StartAgentsRequestPropertiesRtc
 
 
 class FillerWordsTrigger(typing_extensions.TypedDict):
@@ -467,7 +467,6 @@ class Agent:
         parameters: typing.Optional[SessionParamsInput] = None,
         greeting: typing.Optional[str] = None,
         geofence: typing.Optional[GeofenceConfig] = None,
-        rtc: typing.Optional[RtcConfig] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
         pipeline_id: typing.Optional[str] = None,
         messages: typing.Optional[typing.List[AgentMessage]] = None,
@@ -493,7 +492,6 @@ class Agent:
         self._advanced_features = advanced_features
         self._parameters = parameters
         self._geofence = geofence
-        self._rtc = rtc
         self._filler_words = filler_words
 
     def with_llm(self, vendor: BaseLLM) -> "Agent":
@@ -666,12 +664,6 @@ class Agent:
         new_agent._geofence = geofence
         return new_agent
 
-    def with_rtc(self, rtc: RtcConfig) -> "Agent":
-        """Returns a new Agent with the specified RTC configuration."""
-        new_agent = self._clone()
-        new_agent._rtc = rtc
-        return new_agent
-
     def with_filler_words(self, filler_words: FillerWordsConfig) -> "Agent":
         """Returns a new Agent with the specified filler words configuration.
 
@@ -771,10 +763,6 @@ class Agent:
         return self._geofence
 
     @property
-    def rtc(self) -> typing.Optional[RtcConfig]:
-        return self._rtc
-
-    @property
     def filler_words(self) -> typing.Optional[FillerWordsConfig]:
         return self._filler_words
 
@@ -801,7 +789,6 @@ class Agent:
             "advanced_features": self._advanced_features,
             "parameters": self._parameters,
             "geofence": self._geofence,
-            "rtc": self._rtc,
             "filler_words": self._filler_words,
             "greeting_options": dict(self._greeting_options),
         }
@@ -852,7 +839,7 @@ class Agent:
         labels: typing.Optional[Labels] = None,
         values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
         idempotency_key: typing.Optional[str] = None,
-        encryption: typing.Optional[typing.Dict[str, typing.Any]] = None,
+        encryption: typing.Optional[RtcEncryption] = None,
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
@@ -888,7 +875,7 @@ class Agent:
         labels: typing.Optional[Labels] = None,
         values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
         idempotency_key: typing.Optional[str] = None,
-        encryption: typing.Optional[typing.Dict[str, typing.Any]] = None,
+        encryption: typing.Optional[RtcEncryption] = None,
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
@@ -982,8 +969,6 @@ class Agent:
                 base_kwargs["parameters"] = parameters
         if self._geofence is not None:
             base_kwargs["geofence"] = self._geofence
-        if self._rtc is not None:
-            base_kwargs["rtc"] = self._rtc
 
         if is_mllm_mode:
             if self._mllm is not None:
@@ -1101,7 +1086,6 @@ class Agent:
         new_agent._messages = self._messages
         new_agent._greeting = self._greeting
         new_agent._geofence = self._geofence
-        new_agent._rtc = self._rtc
         new_agent._filler_words = self._filler_words
         new_agent._greeting_options = self._greeting_options
         return new_agent

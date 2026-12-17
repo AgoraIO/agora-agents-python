@@ -40,7 +40,6 @@ agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_in
 | `advanced_features` | `Dict[str, Any]` | No | Advanced features (e.g., `{'enable_rtm': True}`) |
 | `parameters` | `SessionParams` | No | Additional session parameters |
 | `geofence` | `GeofenceConfig` | No | Regional access restriction |
-| `rtc` | `RtcConfig` | No | RTC media encryption |
 | `filler_words` | `FillerWordsConfig` | No | Filler words while waiting for LLM |
 
 When `client` is provided, `Agent(client=...)` returns `CNAgent` for `Area.CN` and `GlobalAgent` for global areas. If `with_stt()` is omitted, the bound client also determines the default ASR vendor: `Fengming` for `Area.CN`, otherwise `Ares`.
@@ -70,7 +69,6 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 | `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |
 | `with_parameters(parameters)` | `SessionParams` | Set session parameters |
 | `with_geofence(geofence)` | `GeofenceConfig` | Set geofence configuration |
-| `with_rtc(rtc)` | `RtcConfig` | Set RTC configuration |
 | `with_filler_words(filler_words)` | `FillerWordsConfig` | Set filler words configuration |
 
 ## Chaining Example
@@ -174,6 +172,5 @@ See [Avatar Integration](../guides/avatars.md) for details.
 | `agent.advanced_features` | `Optional[Dict]` | Advanced features |
 | `agent.parameters` | `Optional[SessionParams]` | Session parameters |
 | `agent.geofence` | `Optional[GeofenceConfig]` | Geofence configuration |
-| `agent.rtc` | `Optional[RtcConfig]` | RTC configuration |
 | `agent.filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `agent.config` | `Dict[str, Any]` | Full configuration dict |

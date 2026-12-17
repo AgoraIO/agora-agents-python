@@ -73,6 +73,20 @@ push_to_talk = agent.with_turn_detection({
 
 The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
 
+## RTC media encryption
+
+Replace `with_rtc()` with the encryption option on each RTC session. Use the same session options for saved and ephemeral agents. The SDK sends these values in `transport.encryption` and rejects them on phone calls.
+
+```python
+session = agent.create_session(
+    channel="room",
+    remote_uids=["2"],
+    encryption={"mode": "aes_256_gcm2", "key": encryption_key, "salt": encryption_salt},
+)
+```
+
+Use a named mode in place of the v2 numeric code. For example, mode `8` becomes `aes_256_gcm2`. Both GCM2 modes require a Base64-encoded salt that decodes to 32 bytes. Supply the key and salt for the channel each time you start an encrypted session. Retrieving a saved agent never returns them.
+
 ## RTC audio scenario
 
 Move the audio scenario from the agent builder to `audio_scenario` when creating a saved or ephemeral RTC session. Omit it to use the platform default (`aiserver`), or select `chorus` for ultra-low latency. The SDK rejects this option on phone calls.
@@ -380,7 +394,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 
 | Constraint | Current behavior |
 |---|---|
-| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, RTC, pipeline IDs, parameters |
+| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, pipeline IDs, parameters |
 | Value-valued `template_variables` | Rejected; use `with_variable` definitions |
 | Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
 | Tools/MCP/custom provider destinations | Deferred backend support; the server may reject otherwise typed fields |

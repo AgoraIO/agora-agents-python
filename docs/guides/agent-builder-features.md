@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Agent Builder Features
-description: Configure SAL, advanced features, parameters, geofence, RTC, filler words, and more.
+description: Configure SAL, advanced features, parameters, geofence, filler words, and more.
 ---
 
 # Agent Builder Features
@@ -32,7 +32,6 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `geofence` | `with_geofence(config)` | Restrict backend server regions |
-| `rtc` | `with_rtc(config)` | RTC media encryption |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
 
 ## SAL (Selective Attention Locking)
@@ -167,25 +166,6 @@ agent = (
 
 Use `GeofenceArea` and `GeofenceExcludeArea` for type-safe region values.
 
-## RTC Encryption
-
-Configure RTC media encryption:
-
-```python
-from agora_agent import Agent, RtcConfig
-
-agent = (
-    Agent(client=client)
-    .with_rtc(RtcConfig(
-        encryption_key='your-32-byte-key',
-        encryption_mode=5,  # AES_128_GCM
-    ))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-```
-
 ## Filler words
 
 While the agent waits for the LLM, it can play a short phrase. This example waits 1.5 seconds and shuffles the phrases.
@@ -217,7 +197,6 @@ agent.geofence       # GeofenceConfig(area='EUROPE')
 agent.sal            # SalConfig | None
 agent.advanced_features
 agent.parameters
-agent.rtc
 agent.filler_words
 agent.config         # Full read-only snapshot
 ```

@@ -35,7 +35,6 @@ Agent(
     parameters: Optional[SessionParams] = None,
     greeting: Optional[str] = None,
     geofence: Optional[GeofenceConfig] = None,
-    rtc: Optional[RtcConfig] = None,
     filler_words: Optional[FillerWordsConfig] = None,
     pipeline_id: Optional[str] = None,
 )
@@ -51,7 +50,6 @@ Agent(
 | `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
 | `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
 | `geofence` | `Optional[GeofenceConfig]` | `None` | Regional access restriction |
-| `rtc` | `Optional[RtcConfig]` | `None` | RTC media encryption |
 | `filler_words` | `Optional[FillerWordsConfig]` | `None` | Filler words while waiting for LLM |
 | `pipeline_id` | `Optional[str]` | `None` | Published AI Studio pipeline ID used as this agent's base configuration |
 
@@ -173,10 +171,6 @@ Use `SpeakConfig(batch=False)` in the `speak` field to control sentence segmenta
 ### `with_geofence(geofence: GeofenceConfig) -> Agent`
 
 Set geofence configuration (restricts backend server regions).
-
-### `with_rtc(rtc: RtcConfig) -> Agent`
-
-Set RTC configuration.
 
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`
 
@@ -306,7 +300,6 @@ to_properties(
 | `advanced_features` | `Optional[Dict[str, Any]]` | Advanced features |
 | `parameters` | `Optional[SessionParams]` | Session parameters |
 | `geofence` | `Optional[GeofenceConfig]` | Geofence configuration |
-| `rtc` | `Optional[RtcConfig]` | RTC configuration |
 | `filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `config` | `Dict[str, Any]` | Full configuration dict |
 
