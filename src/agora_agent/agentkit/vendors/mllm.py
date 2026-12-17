@@ -35,7 +35,6 @@ class OpenAIGPTLive(BaseMLLM):
     failure_message: Optional[str] = None
     input_modalities: Optional[List[str]] = None
     output_modalities: Optional[List[str]] = None
-    messages: Optional[List[Dict[str, Any]]] = None
     mcp_servers: Optional[List[McpServerInput]] = None
     tools: Optional[List[MllmToolInput]] = None
     params: Optional[Dict[str, Any]] = None
@@ -101,7 +100,7 @@ class OpenAIGPTLive(BaseMLLM):
         if parsed.hostname == "api.openai.com" and parsed.path == "/v1/live":
             url = urlunsplit(parsed._replace(path="/v1/live/sessions"))
         config: Dict[str, Any] = {"vendor": "openai_gpt_live", "api_key": self.api_key, "url": url, "params": params}
-        for name in ("failure_message", "input_modalities", "output_modalities", "messages"):
+        for name in ("failure_message", "input_modalities", "output_modalities"):
             value = getattr(self, name)
             if value is not None:
                 config[name] = value
@@ -133,7 +132,6 @@ class OpenAIRealtimeOptions(BaseModel):
     )
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
     turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
@@ -169,8 +167,6 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:
@@ -196,7 +192,6 @@ class AzureOpenAIRealtimeOptions(BaseModel):
         default=None, gt=0, description="Number of conversation history messages to cache"
     )
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Azure OpenAI parameters")
     turn_detection: MllmTurnDetectionConfig = Field(..., description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
@@ -227,8 +222,6 @@ class AzureOpenAIRealtime(AzureOpenAIRealtimeOptions, BaseMLLM):
             config["max_history"] = self.max_history
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         config["turn_detection"] = self.turn_detection
@@ -252,7 +245,6 @@ class XaiGrokOptions(BaseModel):
     sample_rate: Optional[int] = Field(default=None, description="Audio sample rate in Hz")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional xAI parameters")
     turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
@@ -283,8 +275,6 @@ class XaiGrok(XaiGrokOptions, BaseMLLM):
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:
@@ -310,7 +300,6 @@ class VertexAIOptions(BaseModel):
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
     turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
@@ -349,8 +338,6 @@ class VertexAI(VertexAIOptions, BaseMLLM):
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:
@@ -378,7 +365,6 @@ class GeminiLiveOptions(BaseModel):
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
     turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
@@ -439,8 +425,6 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:

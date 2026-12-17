@@ -288,20 +288,8 @@ def build_body(agent, name=None):
         raise V3ValidationError("name must be nonempty")
     pipeline = {"mode": "cascaded"}
     conversational = dump(agent._resolve_llm_config(platform=True)) or {}
-    messages = conversational.pop("messages", None)
-    if messages is not None:
-        source = "llm.messages"
-        if not isinstance(messages, list):
-            errors.append(source)
-        else:
-            valid = []
-            for index, message in enumerate(messages):
-                if not isinstance(message, dict) or set(message) != {"role", "content"} or message.get("role") not in {"user", "assistant"} or not isinstance(message.get("content"), str):
-                    errors.append(f"{source}[{index}] (use with_instructions() for system instructions)")
-                else:
-                    valid.append(message)
-            if valid:
-                result["messages"] = valid
+    if agent._messages is not None:
+        result["messages"] = agent.messages
     if agent._instructions is not None:
         result["instructions"] = agent._instructions
     if agent._greeting is not None:

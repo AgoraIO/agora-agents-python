@@ -16,6 +16,7 @@ if typing.TYPE_CHECKING:
     from .version import __version__
     from .agentkit import (
         Agent,
+        AgentMessage,
         AgentSession,
         AgentSessionOptions,
         CNAgent,
@@ -99,6 +100,7 @@ if typing.TYPE_CHECKING:
 _dynamic_imports: typing.Dict[str, str] = {
     "Agora": ".pool_client",
     "Agent": ".agentkit",
+    "AgentMessage": ".agentkit",
     "AgentClient": ".pool_client",
     "AgentSession": ".agentkit",
     "AgentSessionOptions": ".agentkit",
@@ -121,6 +123,7 @@ _dynamic_imports: typing.Dict[str, str] = {
 _ROOT_ALL = (
     "Agora",
     "Agent",
+    "AgentMessage",
     "AgentClient",
     "AgentSession",
     "AgentSessionOptions",

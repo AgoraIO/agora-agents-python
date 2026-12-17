@@ -198,11 +198,25 @@ def test_cursor_pagination_and_loop_guard():
 def configured(client):
     return (Agent(client=client)
         .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3"))
-        .with_llm(OpenAI(api_key=secret_ref("prod", "openai"), base_url="https://api.openai.com/v1/chat/completions", model="gpt-4o-mini",
-                        messages=[{"role": "user", "content": "Hello"}]))
+        .with_llm(OpenAI(api_key=secret_ref("prod", "openai"), base_url="https://api.openai.com/v1/chat/completions", model="gpt-4o-mini"))
+        .with_messages([{"role": "user", "content": "Hello"}])
         .with_instructions("Old").with_instructions("Help")
         .with_greeting("Hi")
         .with_tts(OpenAITTS(api_key=secret_ref("prod", "tts"), base_url="https://api.openai.com/v1/audio/speech", voice="alloy", model="tts-1")))
+
+
+def test_replace_initial_messages():
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+    history = [{"role": "user", "content": "First"}]
+    original = configured(client).with_messages(history)
+    history[0]["content"] = "Changed"
+    next_agent = original.with_messages([{"role": "assistant", "content": "Second"}])
+    assert build_body(original)["messages"] == [{"role": "user", "content": "First"}]
+    assert build_body(next_agent)["messages"] == [{"role": "assistant", "content": "Second"}]
+    cleared = build_body(next_agent.with_messages([]))
+    assert cleared["messages"] == [] and cleared["instructions"] == "Help"
+    with pytest.raises(ValueError, match="with_instructions"):
+        original.with_messages([{"role": "system", "content": "Override"}])
 
 
 def test_save_mapping_and_immutable_variables():
@@ -715,6 +729,8 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
             else:
                 assert path.endswith("/sessions/ephemeral")
                 assert "agent_name" not in body["agent"]
+                assert body["agent"]["messages"] == [{"role": "user", "content": "Hello"}]
+                assert "messages" not in body["agent"]["pipeline"]["llm"]
                 assert body["agent"]["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
                 assert "variables" in body["agent"]
             return httpx.Response(201, json={"agent_session_id": "new-session-id", "status": "running", "created_at": "unspecified"})

@@ -409,6 +409,21 @@ def _validate_turn_detection_language(value: typing.Any) -> TurnDetectionLanguag
     return value  # type: ignore[return-value]
 
 
+class AgentMessage(typing_extensions.TypedDict):
+    role: typing.Literal["user", "assistant"]
+    content: str
+
+
+def _snapshot_messages(messages: typing.List[AgentMessage]) -> typing.List[AgentMessage]:
+    if not isinstance(messages, list):
+        raise TypeError("messages must be a list")
+    for message in messages:
+        if (not isinstance(message, dict) or set(message) != {"role", "content"}
+                or message["role"] not in ("user", "assistant") or not isinstance(message["content"], str)):
+            raise ValueError("Expected a user or assistant message with string content. Use with_instructions() for system instructions.")
+    return [message.copy() for message in messages]
+
+
 class Agent:
     """A reusable agent definition.
 
@@ -421,7 +436,7 @@ class Agent:
     a session via :meth:`create_session` / :meth:`create_async_session` ``name=...``.
 
     Deprecated:
-        Configure instructions on the agent and history on the model.
+        Configure instructions and initial history on the agent.
 
     Examples
     --------
@@ -531,12 +546,15 @@ class Agent:
         rtc: typing.Optional[RtcConfig] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
         pipeline_id: typing.Optional[str] = None,
+        *,
+        messages: typing.Optional[typing.List[AgentMessage]] = None,
     ):
         if client is None:
             raise TypeError("client is required. Pass client=... to Agent(...).")
         self._client = client
         self._pipeline_id = pipeline_id
         self._instructions = instructions
+        self._messages = _snapshot_messages(messages) if messages is not None else None
         self._greeting = greeting
         self._greeting_options: typing.Dict[str, typing.Any] = {}
         self._failure_message = failure_message
@@ -652,6 +670,16 @@ class Agent:
         new_agent = self._clone()
         new_agent._instructions = instructions
         return new_agent
+
+    def with_messages(self, messages: typing.List[AgentMessage]) -> "Agent":
+        """Replace initial history. An empty list clears it."""
+        agent = self._clone()
+        agent._messages = _snapshot_messages(messages)
+        return agent
+
+    @property
+    def messages(self) -> typing.Optional[typing.List[AgentMessage]]:
+        return None if self._messages is None else [message.copy() for message in self._messages]
 
     def with_greeting(
         self, text: str, *, on: typing.Optional[typing.Literal["each_join", "first_join"]] = None,
@@ -896,6 +924,7 @@ class Agent:
         return {
             "pipeline_id": self._pipeline_id,
             "instructions": self._instructions,
+            "messages": self.messages,
             "greeting": self._greeting,
             "failure_message": self._failure_message,
             "max_history": self._max_history,
@@ -1103,11 +1132,7 @@ class Agent:
 
         if is_mllm_mode:
             if self._mllm is not None:
-                mllm_config = dict(self._mllm)
-                if self._greeting is not None:
-                    mllm_config.setdefault("greeting_message", self._greeting)
-                if self._failure_message is not None:
-                    mllm_config.setdefault("failure_message", self._failure_message)
+                mllm_config = self._resolve_mllm_config()
                 base_kwargs["mllm"] = mllm_config
                 if mllm_config.get("vendor") == "openai_gpt_live" and "turn_detection" in base_kwargs:
                     warnings.warn(
@@ -1160,12 +1185,22 @@ class Agent:
 
         return _start_properties_from_mapping(base_kwargs)
 
+    def _resolve_mllm_config(self) -> typing.Dict[str, typing.Any]:
+        config = dict(self._mllm or {})
+        if self._messages is not None:
+            config["messages"] = self.messages
+        if self._greeting is not None:
+            config.setdefault("greeting_message", self._greeting)
+        if self._failure_message is not None:
+            config.setdefault("failure_message", self._failure_message)
+        return config
+
     def _resolve_llm_config(self, *, platform: bool = False) -> typing.Dict[str, typing.Any]:
         llm_config = dict(self._llm or {})
         if not platform and llm_config.get("style") == "gemini" and "key=" in llm_config.get("url", ""):
             llm_config.pop("api_key", None)
         if not platform:
-            history = llm_config.pop("messages", None)
+            history = self.messages
             if self._instructions is not None:
                 history = [{"role": "system", "content": self._instructions}, *(history or [])]
             if history is not None:
@@ -1218,6 +1253,7 @@ class Agent:
         new_agent._advanced_features = self._advanced_features
         new_agent._parameters = self._parameters
         new_agent._instructions = self._instructions
+        new_agent._messages = self._messages
         new_agent._greeting = self._greeting
         new_agent._failure_message = self._failure_message
         new_agent._max_history = self._max_history

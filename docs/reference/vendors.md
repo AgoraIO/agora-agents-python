@@ -97,7 +97,6 @@ tts = MiniMaxCNTTS(
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–2.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens to generate |
-| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -126,7 +125,6 @@ llm = OpenAI(api_key='your-key', base_url='https://api.openai.com/v1/chat/comple
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–2.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens |
-| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -157,7 +155,6 @@ llm = AzureOpenAI(
 | `max_tokens` | `int` | Yes | — | Maximum tokens |
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–1.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
-| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -188,7 +185,6 @@ llm = Anthropic(
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `top_k` | `int` | No | `None` | Top-k sampling |
 | `max_output_tokens` | `int` | No | `None` | Maximum output tokens |
-| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -719,10 +715,10 @@ All CN LLM helpers reuse the `OpenAI`-compatible shape and set a different vendo
 
 | Class | Key parameters |
 |---|---|
-| `AliyunLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `TencentLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `AliyunLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `TencentLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
 
 ### CN TTS Vendors
 
@@ -927,7 +923,6 @@ All CN TTS vendor classes support `skip_patterns` and `additional_params`.
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
 
@@ -994,7 +989,6 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `responses_model` | `str` | `params.responses_model`. Tool delegate model; provider default gpt-5.6-sol. |
 | `interrupt_on_user_turn` | `bool` | `params.interrupt_on_user_turn`. Interrupt playback on caller speech; provider default false. |
 | `session_params` | `Dict[str, Any]` | `params.session_params`. Unmodelled v3 session fields. Cannot override model, delegation, audio, instructions, prompt or input. |
-| `messages` | list | `mllm.messages`; prior conversation seeded by Agora. |
 | `mcp_servers` | list | `mllm.mcp_servers`; MCP servers exposed to GPT Live. Requires `Agent.with_tools()`. |
 | `tools` | list | `mllm.tools`; inline REST tools exposed to GPT Live. Requires `Agent.with_tools()`. |
 | `failure_message` | string | `mllm.failure_message` |
@@ -1021,7 +1015,6 @@ Global Azure OpenAI Realtime vendor (`mllm.vendor`: `"azure"`).
 | `max_history` | `int` | No | `None` | Number of conversation history messages to cache; Azure-only MLLM field |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional Azure OpenAI parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | Yes | — | Required MLLM turn detection configuration; overrides top-level `turn_detection` |
 
@@ -1041,7 +1034,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional Qwen Omni parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
 
@@ -1060,7 +1052,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
 
@@ -1076,7 +1067,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
 
@@ -1094,7 +1084,6 @@ xAI Grok MLLM vendor (`mllm.vendor`: `"xai"`). Matches the [xAI Grok](https://do
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional xAI parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | Supports `agora_vad` and `server_vad` for xAI |
 

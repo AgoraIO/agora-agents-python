@@ -600,7 +600,6 @@ class AliyunLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -649,8 +648,6 @@ class AliyunLLM(AliyunLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -678,7 +675,6 @@ class BytedanceLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -727,8 +723,6 @@ class BytedanceLLM(BytedanceLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -756,7 +750,6 @@ class DeepSeekLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -805,8 +798,6 @@ class DeepSeekLLM(DeepSeekLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -834,7 +825,6 @@ class TencentLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -883,8 +873,6 @@ class TencentLLM(TencentLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -917,7 +905,6 @@ class QwenOmniOptions(BaseModel):
     )
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Qwen Omni parameters")
     turn_detection: Optional[MllmTurnDetection] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
@@ -948,8 +935,6 @@ class QwenOmni(QwenOmniOptions, BaseMLLM):
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:

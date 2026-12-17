@@ -397,14 +397,7 @@ class _AgentSessionBase:
 
         if self._is_mllm_mode():
             if self.agent.mllm is not None:
-                mllm = self._dump_model(self.agent.mllm)
-                if not isinstance(mllm, dict):
-                    mllm = {}
-                if self.agent.greeting is not None:
-                    mllm.setdefault("greeting_message", self.agent.greeting)
-                if self.agent.failure_message is not None:
-                    mllm.setdefault("failure_message", self.agent.failure_message)
-                properties["mllm"] = mllm
+                properties["mllm"] = self._dump_model(self.agent._resolve_mllm_config())
             return properties
 
         if self.agent.tts is not None:

@@ -37,7 +37,9 @@ Saving stores configuration; it does not itself start a session. Call `saved.cre
 
 Use `with_instructions(text)` for both saved and ephemeral agents. Each call returns a new agent and replaces its full prompt. Compose shared rules and model-specific guidance into one string before calling it.
 
-Move system entries from the old vendor `system_messages` option and any realtime behavioral prompt into that string. Keep user and assistant history in `messages`. The API receives `instructions` first, followed by `messages`. A running session’s message update replaces the entire history, so include the system message first to retain the instructions.
+Move system entries from the old vendor `system_messages` option and any realtime behavioral prompt into that string. Move user and assistant history from the model vendor to `with_messages(messages)` on the agent. Each call replaces the full list. An empty list clears it. Switching providers preserves it. The API receives `instructions` first, followed by `messages`. A running session’s message update replaces the entire history, so include the system message first to retain the instructions.
+
+For example, `agent.with_messages([{"role": "user", "content": "I need help."}])` returns a new agent. Saving it makes that history available to every new session using the saved agent. Keep private caller history on an ephemeral agent.
 
 ## Control speech boundaries manually
 

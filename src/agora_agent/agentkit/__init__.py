@@ -1,5 +1,6 @@
 from .agent import (
     Agent,
+    AgentMessage,
     AgentConfig,
     AgentConfigUpdate,
     AsrConfig,
@@ -264,6 +265,7 @@ __all__ = [
     "GeminiTTS",
     "GeminiTTSModels",
     "Agent",
+    "AgentMessage",
     "AgentConfig",
     "AgentConfigUpdate",
     # Return type of Agent.to_properties()

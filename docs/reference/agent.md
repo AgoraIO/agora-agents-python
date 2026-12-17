@@ -156,6 +156,12 @@ Configure unified interruption behavior using the top-level `interruption` objec
 
 Set the agent’s behavioral instructions.
 
+### `with_messages(messages: list[AgentMessage]) -> Agent`
+
+Return a new agent with the entire initial conversation history replaced. Each message has a `user` or `assistant` role and string content. The builder copies the input and preserves its order. Pass an empty list to clear the history. Instructions and running sessions stay unchanged.
+
+For example, `agent.with_messages([{"role": "user", "content": "I need help."}])` starts the history with one user message.
+
 ### `with_greeting(text: str, *, on=None, delay_ms=None) -> Agent`
 
 Sets the agent greeting. Choose `each_join` (default) or `first_join` and an optional delay of 0–5000 milliseconds.

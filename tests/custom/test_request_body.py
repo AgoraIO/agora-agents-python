@@ -1324,13 +1324,12 @@ def test_byok_openai_realtime_mllm_params() -> None:
 
 
 def test_byok_azure_openai_realtime_mllm_params() -> None:
-    agent = Agent(test_client()).with_mllm(
+    agent = Agent(test_client()).with_messages([
+        {"role": "user", "content": "can you please count to 3 after greeting。"}
+    ]).with_mllm(
         AzureOpenAIRealtime(
             url="AZURE_URL",
             api_key="APIKEY",
-            messages=[
-                {"role": "user", "content": "can you please count to 3 after greeting。"}
-            ],
             params={
                 "instructions": "You are a Conversational AI Agent, developed by Agora.",
                 "model": "gpt-realtime-2",
