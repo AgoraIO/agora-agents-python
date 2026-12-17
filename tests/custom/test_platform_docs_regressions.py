@@ -125,26 +125,30 @@ def test_bedrock_api_key_and_azure_resource_name():
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_explicit_ephemeral_and_calls(async_):
+async def test_inline_and_saved_sessions_after_save(async_):
     requests = []
     def handler(request):
         requests.append(request)
-        if request.method == "GET":
-            return httpx.Response(200, json={"agent_id": "saved", "agent_name": "support"}, headers={"ETag": '"1"'})
+        if request.url.path.endswith("/agents"):
+            return httpx.Response(201, json={"agent_id": "saved", "agent_name": "support"}, headers={"ETag": '"1"'})
         return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING", "create_ts": 1})
     client = make_client(handler, async_, basic=True)
     agent = Agent(client).with_llm(OpenAI(model="gpt-5.6-luna"))
-    create = agent.create_async_ephemeral_session if async_ else agent.create_ephemeral_session
+    handle = await agent.save_async(name="support") if async_ else agent.save(name="support")
+    create = agent.create_async_session if async_ else agent.create_session
     session = create(channel="room", agent_uid="1", remote_uids=["2"], idle_timeout=30)
     result = session.start()
     if async_:
         await result
     assert requests[-1].url.path.endswith("/sessions/ephemeral")
     assert json.loads(requests[-1].content)["lifecycle"] == {"idle_timeout_ms": 30000}
+    result = handle.create_session(channel="room", agent_uid="1", remote_uids=["2"]).start()
+    if async_:
+        await result
+    assert requests[-1].url.path.endswith("/sessions")
+    assert json.loads(requests[-1].content)["agent_id"] == "saved"
     for saved in (False, True):
-        owner = agent
-        if saved:
-            owner = await AsyncSavedAgent.get(client, "saved") if async_ else SavedAgent.get(client, "saved")
+        owner = handle if saved else agent
         call = owner.call if saved or not async_ else owner.call_async
         session = call(from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000})
         result = session.start()
@@ -180,15 +184,15 @@ def test_rtc_token_generated_once_and_explicit_tokens_preserved(monkeypatch):
     client = make_client(lambda _: pytest.fail("no HTTP"))
     client.app_certificate = "certificate"
     agent = Agent(client).with_llm(OpenAI(model="gpt-5.6-luna"))
-    session = agent.create_ephemeral_session(channel="room", agent_uid="1", remote_uids=["2"], idempotency_key="retry")
+    session = agent.create_session(channel="room", agent_uid="1", remote_uids=["2"], idempotency_key="retry")
     client.app_certificate = "changed"
     assert prepare_start_body(session)["transport"]["token"] == "rtc-generated"
     assert signed[0]["app_certificate"] == "certificate"
     assert prepare_start_body(session)["transport"]["token"] == "rtc-generated" and len(signed) == 1
     for uid in (None, "0"):
-        other = agent.create_ephemeral_session(channel="room", agent_uid=uid, remote_uids=["2"])
+        other = agent.create_session(channel="room", agent_uid=uid, remote_uids=["2"])
         assert "token" not in prepare_start_body(other)["transport"]
-    explicit = agent.create_ephemeral_session(channel="room", agent_uid="1", remote_uids=["2"], token="provided")
+    explicit = agent.create_session(channel="room", agent_uid="1", remote_uids=["2"], token="provided")
     assert prepare_start_body(explicit)["transport"]["token"] == "provided" and len(signed) == 1
 
 
@@ -221,11 +225,11 @@ def test_rtc_token_identity_range_and_non_idempotent_refresh(monkeypatch):
     client = make_client(lambda _: pytest.fail("no HTTP"))
     client.app_certificate = "cert"
     agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini"))
-    session = agent.create_ephemeral_session(channel="r", agent_uid="1", remote_uids=["2"])
+    session = agent.create_session(channel="r", agent_uid="1", remote_uids=["2"])
     assert prepare_start_body(session)["transport"]["token"] == "1"
     session._session_backend["successfully_started"] = True
     assert prepare_start_body(session)["transport"]["token"] == "2"
-    large = agent.create_ephemeral_session(channel="r", agent_uid="4294967296", remote_uids=["2"])
+    large = agent.create_session(channel="r", agent_uid="4294967296", remote_uids=["2"])
     assert "token" not in prepare_start_body(large)["transport"]
 
 
@@ -251,7 +255,7 @@ async def test_rtc_token_refreshes_on_restart_not_failed_retry(async_, monkeypat
     client = make_client(handler, async_)
     client.app_certificate = "certificate"
     agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini"))
-    create = agent.create_async_ephemeral_session if async_ else agent.create_ephemeral_session
+    create = agent.create_async_session if async_ else agent.create_session
     session = create(channel="room", agent_uid="1", remote_uids=["2"])
     with pytest.raises(Exception):
         result = session.start()

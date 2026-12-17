@@ -52,9 +52,8 @@ async def test_basic_auth_on_low_level_and_agentkit_sessions(async_, with_certif
             await result
     saved = await AsyncSavedAgent.get(client, "saved") if async_ else SavedAgent.get(client, "saved")
     agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini")).with_tts(OpenAITTS(model="tts-1", voice="alloy"))
-    ephemeral = agent.create_async_ephemeral_session if async_ else agent.create_ephemeral_session
     inline = agent.create_async_session if async_ else agent.create_session
-    for create in (saved.create_session, ephemeral, inline):
+    for create in (saved.create_session, inline):
         options = {"token": "provided-rtc"} if create == inline and not with_certificate else {}
         session = create(channel="room", agent_uid="123", remote_uids=["2"], **options)
         result = session.start()

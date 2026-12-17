@@ -948,18 +948,6 @@ class Agent:
         """Compatibility alias for save_async()."""
         return await self.save_async(name=name, agent_id=agent_id)
 
-    def create_ephemeral_session(self, channel: str, agent_uid: typing.Optional[str] = None,
-                                 remote_uids: typing.Optional[typing.List[str]] = None, **options) -> "AgentSession":
-        """Configure an unsaved Platform session explicitly; call start() to run it."""
-        from .session_backend import create_session
-        return create_session(self, channel=channel, agent_uid=agent_uid, remote_uids=remote_uids, **options)
-
-    def create_async_ephemeral_session(self, channel: str, agent_uid: typing.Optional[str] = None,
-                                       remote_uids: typing.Optional[typing.List[str]] = None, **options) -> "AsyncAgentSession":
-        """Async-client equivalent of create_ephemeral_session()."""
-        from .session_backend import create_session
-        return create_session(self, asynchronous=True, channel=channel, agent_uid=agent_uid, remote_uids=remote_uids, **options)
-
     def call(self, *, from_number: str, to: str, call_policy=None, **options) -> "AgentSession":
         """Configure an outbound phone session; call start() to place the call."""
         from .session_backend import create_call

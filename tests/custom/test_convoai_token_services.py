@@ -98,7 +98,7 @@ async def test_platform_session_routes_receive_convoai_authorization(async_, sav
         owner = await AsyncSavedAgent.get(client, "saved") if async_ else SavedAgent.get(client, "saved")
         create = owner.create_session
     else:
-        create = owner.create_async_ephemeral_session if async_ else owner.create_ephemeral_session
+        create = owner.create_async_session if async_ else owner.create_session
     session = create(channel="room", agent_uid=agent_uid, remote_uids=[remote_uid])
     result = session.start()
     if async_:

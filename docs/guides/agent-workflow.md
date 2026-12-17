@@ -122,7 +122,7 @@ Use `await AsyncSavedAgent.get(client, saved_id)` to load another handle, and aw
 
 ## Advanced transport and compatibility
 
-Application code does not select a REST version. Ordinary inline configurations retain the established session transport. Configurations with secret references or variable definitions, or new session options such as `values`, `labels` or `max_duration`, use the documented ephemeral session transport. Saved handles use the documented start-by-ID transport. See [transport behavior and limits](./v3-api-preview.md) and the [complete low-level reference](../reference/v3.md) for ETags, raw headers, cursor pagination, strict mapping, project session reads, staging overrides and deferred features.
+The original builder always starts ephemeral sessions, even after saving. The returned saved handle starts sessions by ID. See [transport behavior and limits](./v3-api-preview.md) and the [complete low-level reference](../reference/v3.md) for ETags, raw headers, cursor pagination, strict mapping, project session reads, staging overrides and deferred features.
 
 `deploy()` / `deploy_async()` remain compatibility wrappers for `save()` / `save_async()`. `DeployedAgent` is exactly `SavedAgent`; the async handle names are likewise identical aliases. Advanced `client` resources remain available, including session start/stop and project queries; the existing `client.agents` running-session resource retains its behavior.
 
