@@ -22,6 +22,7 @@ from .mllm import (
     OpenAIGPTLive,
     OpenAIRealtime,
     SonioxOmnio,
+    RimePrism,
     VertexAI,
     XaiGrok,
 )
@@ -122,6 +123,7 @@ class GlobalMLLMVendors:
     openai = OpenAIRealtime
     fishaudio = FishAudioRealtime
     soniox = SonioxOmnio
+    rime = RimePrism
     openai_gpt_live = OpenAIGPTLive
     azure = AzureOpenAIRealtime
     gemini = GeminiLive

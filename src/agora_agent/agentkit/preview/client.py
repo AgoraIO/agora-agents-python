@@ -43,6 +43,8 @@ class PreviewFeatures:
     FISH_AUDIO = "fish-audio"
     #: Soniox Omnio speech-to-speech MLLM (any ``mllm.vendor: "soniox"``).
     SONIOX_OMNIO = "avatar-actions"
+    #: Rime Prism speech-to-speech MLLM (any ``mllm.vendor: "rime"``).
+    RIME_PRISM = "avatar-actions"
     #: Gemini Live preview models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
     #: Also used by Gemini ASR preview models.
     GEMINI = GEMINI_PREVIEW_FEATURE
@@ -196,6 +198,10 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
             # Route every Soniox MLLM through the preview endpoint, whatever the
             # model, until Agora serves it in production.
             feature = PreviewFeatures.SONIOX_OMNIO
+        elif vendor == "rime":
+            # Rime Prism is served by the preview endpoint; only the MLLM vendor
+            # matches (the Rime TTS vendor is a production provider).
+            feature = PreviewFeatures.RIME_PRISM
         if feature is not None and feature not in features:
             features.append(feature)
     return features

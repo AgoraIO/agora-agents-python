@@ -84,6 +84,71 @@ using `AdvancedFeatures` from `agora_agent.agentkit`.
 Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.FISH_AUDIO]`
 to `create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
 
+## Rime Prism
+
+Rime Prism is a speech-to-speech model served through Agora's preview endpoint. Use `RimePrism` with a Rime API key.
+`voice` defaults to `aurora`, `url` defaults to `wss://prism.api.rime.ai/v1/realtime` (`RIME_PRISM_URL`), and
+`turn_detection` defaults to `{"mode": "server_vad"}`. An empty or whitespace-only `url` uses the default. `voice` defaults to `aurora` when neither `voice` nor `params["voice"]` is set.
+Only `api_key` is required.
+
+`RimePrism` sends `mllm.vendor: "rime"`. The SDK selects the preview route with `agora-feature: avatar-actions`
+(`PreviewFeatures.RIME_PRISM`) whenever the resolved `mllm.vendor` is `rime`. `RimePrism` and hand-written configs route
+the same way, for start, stop, say, interrupt, and history. A `RimeTTS` session (`tts.vendor: "rime"`) is a
+production provider and does not use the preview route.
+
+<!-- snippet: fragment -->
+```python
+import os
+
+from agora_agent import Agent, RimePrism
+from agora_agent.agentkit import AdvancedFeatures
+
+session = (
+    Agent(client)
+    .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+    .with_parameters({"mllm_direct_audio": True})
+    .with_mllm(RimePrism(
+        api_key=os.environ["RIME_API_KEY"],
+        instructions="You are Emma, a friendly assistant.",
+        greeting_message="Hi, I'm Emma. How can I help?",
+    ))
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+agent_id = session.start()
+```
+
+The session posts to `https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent/v2/projects/<appid>/join` with
+`agora-feature: avatar-actions` and this body:
+
+```json
+"parameters": { "data_channel": "rtm", "mllm_direct_audio": true },
+"advanced_features": { "enable_rtm": true, "enable_mllm": true },
+"mllm": {
+  "vendor": "rime",
+  "url": "wss://prism.api.rime.ai/v1/realtime",
+  "api_key": "<rime-api-key>",
+  "greeting_message": "Hi, I'm Emma. How can I help?",
+  "messages": [ { "role": "system", "content": "You are Emma, a friendly assistant." } ],
+  "params": { "voice": "aurora" },
+  "turn_detection": { "mode": "server_vad" }
+}
+```
+
+`instructions` is optional. When set, it becomes the first `system` entry in `mllm.messages`, ahead of any `messages`
+you pass; with no `instructions` and no messages, `mllm.messages` is omitted. `params` entries are merged into
+`mllm.params`; the typed options win on conflict. `failure_message`, `tools`, and `mcp_servers` are sent as
+`mllm.failure_message`, `mllm.tools`, and `mllm.mcp_servers`. As for every MLLM, the body has no `mllm.enable`.
+
+Prism waits for the caller to finish speaking. Backchannels such as "mm-hm" don't cut its reply; an explicit
+interruption such as "wait, stop" does.
+
+`mllm_direct_audio` is a session parameter, not a `RimePrism` option. When `true`, caller audio goes straight to Prism,
+which cuts the time from end of speech to first audio to about 0.35 to 0.5 s (about 0.75 to 1.4 s without it). It only
+applies with `turn_detection` mode `server_vad`, mono audio, SAL off, and no SIP, and it is fixed when the agent starts;
+an update can't change it. The SDK doesn't set it for you. Use `session.stop()` when the call ends. If you only have
+the agent ID, pass `[PreviewFeatures.RIME_PRISM]` to `create_preview_session_clients()`.
+[Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
+
 ## Soniox Omnio
 
 Soniox Omnio is a speech-to-speech model: it takes caller audio and speaks its replies itself. Soniox Omnio is served

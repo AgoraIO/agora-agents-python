@@ -77,6 +77,8 @@ if typing.TYPE_CHECKING:
         FishAudioRealtimeModels,
         FISH_AUDIO_REALTIME_URL,
         SonioxOmnio,
+        RimePrism,
+        RIME_PRISM_URL,
         SonioxOmnioModels,
         SONIOX_OMNIO_URL,
         GeminiTTS,
