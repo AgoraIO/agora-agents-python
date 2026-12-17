@@ -149,6 +149,74 @@ an update can't change it. The SDK doesn't set it for you. Use `session.stop()` 
 the agent ID, pass `[PreviewFeatures.RIME_PRISM]` to `create_preview_session_clients()`.
 [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
 
+## Gradium two-voice TTS
+
+`GradiumTTS` can speak with two voices in one reply. Pass `speakers`, a list of `GradiumSpeaker(name=..., voice_id=...)`
+(plain `{"name": ..., "voice_id": ...}` dicts also work), and tell the LLM to write the speaker name in braces before
+each speaker's words: `{Harper} Hi! {Nolan} Hello.` A tag sets the voice until the next tag, and each reply starts with
+the first speaker. The list is sent in order as `tts.params.speakers`.
+
+`speakers` must be a non-empty list. Each `name` and `voice_id` must be non-blank, names must be unique
+(case-sensitive), and names must not contain `{` or `}`. Setting both `voice_id` and `speakers` raises a
+`ValidationError`. Typed `speakers` win over `additional_params["speakers"]`.
+
+The SDK selects the preview route with `agora-feature: avatar-actions` (`PreviewFeatures.GRADIUM_SPEAKERS`) whenever
+the resolved `tts.vendor` is `gradium` and `tts.params.speakers` is a non-empty list. `GradiumTTS` and hand-written
+configs route the same way. Single-voice Gradium (no `speakers`) stays on the production endpoint with no feature
+header.
+
+<!-- snippet: fragment -->
+```python
+import os
+
+from agora_agent import Agent, DeepgramSTT, GradiumSpeaker, GradiumTTS, OpenAI
+
+session = (
+    Agent(client)
+    .with_stt(DeepgramSTT(api_key=os.environ["DEEPGRAM_API_KEY"]))
+    .with_llm(OpenAI(
+        api_key=os.environ["OPENAI_API_KEY"],
+        base_url="https://api.openai.com/v1/chat/completions",
+        model="gpt-4o-mini",
+        system_messages=[{
+            "role": "system",
+            "content": (
+                "You are two podcast hosts, Harper and Nolan. Before each host's words, write the host's "
+                "name in braces, for example: {Harper} Welcome back! {Nolan} Great to be here."
+            ),
+        }],
+    ))
+    .with_tts(GradiumTTS(
+        api_key=os.environ["GRADIUM_API_KEY"],
+        speakers=[
+            GradiumSpeaker(name="Harper", voice_id="<harper-voice-id>"),
+            GradiumSpeaker(name="Nolan", voice_id="<nolan-voice-id>"),
+        ],
+    ))
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+agent_id = session.start()
+```
+
+The session posts to `https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent/v2/projects/<appid>/join` with
+`agora-feature: avatar-actions` and this `tts`:
+
+```json
+"tts": {
+  "vendor": "gradium",
+  "params": {
+    "api_key": "<gradium-api-key>",
+    "speakers": [
+      { "name": "Harper", "voice_id": "<harper-voice-id>" },
+      { "name": "Nolan", "voice_id": "<nolan-voice-id>" }
+    ]
+  }
+}
+```
+
+Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.GRADIUM_SPEAKERS]` to
+`create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
+
 ## Soniox Omnio
 
 Soniox Omnio is a speech-to-speech model: it takes caller audio and speaks its replies itself. Soniox Omnio is served

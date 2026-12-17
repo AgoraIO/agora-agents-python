@@ -77,6 +77,8 @@ Used with `agent.with_tts()`. Each TTS vendor produces audio at a specific sampl
 | `SonioxTTS` | Soniox | `api_key` | Configurable |
 | `SpekoTTS` | Speko | `api_key`, `sample_rate` | Configurable |
 
+`GradiumTTS` also supports two voices through `speakers`; those sessions use the [preview endpoint](../guides/preview-endpoint.md#gradium-two-voice-tts).
+
 For `RimeTTS`, omitting `credential_mode` selects BYOK validation. Set `credential_mode=CredentialMode.MANAGED` to use managed credentials. See the [RimeTTS vendor reference](../reference/vendors.md#rimetts) for both configurations.
 
 ### CN TTS Vendors

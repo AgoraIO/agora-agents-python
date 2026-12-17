@@ -347,10 +347,31 @@ option is exposed.
 | `api_key` | `str` | Yes | — | Gradium API key |
 | `url` | `str` | No | `None` | WebSocket endpoint for streaming TTS output |
 | `model_name` | `str` | No | `None` | Gradium TTS model name (e.g., `default`) |
-| `voice_id` | `str` | No | `None` | Gradium voice identifier |
+| `voice_id` | `str` | No | `None` | Gradium voice identifier. Cannot be combined with `speakers` |
+| `speakers` | `List[GradiumSpeaker]` | No | `None` | Two-voice speakers, sent in order as `params.speakers`. Routes the session to the preview endpoint |
 | `sample_rate` | `int` | No | `None` | Audio sample rate in Hz |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional Gradium TTS parameters, flattened into `params` |
 | `skip_patterns` | `List[int]` | No | `None` | Skip patterns |
+
+`GradiumSpeaker` has two required fields, `name` and `voice_id`, serialized as `{"name": ..., "voice_id": ...}`. The
+LLM writes the speaker name in braces before each speaker's words, such as `{Harper} Hi! {Nolan} Hello.`; a tag sets
+the voice until the next tag, and each reply starts with the first speaker. `speakers` must be non-empty, with
+non-blank names and voice IDs; names must be unique (case-sensitive) and must not contain `{` or `}`. Combining
+`voice_id` with `speakers` raises a `ValidationError`. Sessions with speakers route to the preview endpoint;
+single-voice Gradium stays on production. See
+[Preview endpoint](../guides/preview-endpoint.md#gradium-two-voice-tts) for a full example.
+
+<!-- snippet: fragment -->
+```python
+tts = GradiumTTS(
+    api_key=os.environ["GRADIUM_API_KEY"],
+    speakers=[
+        GradiumSpeaker(name="Harper", voice_id="<harper-voice-id>"),
+        GradiumSpeaker(name="Nolan", voice_id="<nolan-voice-id>"),
+    ],
+)
+# LLM system prompt: "Write {Harper} or {Nolan} before each speaker's words."
+```
 
 ### `RimeTTS`
 
