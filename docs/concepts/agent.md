@@ -40,7 +40,6 @@ agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_in
 | `advanced_features` | `Dict[str, Any]` | No | Advanced features (e.g., `{'enable_rtm': True}`) |
 | `parameters` | `SessionParams` | No | Additional session parameters |
 | `geofence` | `GeofenceConfig` | No | Regional access restriction |
-| `labels` | `Dict[str, str]` | No | Custom key-value labels (returned in callbacks) |
 | `rtc` | `RtcConfig` | No | RTC media encryption |
 | `filler_words` | `FillerWordsConfig` | No | Filler words while waiting for LLM |
 
@@ -71,7 +70,6 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 | `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |
 | `with_parameters(parameters)` | `SessionParams` | Set session parameters |
 | `with_geofence(geofence)` | `GeofenceConfig` | Set geofence configuration |
-| `with_labels(labels)` | `Dict[str, str]` | Set custom labels |
 | `with_rtc(rtc)` | `RtcConfig` | Set RTC configuration |
 | `with_filler_words(filler_words)` | `FillerWordsConfig` | Set filler words configuration |
 
@@ -176,7 +174,6 @@ See [Avatar Integration](../guides/avatars.md) for details.
 | `agent.advanced_features` | `Optional[Dict]` | Advanced features |
 | `agent.parameters` | `Optional[SessionParams]` | Session parameters |
 | `agent.geofence` | `Optional[GeofenceConfig]` | Geofence configuration |
-| `agent.labels` | `Optional[Dict[str, str]]` | Custom labels |
 | `agent.rtc` | `Optional[RtcConfig]` | RTC configuration |
 | `agent.filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `agent.config` | `Dict[str, Any]` | Full configuration dict |

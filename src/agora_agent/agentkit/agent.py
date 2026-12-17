@@ -468,7 +468,6 @@ class Agent:
         parameters: typing.Optional[SessionParamsInput] = None,
         greeting: typing.Optional[str] = None,
         geofence: typing.Optional[GeofenceConfig] = None,
-        labels: typing.Optional[typing.Dict[str, str]] = None,
         rtc: typing.Optional[RtcConfig] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
         pipeline_id: typing.Optional[str] = None,
@@ -495,7 +494,6 @@ class Agent:
         self._advanced_features = advanced_features
         self._parameters = parameters
         self._geofence = geofence
-        self._labels = labels
         self._rtc = rtc
         self._filler_words = filler_words
 
@@ -686,15 +684,6 @@ class Agent:
         new_agent._geofence = geofence
         return new_agent
 
-    def with_labels(self, labels: typing.Dict[str, str]) -> "Agent":
-        """Returns a new Agent with the specified custom labels.
-
-        Labels are key-value pairs attached to the agent and returned in notification callbacks.
-        """
-        new_agent = self._clone()
-        new_agent._labels = dict(labels)
-        return new_agent
-
     def with_rtc(self, rtc: RtcConfig) -> "Agent":
         """Returns a new Agent with the specified RTC configuration."""
         new_agent = self._clone()
@@ -802,10 +791,6 @@ class Agent:
         return self._geofence
 
     @property
-    def labels(self) -> typing.Optional[typing.Dict[str, str]]:
-        return self._labels
-
-    @property
     def rtc(self) -> typing.Optional[RtcConfig]:
         return self._rtc
 
@@ -836,7 +821,6 @@ class Agent:
             "advanced_features": self._advanced_features,
             "parameters": self._parameters,
             "geofence": self._geofence,
-            "labels": self._labels,
             "rtc": self._rtc,
             "filler_words": self._filler_words,
             "greeting_options": dict(self._greeting_options),
@@ -885,7 +869,7 @@ class Agent:
         warn: typing.Optional[typing.Callable[[str], None]] = None,
         max_duration: typing.Optional[float] = None,
         client_reference: typing.Optional[str] = None,
-        labels: typing.Optional[typing.Dict[str, str]] = None,
+        labels: typing.Optional[Labels] = None,
         values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
         idempotency_key: typing.Optional[str] = None,
         encryption: typing.Optional[typing.Dict[str, typing.Any]] = None,
@@ -921,7 +905,7 @@ class Agent:
         warn: typing.Optional[typing.Callable[[str], None]] = None,
         max_duration: typing.Optional[float] = None,
         client_reference: typing.Optional[str] = None,
-        labels: typing.Optional[typing.Dict[str, str]] = None,
+        labels: typing.Optional[Labels] = None,
         values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
         idempotency_key: typing.Optional[str] = None,
         encryption: typing.Optional[typing.Dict[str, typing.Any]] = None,
@@ -1018,8 +1002,6 @@ class Agent:
                 base_kwargs["parameters"] = parameters
         if self._geofence is not None:
             base_kwargs["geofence"] = self._geofence
-        if self._labels is not None:
-            base_kwargs["labels"] = self._labels
         if self._rtc is not None:
             base_kwargs["rtc"] = self._rtc
 
@@ -1139,7 +1121,6 @@ class Agent:
         new_agent._messages = self._messages
         new_agent._greeting = self._greeting
         new_agent._geofence = self._geofence
-        new_agent._labels = self._labels
         new_agent._rtc = self._rtc
         new_agent._filler_words = self._filler_words
         new_agent._greeting_options = self._greeting_options

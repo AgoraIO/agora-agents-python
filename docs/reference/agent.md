@@ -35,7 +35,6 @@ Agent(
     parameters: Optional[SessionParams] = None,
     greeting: Optional[str] = None,
     geofence: Optional[GeofenceConfig] = None,
-    labels: Optional[Dict[str, str]] = None,
     rtc: Optional[RtcConfig] = None,
     filler_words: Optional[FillerWordsConfig] = None,
     pipeline_id: Optional[str] = None,
@@ -52,7 +51,6 @@ Agent(
 | `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
 | `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
 | `geofence` | `Optional[GeofenceConfig]` | `None` | Regional access restriction |
-| `labels` | `Optional[Dict[str, str]]` | `None` | Custom key-value labels (returned in callbacks) |
 | `rtc` | `Optional[RtcConfig]` | `None` | RTC media encryption |
 | `filler_words` | `Optional[FillerWordsConfig]` | `None` | Filler words while waiting for LLM |
 | `pipeline_id` | `Optional[str]` | `None` | Published AI Studio pipeline ID used as this agent's base configuration |
@@ -179,10 +177,6 @@ Set `parameters.audio_scenario` without replacing existing session parameters.
 ### `with_geofence(geofence: GeofenceConfig) -> Agent`
 
 Set geofence configuration (restricts backend server regions).
-
-### `with_labels(labels: Dict[str, str]) -> Agent`
-
-Set custom labels (key-value pairs returned in notification callbacks).
 
 ### `with_rtc(rtc: RtcConfig) -> Agent`
 
@@ -316,7 +310,6 @@ to_properties(
 | `advanced_features` | `Optional[Dict[str, Any]]` | Advanced features |
 | `parameters` | `Optional[SessionParams]` | Session parameters |
 | `geofence` | `Optional[GeofenceConfig]` | Geofence configuration |
-| `labels` | `Optional[Dict[str, str]]` | Custom labels |
 | `rtc` | `Optional[RtcConfig]` | RTC configuration |
 | `filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `config` | `Dict[str, Any]` | Full configuration dict |

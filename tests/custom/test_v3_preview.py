@@ -365,11 +365,11 @@ def test_variable_validation(name, definition):
 
 
 def test_strict_unsupported_fields_are_aggregated_before_network():
-    agent = (Agent(client=make_client(lambda _: pytest.fail("must not send")), labels={"tag": "v"}, rtc={}, sal={}, pipeline_id="p")
+    agent = (Agent(client=make_client(lambda _: pytest.fail("must not send")), rtc={}, sal={}, pipeline_id="p")
              .with_parameters({"enable_metrics": True, "data_channel": "rtm"}))
     with pytest.raises(UnsupportedFieldError) as exc:
         agent.save()
-    assert {"labels", "rtc", "sal", "pipeline_id", "parameters.enable_metrics", "parameters.data_channel"} <= set(exc.value.fields)
+    assert {"rtc", "sal", "pipeline_id", "parameters.enable_metrics", "parameters.data_channel"} <= set(exc.value.fields)
 
 
 def test_multipart_credentials_and_numeric_skip_patterns_rejected():
@@ -1326,11 +1326,16 @@ def test_builder_retention_farewell_mapping_uses_session_envelope():
     assert "data_policy" not in body["agent"]
 
 
-def test_builder_labels_map_to_new_session_labels():
-    agent = configured(make_client(lambda _: pytest.fail("must not send"))).with_labels({"team": "support"}).with_variable("customer", type="str")
-    session = agent.create_session(channel="r", agent_uid="1", remote_uids=["2"])
+def test_labels_are_scoped_to_one_session():
+    client = make_client(lambda _: pytest.fail("must not send"))
+    with pytest.raises(TypeError, match="labels"):
+        Agent(client=client, labels={"team": "support"})
+    agent = configured(client)
+    opts = dict(channel="r", agent_uid="1", remote_uids=["2"])
+    session = agent.create_session(**opts, labels={"team": "support"})
     assert session._session_backend["body"]["labels"] == {"team": "support"}
     assert "labels" not in session._session_backend["body"]["agent"]
+    assert "labels" not in agent.create_session(**opts)._session_backend["body"]
 
 
 @pytest.mark.parametrize("async_", [False, True])

@@ -213,7 +213,7 @@ def build_body(agent, name=None):
     if agent._mllm is not None:
         raise UnsupportedFieldError(["mllm (realtime pipelines are not supported by the preview API)"])
     errors = []
-    for field in ("sal", "advanced_features", "geofence", "labels", "rtc", "pipeline_id"):
+    for field in ("sal", "advanced_features", "geofence", "rtc", "pipeline_id"):
         if getattr(agent, "_" + field, None) is not None:
             errors.append(field)
     params = dump(agent._parameters or {})

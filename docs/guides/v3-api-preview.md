@@ -73,6 +73,18 @@ push_to_talk = agent.with_turn_detection({
 
 The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
 
+## Session labels
+
+Move labels from the agent builder to each RTC session or outbound phone call. Saved and ephemeral agents accept the same string pairs. Reuse a map to apply the same labels across sessions.
+
+```python
+labels = {"team": "support"}
+rtc = agent.create_session(channel="room", agent_uid="1", remote_uids=["2"], labels=labels)
+phone = agent.call(from_number=number_id, to="+12025550123", labels=labels)
+```
+
+The platform returns labels in session details and notification payloads. It reserves `_direction` and names starting with `v3_studio_`. Campaigns, contacts and phone numbers have no custom labels field.
+
 ## Filler words
 
 While the agent waits for the LLM, it can play a short phrase. This example waits 1.5 seconds and shuffles the phrases.
@@ -360,7 +372,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 
 | Constraint | Current behavior |
 |---|---|
-| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, labels, RTC, pipeline IDs, parameters |
+| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, RTC, pipeline IDs, parameters |
 | Value-valued `template_variables` | Rejected; use `with_variable` definitions |
 | Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
 | Tools/MCP/custom provider destinations | Deferred backend support; the server may reject otherwise typed fields |

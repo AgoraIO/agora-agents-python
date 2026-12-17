@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Agent Builder Features
-description: Configure SAL, advanced features, parameters, geofence, labels, RTC, filler words, and more.
+description: Configure SAL, advanced features, parameters, geofence, RTC, filler words, and more.
 ---
 
 # Agent Builder Features
@@ -32,7 +32,6 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `geofence` | `with_geofence(config)` | Restrict backend server regions |
-| `labels` | `with_labels(labels)` | Custom key-value labels (returned in callbacks) |
 | `rtc` | `with_rtc(config)` | RTC media encryption |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
 
@@ -168,24 +167,6 @@ agent = (
 
 Use `GeofenceArea` and `GeofenceExcludeArea` for type-safe region values.
 
-## Labels
-
-Attach custom labels returned in notification callbacks:
-
-```python
-agent = (
-    Agent(client=client)
-    .with_labels({
-        'environment': 'production',
-        'team': 'support',
-        'version': '1.2.0',
-    })
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-```
-
 ## RTC Encryption
 
 Configure RTC media encryption:
@@ -230,11 +211,9 @@ from agora_agent import Agent, GeofenceConfig, GeofenceArea
 agent = (
     Agent(client=client)
     .with_geofence(GeofenceConfig(area=GeofenceArea.EUROPE))
-    .with_labels({'env': 'staging'})
 )
 
 agent.geofence       # GeofenceConfig(area='EUROPE')
-agent.labels         # {'env': 'staging'}
 agent.sal            # SalConfig | None
 agent.advanced_features
 agent.parameters
@@ -291,7 +270,6 @@ agent = (
         ),
     ))
     .with_geofence(GeofenceConfig(area=GeofenceArea.NORTH_AMERICA))
-    .with_labels({'app': 'voice-assistant', 'version': '2.0'})
     .with_filler_words({
         "trigger": {"response_wait_ms": 1500},
         "content": {"mode": "static", "phrases": ["Let me check.", "One moment."]},

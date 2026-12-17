@@ -150,13 +150,15 @@ async def test_inline_and_saved_sessions_after_save(async_):
     for saved in (False, True):
         owner = handle if saved else agent
         call = owner.call if saved or not async_ else owner.call_async
-        session = call(from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000})
+        session = call(from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000}, labels={"team": "support"})
         result = session.start()
         if async_:
             await result
         body = json.loads(requests[-1].content)
         assert requests[-1].headers["Authorization"] == "Basic aWQ6c2VjcmV0"
         assert body["transport"] == {"type": "telephony", "from": "12345678-1234-1234-1234-123456789abc", "to": "+12025550123", "call_policy": {"max_ring_duration_ms": 30000}}
+        assert body["labels"] == {"team": "support"}
+        assert "labels" not in body.get("agent", {})
         assert ("agent_id" in body) == saved
     with pytest.raises(ValueError, match="RTC"):
         (agent.call_async if async_ else agent.call)(from_number="n", to="+12025550123", channel="room")

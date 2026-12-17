@@ -45,8 +45,6 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
         for key, value in (("token", token), ("encryption", encryption), ("audio_scenario", audio_scenario)):
             if value is not None:
                 body["transport"][key] = copy.deepcopy(value)
-    if labels is None:
-        labels = getattr(owner, "_labels", None)
     reference = name
     for key, value in (("values", values), ("labels", labels), ("data_policy", data_policy)):
         if value is not None:
@@ -68,7 +66,6 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
         params = dump(owner._parameters or {})
         inline = owner._clone()
         inline._geofence = None
-        inline._labels = None
         inline._parameters = {k: v for k, v in params.items() if k not in {"opt_out", "farewell_config", "audio_scenario"}}
         if "opt_out" in params and not isinstance(params["opt_out"], bool):
             raise V3ValidationError("parameters.opt_out must be bool")
