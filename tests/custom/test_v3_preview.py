@@ -198,7 +198,7 @@ def test_cursor_pagination_and_loop_guard():
 def configured(client):
     return (Agent(client=client)
         .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3"))
-        .with_llm(OpenAI(api_key=secret_ref("prod", "openai"), base_url="https://api.openai.com/v1/chat/completions", model="gpt-4o-mini"))
+        .with_llm(OpenAI(api_key=secret_ref("prod", "openai"), base_url="https://api.openai.com/v1/chat/completions", model="gpt-4o-mini", failure_message="Please try again."))
         .with_messages([{"role": "user", "content": "Hello"}])
         .with_instructions("Old").with_instructions("Help")
         .with_greeting("Hi")
@@ -232,6 +232,8 @@ def test_save_mapping_and_immutable_variables():
     assert body["instructions"] == "Help"
     assert body["messages"] == [{"role": "user", "content": "Hello"}]
     assert body["greeting"] == {"mode": "text", "text": "New"}
+    assert body["pipeline"]["llm"]["failure_message"] == "Please try again."
+    assert "failure_message" not in body
     assert body["variables"]["resolved"]["type"] == "bool"
     assert body["pipeline"]["asr"] == {"vendor": "deepgram", "model": "nova-3", "credential": {"mode": "byok", "fields": {"api_key": "$secrets.prod.dg"}}}
     assert body["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
@@ -731,6 +733,8 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
                 assert "agent_name" not in body["agent"]
                 assert body["agent"]["messages"] == [{"role": "user", "content": "Hello"}]
                 assert "messages" not in body["agent"]["pipeline"]["llm"]
+                assert body["agent"]["pipeline"]["llm"]["failure_message"] == "Please try again."
+                assert "failure_message" not in body["agent"]
                 assert body["agent"]["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
                 assert "variables" in body["agent"]
             return httpx.Response(201, json={"agent_session_id": "new-session-id", "status": "running", "created_at": "unspecified"})

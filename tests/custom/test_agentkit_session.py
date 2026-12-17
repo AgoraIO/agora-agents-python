@@ -154,7 +154,6 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         )
         .with_tts(ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1"))
         .with_greeting("agent greeting")
-        .with_failure_message("agent failure")
         .with_max_history(2)
     )
     session = _session(agent)
@@ -175,7 +174,6 @@ def test_session_start_properties_applies_mllm_agent_level_defaults():
         Agent(test_client())
         .with_mllm(OpenAIRealtime(api_key="mllm-key"))
         .with_greeting("agent greeting")
-        .with_failure_message("agent failure")
         .with_max_history(2)
     )
     session = _session(agent)
@@ -187,7 +185,7 @@ def test_session_start_properties_applies_mllm_agent_level_defaults():
     )
 
     assert properties["mllm"]["greeting_message"] == "agent greeting"
-    assert properties["mllm"]["failure_message"] == "agent failure"
+    assert "failure_message" not in properties["mllm"]
     assert "max_history" not in properties["mllm"]
 
 
@@ -201,7 +199,6 @@ def test_session_start_properties_preserves_mllm_vendor_defaults():
             )
         )
         .with_greeting("agent greeting")
-        .with_failure_message("agent failure")
         .with_max_history(2)
     )
     session = _session(agent)

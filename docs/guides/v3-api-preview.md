@@ -41,6 +41,10 @@ Move system entries from the old vendor `system_messages` option and any realtim
 
 For example, `agent.with_messages([{"role": "user", "content": "I need help."}])` returns a new agent. Saving it makes that history available to every new session using the saved agent. Keep private caller history on an ephemeral agent.
 
+## Configure the fallback on the LLM
+
+Move the failure message from the agent to the LLM vendor’s `failure_message` option. AgentKit sends it as `pipeline.llm.failure_message`. If the model fails to respond, the TTS stage speaks that text. When switching providers, set the fallback on the new vendor to keep it.
+
 ## Control speech boundaries manually
 
 Choose `semantic`, `vad`, or `manual` independently for each boundary. For push-to-talk, use this v3 `pipeline.turn_detection` value.

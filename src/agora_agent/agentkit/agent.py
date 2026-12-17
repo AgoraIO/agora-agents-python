@@ -539,7 +539,6 @@ class Agent:
         advanced_features: typing.Optional[AdvancedFeatures] = None,
         parameters: typing.Optional[typing.Union[SessionParams, SessionParamsInput]] = None,
         greeting: typing.Optional[str] = None,
-        failure_message: typing.Optional[str] = None,
         max_history: typing.Optional[int] = None,
         geofence: typing.Optional[GeofenceConfig] = None,
         labels: typing.Optional[typing.Dict[str, str]] = None,
@@ -557,7 +556,6 @@ class Agent:
         self._messages = _snapshot_messages(messages) if messages is not None else None
         self._greeting = greeting
         self._greeting_options: typing.Dict[str, typing.Any] = {}
-        self._failure_message = failure_message
         self._max_history = max_history
         self._llm: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._tts: typing.Optional[typing.Dict[str, typing.Any]] = None
@@ -754,12 +752,6 @@ class Agent:
             )
         return new_agent
 
-    def with_failure_message(self, message: str) -> "Agent":
-        """Deprecated. Configure the failure message on the LLM or MLLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._failure_message = message
-        return new_agent
-
     def with_max_history(self, max_history: int) -> "Agent":
         """Deprecated. Configure max history on the LLM vendor instead."""
         new_agent = self._clone()
@@ -875,10 +867,6 @@ class Agent:
         return self._greeting
 
     @property
-    def failure_message(self) -> typing.Optional[str]:
-        return self._failure_message
-
-    @property
     def max_history(self) -> typing.Optional[int]:
         return self._max_history
 
@@ -926,7 +914,6 @@ class Agent:
             "instructions": self._instructions,
             "messages": self.messages,
             "greeting": self._greeting,
-            "failure_message": self._failure_message,
             "max_history": self._max_history,
             "llm": self._llm,
             "tts": self._tts,
@@ -1191,8 +1178,6 @@ class Agent:
             config["messages"] = self.messages
         if self._greeting is not None:
             config.setdefault("greeting_message", self._greeting)
-        if self._failure_message is not None:
-            config.setdefault("failure_message", self._failure_message)
         return config
 
     def _resolve_llm_config(self, *, platform: bool = False) -> typing.Dict[str, typing.Any]:
@@ -1207,8 +1192,6 @@ class Agent:
                 llm_config["system_messages"] = history
         if not platform and self._greeting is not None and "greeting_message" not in llm_config:
             llm_config["greeting_message"] = self._greeting
-        if self._failure_message is not None and "failure_message" not in llm_config:
-            llm_config["failure_message"] = self._failure_message
         if self._max_history is not None and "max_history" not in llm_config:
             llm_config["max_history"] = self._max_history
         return llm_config
@@ -1255,7 +1238,6 @@ class Agent:
         new_agent._instructions = self._instructions
         new_agent._messages = self._messages
         new_agent._greeting = self._greeting
-        new_agent._failure_message = self._failure_message
         new_agent._max_history = self._max_history
         new_agent._geofence = self._geofence
         new_agent._labels = self._labels

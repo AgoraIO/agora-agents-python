@@ -167,7 +167,6 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         )
         .with_tts(ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1"))
         .with_greeting("agent greeting")
-        .with_failure_message("agent failure")
         .with_max_history(2)
     )
 
@@ -212,10 +211,9 @@ def test_with_mllm_removes_deprecated_advanced_features_enable_mllm():
             test_client(),
             advanced_features={"enable_mllm": True, "enable_rtm": True},
             greeting="hello from agent",
-            failure_message="try again",
             max_history=5,
         )
-        .with_mllm(OpenAIRealtime(api_key="openai-key"))
+        .with_mllm(OpenAIRealtime(api_key="openai-key", failure_message="try again"))
         .to_properties(
             channel="room",
             agent_uid="1",

@@ -259,7 +259,6 @@ agent.labels         # {'env': 'staging'}
 agent.sal            # SalConfig | None
 agent.advanced_features
 agent.parameters
-agent.failure_message
 agent.rtc
 agent.filler_words
 agent.config         # Full read-only snapshot
