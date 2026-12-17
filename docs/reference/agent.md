@@ -126,21 +126,13 @@ agent = agent.with_avatar(HeyGenAvatar(api_key='your-key', quality='medium', ago
 
 ### `with_turn_detection(config: TurnDetectionConfig) -> Agent`
 
-Override cascading-flow turn detection settings. Use `language` for the Agora interaction language, `config.start_of_speech` and `config.end_of_speech` for SOS/EOS detection, `with_interruption()` for interruption behavior, and MLLM vendor `turn_detection` for MLLM turn detection.
+Override cascading-flow turn detection settings. Use `language` for the Agora interaction language, `start_of_speech` and `end_of_speech` for SOS/EOS detection, `with_interruption()` for interruption behavior, and MLLM vendor `turn_detection` for MLLM turn detection.
 
 Pause-state detection is configured under semantic end-of-speech:
 
 ```python
 agent = agent.with_turn_detection({
-    "mode": "default",
-    "config": {
-        "end_of_speech": {
-            "mode": "semantic",
-            "semantic_config": {
-                "pause_state_enabled": True,
-            },
-        },
-    },
+    "end_of_speech": {"type": "semantic", "pause_state_enabled": True},
 })
 ```
 

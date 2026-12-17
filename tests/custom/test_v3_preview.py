@@ -273,12 +273,43 @@ def test_update_recursively_clears_readable_fields_and_writeonly_key():
     assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed", "fields": None}
 
 
+@pytest.mark.parametrize("settings", [
+    {"speech_threshold": 0},
+    {"speech_threshold": 1},
+    {"start_of_speech": {"type": "semantic", "speaking_interrupt_duration_ms": 119}},
+])
+def test_v3_turn_detection_bounds(settings):
+    from agora_agent.v3.errors import V3ValidationError
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+    body = build_body(configured(client).with_turn_detection(settings), "Bounds")
+    with pytest.raises(V3ValidationError):
+        validate_write("POST", "/conversational-ai/v1/projects/p/agents", body)
+
+
+def test_v3_turn_detection_rejects_nested_config():
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+    with pytest.raises(UnsupportedFieldError, match="turn_detection.config"):
+        build_body(configured(client).with_turn_detection({"config": {"start_of_speech": {"mode": "manual"}}}))
+
+
+def test_v3_turn_detection_preserves_zero_and_false():
+    client = make_client(lambda _: pytest.fail("pure mapping"))
+    settings = {
+        "start_of_speech": {"type": "semantic", "prefix_padding_ms": 0},
+        "end_of_speech": {"type": "semantic", "pause_state_enabled": False},
+        "interruption": {"mode": "off", "when_off": "ignore"},
+    }
+    body = build_body(configured(client).with_turn_detection(settings), "Semantic")
+    assert body["pipeline"]["turn_detection"] == settings
+    validate_write("POST", "/conversational-ai/v1/projects/p/agents", body)
+
+
 def test_end_of_speech_max_wait_accepts_no_timeout_sentinel():
     client = make_client(lambda _: pytest.fail("pure mapping"))
 
     def turn(max_wait):
-        agent = configured(client).with_turn_detection({"config": {
-            "end_of_speech": {"mode": "semantic", "semantic_config": {"max_wait_ms": max_wait}}}})
+        agent = configured(client).with_turn_detection({
+            "end_of_speech": {"type": "semantic", "max_wait_ms": max_wait}})
         return build_body(agent)["pipeline"]["turn_detection"]
 
     assert turn(-1)["end_of_speech"]["max_wait_ms"] == -1
@@ -290,9 +321,9 @@ def test_end_of_speech_max_wait_accepts_no_timeout_sentinel():
 def test_real_turn_interruption_greeting_and_silence_mapping():
     client = make_client(lambda _: pytest.fail("pure mapping"))
     agent = (configured(client)
-        .with_turn_detection({"mode": "default", "language": "en-US", "config": {"speech_threshold": .7,
-            "start_of_speech": {"mode": "vad", "vad_config": {"interrupt_duration_ms": 180, "prefix_padding_ms": 500}},
-            "end_of_speech": {"mode": "semantic", "semantic_config": {"max_wait_ms": 2000, "silence_duration_ms": 320}}}})
+        .with_turn_detection({"language": "en-US", "speech_threshold": .7,
+            "start_of_speech": {"type": "vad", "interrupt_duration_ms": 180, "prefix_padding_ms": 500},
+            "end_of_speech": {"type": "semantic", "max_wait_ms": 2000, "silence_duration_ms": 320}})
         .with_interruption({"enable": True, "mode": "keywords", "keywords_config": {"trigger_keywords": ["stop"]}})
         .with_parameters({"silence_config": {"timeout_ms": 5000, "action": "speak", "content": "Hello?"}}))
     body = build_body(agent)
@@ -308,12 +339,11 @@ def test_real_turn_interruption_greeting_and_silence_mapping():
 
 
 @pytest.mark.parametrize("start_of_speech", [
-    {"mode": "semantic", "semantic_config": {"interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600}},
     {"type": "semantic", "interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600},
 ])
 def test_semantic_start_of_speech_mapping(start_of_speech):
     client = make_client(lambda _: pytest.fail("pure mapping"))
-    agent = configured(client).with_turn_detection({"config": {"start_of_speech": start_of_speech}})
+    agent = configured(client).with_turn_detection({"start_of_speech": start_of_speech})
     body = build_body(agent, "semantic")
     assert body["pipeline"]["turn_detection"]["start_of_speech"] == {
         "type": "semantic", "interrupt_duration_ms": 240, "speaking_interrupt_duration_ms": 200, "prefix_padding_ms": 600}
@@ -476,8 +506,8 @@ def test_manual_speech_boundaries_without_rtm_flags():
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "Manual"}, headers={"ETag": '"1"'})
 
     base = configured(make_client(handler))
-    agent = base.with_turn_detection({"config": {
-        "start_of_speech": {"mode": "manual"}, "end_of_speech": {"mode": "manual"}}})
+    agent = base.with_turn_detection({
+        "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"}})
     agent.with_instructions("").save(name="Manual")
     assert body["instructions"] == ""
     assert body["pipeline"]["turn_detection"] == {
@@ -548,7 +578,7 @@ async def test_save_preserves_interaction_and_provider_languages(async_):
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "German"}, headers={"ETag": '"1"'})
     agent = (Agent(client=make_client(handler, async_))
              .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3", language="fr"))
-             .with_turn_detection({"mode": "default", "language": "de-DE"}))
+             .with_turn_detection({"language": "de-DE"}))
     if async_:
         await agent.save_async(name="German")
     else:

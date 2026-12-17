@@ -57,13 +57,6 @@ class FillerWordsSelectionRule:
     ROUND_ROBIN = "round_robin"
 
 
-# Turn detection type (deprecated; use TurnDetectionNestedConfig.EndOfSpeech instead)
-class TurnDetectionTypeValues:
-    AGORA_VAD = "agora_vad"
-    SERVER_VAD = "server_vad"
-    SEMANTIC_VAD = "semantic_vad"
-
-
 class InterruptionMode:
     START_OF_SPEECH = "start_of_speech"
     KEYWORDS = "keywords"

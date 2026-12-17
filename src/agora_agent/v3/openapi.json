@@ -8582,7 +8582,9 @@
           "speaking_interrupt_duration_ms": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "minimum": 120,
+                "maximum": 1200
               },
               {
                 "type": "null"
@@ -9975,13 +9977,13 @@
             "anyOf": [
               {
                 "type": "number",
-                "minimum": 0,
-                "maximum": 1
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
               },
               {
                 "type": "integer",
-                "minimum": 0,
-                "maximum": 1
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
               },
               {
                 "type": "null"
@@ -11298,13 +11300,13 @@
             "anyOf": [
               {
                 "type": "number",
-                "minimum": 0,
-                "maximum": 1
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
               },
               {
                 "type": "integer",
-                "minimum": 0,
-                "maximum": 1
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
               },
               {
                 "type": "null"
@@ -12778,7 +12780,9 @@
           "speaking_interrupt_duration_ms": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "minimum": 120,
+                "maximum": 1200
               },
               {
                 "type": "null"
@@ -13830,13 +13834,13 @@
             "anyOf": [
               {
                 "type": "number",
-                "minimum": 0,
-                "maximum": 1
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
               },
               {
                 "type": "integer",
-                "minimum": 0,
-                "maximum": 1
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
               },
               {
                 "type": "null"

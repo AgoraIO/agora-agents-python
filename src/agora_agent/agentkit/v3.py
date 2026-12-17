@@ -198,66 +198,17 @@ def module(config, category, errors):
 
 
 def _turn(config, interruption, errors):
-    config = dump(config or {})
-    result = {}
-    nested = config.pop("config", {}) or {}
-    if config.get("mode") == "default":
-        config.pop("mode")
-    if "speech_threshold" in nested:
-        result["speech_threshold"] = nested.pop("speech_threshold")
-    if config.get("type") == "agora_vad":
-        config.pop("type")
-        start = {k: config.pop(k) for k in ("interrupt_duration_ms", "prefix_padding_ms") if k in config}
-        end = {k: config.pop(k) for k in ("silence_duration_ms",) if k in config}
-        if start:
-            nested.setdefault("start_of_speech", {"mode": "vad", "vad_config": start})
-        if end:
-            nested.setdefault("end_of_speech", {"mode": "vad", "vad_config": end})
-        if "threshold" in config:
-            result["speech_threshold"] = config.pop("threshold")
-        interrupt_mode = config.pop("interrupt_mode", None)
-        if interrupt_mode in ("append", "ignore"):
-            result["interruption"] = {"mode": "off", "when_off": interrupt_mode}
-        elif interrupt_mode == "keyword":
-            result["interruption"] = {"mode": "keywords", "keywords": config.pop("interrupt_keywords", [])}
-        elif interrupt_mode == "interrupt":
-            result["interruption"] = {"mode": "start_of_speech"}
-        elif interrupt_mode is not None:
-            errors.append("turn_detection.interrupt_mode")
-    config.pop("language", None)  # ASR language, not a v3 turn-detection field.
-    for key in ("start_of_speech", "end_of_speech"):
-        boundary = dump(nested.pop(key, config.pop(key, None)))
-        if boundary is None:
-            continue
-        mode = boundary.pop("mode", boundary.pop("type", None))
-        if key == "start_of_speech" and mode in ("keywords", "disabled"):
-            if mode == "keywords":
-                keywords = boundary.pop("keywords_config", {})
-                result["interruption"] = {"mode": "keywords", "keywords": keywords.get("trigger_keywords", keywords.get("triggered_keywords", keywords.get("keywords", [])))}
-            else:
-                disabled = boundary.pop("disabled_config", {})
-                result["interruption"] = {"mode": "off", "when_off": disabled.get("strategy", "append")}
-            if boundary:
-                errors.extend("turn_detection." + key + "." + k for k in boundary)
-            continue
-        flat = {"type": mode}
-        for field, value in boundary.items():
-            if field in ("vad_config", "semantic_config"):
-                flat.update(value)
-            else:
-                flat[field] = value
-        max_wait = flat.get("max_wait_ms")
-        # -1 means wait with no timeout; otherwise the API floor is 500 ms.
-        if key == "end_of_speech" and isinstance(max_wait, (int, float)) and max_wait != -1 and max_wait < 500:
-            errors.append("turn_detection.end_of_speech.max_wait_ms")
-        result[key] = flat
-    if nested:
-        errors.extend("turn_detection.config." + k for k in nested)
-    if "speech_threshold" in config:
-        result["speech_threshold"] = config.pop("speech_threshold")
-    if config:
-        errors.extend("turn_detection." + k for k in config)
+    result = dump(config or {})
+    result.pop("language", None)
+    errors.extend("turn_detection." + key for key in result
+                  if key not in {"speech_threshold", "start_of_speech", "end_of_speech", "interruption"})
+    end = result.get("end_of_speech")
+    wait = end.get("max_wait_ms") if isinstance(end, dict) else None
+    if isinstance(wait, (int, float)) and wait != -1 and wait < 500:
+        errors.append("turn_detection.end_of_speech.max_wait_ms")
     if interruption is not None:
+        if "interruption" in result:
+            errors.append("turn_detection.interruption (already configured)")
         incoming = dump(interruption)
         enabled = incoming.pop("enable", True)
         mode = incoming.pop("mode", "start_of_speech")

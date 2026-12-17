@@ -104,7 +104,13 @@ def validate(value, schema, path="body"):
         if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", math.inf) or "pattern" in schema and re.search(schema["pattern"], value) is None:
             raise V3ValidationError(path + " has an invalid length or pattern")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if not math.isfinite(value) or value < schema.get("minimum", -math.inf) or value > schema.get("maximum", math.inf):
+        if (
+            not math.isfinite(value)
+            or value < schema.get("minimum", -math.inf)
+            or value > schema.get("maximum", math.inf)
+            or value <= schema.get("exclusiveMinimum", -math.inf)
+            or value >= schema.get("exclusiveMaximum", math.inf)
+        ):
             raise V3ValidationError(path + " is outside its supported range")
 
 

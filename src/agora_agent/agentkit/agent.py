@@ -85,49 +85,7 @@ from ..agents.types.start_agents_request_properties_parameters_silence_config_ac
 from ..agents.types.start_agents_request_properties_rtc import StartAgentsRequestPropertiesRtc
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
-from ..agents.types.start_agents_request_properties_turn_detection import StartAgentsRequestPropertiesTurnDetection
-from ..agents.types.start_agents_request_properties_turn_detection_config import (
-    StartAgentsRequestPropertiesTurnDetectionConfig,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech import (
-    StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeech,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech_mode import (
-    StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechMode,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech_semantic_config import (
-    StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechSemanticConfig,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech_vad_config import (
-    StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechVadConfig,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech import (
-    StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeech,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_disabled_config import (
-    StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfig,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_disabled_config_strategy import (
-    StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfigStrategy,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_keywords_config import (
-    StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechKeywordsConfig,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_mode import (
-    StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechMode,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_vad_config import (
-    StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechVadConfig,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_eagerness import (
-    StartAgentsRequestPropertiesTurnDetectionEagerness,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_interrupt_mode import (
-    StartAgentsRequestPropertiesTurnDetectionInterruptMode,
-)
-from ..agents.types.start_agents_request_properties_turn_detection_type import (
-    StartAgentsRequestPropertiesTurnDetectionType,
-)
+from ..v3 import types as platform_types
 from ..agents.types.update_agents_request_properties import UpdateAgentsRequestProperties
 from ..core.pydantic_utilities import parse_obj_as
 from ..agents.types.start_agents_request_properties_parameters_speak import StartAgentsRequestPropertiesParametersSpeak
@@ -158,39 +116,10 @@ MllmConfig = Mllm
 MllmVendor = GeneratedMllmVendor
 AvatarConfig = StartAgentsRequestPropertiesAvatar
 AvatarVendor = StartAgentsRequestPropertiesAvatarVendor
-TurnDetectionConfig = StartAgentsRequestPropertiesTurnDetection
-TurnDetectionInput = typing.Union[TurnDetectionConfig, typing.Dict[str, typing.Any]]
 SalConfig = StartAgentsRequestPropertiesSal
 SalMode = StartAgentsRequestPropertiesSalSalMode
 AdvancedFeatures = StartAgentsRequestPropertiesAdvancedFeatures
 SessionParams = StartAgentsRequestPropertiesParameters
-
-# SOS/EOS turn detection aliases (preferred)
-TurnDetectionNestedConfig = StartAgentsRequestPropertiesTurnDetectionConfig
-StartOfSpeechConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeech
-StartOfSpeechMode = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechMode
-StartOfSpeechVadConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechVadConfig
-StartOfSpeechKeywordsConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechKeywordsConfig
-StartOfSpeechDisabledConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfig
-StartOfSpeechDisabledConfigStrategy = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfigStrategy
-EndOfSpeechConfig = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeech
-EndOfSpeechMode = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechMode
-EndOfSpeechVadConfig = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechVadConfig
-EndOfSpeechSemanticConfig = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechSemanticConfig
-
-# Deprecated turn detection aliases
-# Deprecated: Use TurnDetectionConfig with TurnDetectionNestedConfig.start_of_speech
-# and .end_of_speech instead. The `type` field and agora_vad/server_vad/semantic_vad
-# values will be removed in a future release.
-TurnDetectionType = StartAgentsRequestPropertiesTurnDetectionType
-
-# Deprecated: Use StartOfSpeechConfig with mode="vad"|"keywords"|"disabled" and the
-# corresponding vad_config, keywords_config, or disabled_config instead.
-InterruptMode = StartAgentsRequestPropertiesTurnDetectionInterruptMode
-
-# Deprecated: Only applies to server_vad/semantic_vad modes with OpenAI Realtime
-# (MLLM). Has no equivalent in the ASR + LLM + TTS pipeline.
-Eagerness = StartAgentsRequestPropertiesTurnDetectionEagerness
 
 # Parameters (SessionParams) sub-type aliases
 SilenceConfig = StartAgentsRequestPropertiesParametersSilenceConfig
@@ -353,6 +282,18 @@ TurnDetectionLanguage = typing_extensions.Literal[
     "vi-VN",
 ]
 
+StartOfSpeechConfig = typing.Union[platform_types.AgentRequest_SemanticTurnStart, platform_types.AgentRequest_VadTurnStart, platform_types.AgentRequest_ManualTurnBoundary]
+EndOfSpeechConfig = typing.Union[platform_types.AgentRequest_SemanticTurnEnd, platform_types.AgentRequest_VadTurnEnd, platform_types.AgentRequest_ManualTurnBoundary]
+StartOfSpeechMode = EndOfSpeechMode = typing_extensions.Literal["semantic", "vad", "manual"]
+
+
+class TurnDetectionConfig(platform_types.AgentRequest_TurnDetection, total=False):
+    """V3 turn detection with an optional shortcut for pipeline.asr.language."""
+
+    language: TurnDetectionLanguage
+
+
+TurnDetectionInput = TurnDetectionConfig
 DEFAULT_TURN_DETECTION_LANGUAGE: TurnDetectionLanguage = "en-US"
 TURN_DETECTION_LANGUAGE_VALUES: typing.Tuple[TurnDetectionLanguage, ...] = (
     "ar-EG",
@@ -1197,11 +1138,7 @@ class Agent:
             else DEFAULT_TURN_DETECTION_LANGUAGE
         )
         language = _validate_turn_detection_language(language)
-        if self._turn_detection is None:
-            return StartAgentsRequestPropertiesTurnDetection(language=language)
-        if isinstance(self._turn_detection, dict):
-            return typing.cast(TurnDetectionConfig, {**self._turn_detection, "language": language})
-        return self._copy_model_update(self._turn_detection, {"language": language})
+        return {**(self._turn_detection or {}), "language": language}
 
     def _clone(self) -> "Agent":
         new_agent = self.__class__.__new__(self.__class__, self._client)
