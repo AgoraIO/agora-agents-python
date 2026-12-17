@@ -77,6 +77,8 @@ Used with `agent.with_tts()`. Each TTS vendor produces audio at a specific sampl
 | `SonioxTTS` | Soniox | `api_key` | Configurable |
 | `SpekoTTS` | Speko | `api_key`, `sample_rate` | Configurable |
 
+`GradiumTTS` also supports two voices through `speakers`; those sessions use the [preview endpoint](../guides/preview-endpoint.md#gradium-two-voice-tts).
+
 For `RimeTTS`, omitting `credential_mode` selects BYOK validation. Set `credential_mode=CredentialMode.MANAGED` to use managed credentials. See the [RimeTTS vendor reference](../reference/vendors.md#rimetts) for both configurations.
 
 ### CN TTS Vendors
@@ -173,6 +175,7 @@ Used with `agent.with_mllm()` for the [MLLM flow](../guides/mllm-flow.md). These
 | `OpenAIRealtime` | OpenAI Realtime | Global | `api_key`; optional `turn_detection` |
 | `FishAudioRealtime` | Fish Audio Realtime-1 Mini (preview; sends `mllm.vendor`: `openai`) | Global | `api_key`, `voice`; `model` and `url` have Fish defaults; caller transcripts are on by default |
 | `SonioxOmnio` | Soniox Omnio (served through Agora's preview endpoint; `mllm.vendor`: `soniox`) | Global | `api_key`; `voice` defaults to `Emma`, `model` to `omnio-v1`, `url` to the Soniox Omnio URL |
+| `RimePrism` | Rime Prism (served through Agora's preview endpoint; `mllm.vendor`: `rime`) | Global | `api_key`; `voice` defaults to `aurora`, `url` to the Rime Prism URL; `turn_detection` defaults to `server_vad` |
 | `GeminiLiveDuplex` | Gemini Live Duplex 1 preview (Interactions API; `mllm.vendor`: `gemini_duplex`; preview endpoint) | Global | `api_key`; `model` defaults to `models/gemini-live-duplex-1`, `url` to the Interactions live URL; `turn_detection` is always `server_vad` |
 | `OpenAIGPTLive` | OpenAI GPT Live | Global | `api_key`; optional `greeting` |
 | `AzureOpenAIRealtime` | Azure OpenAI Realtime | Global | `api_key`, `url`, `turn_detection`; optional `max_history` |

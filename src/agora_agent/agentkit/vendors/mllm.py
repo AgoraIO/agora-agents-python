@@ -431,6 +431,104 @@ class SonioxOmnio(BaseMLLM):
         return config
 
 
+#: Rime Prism WebSocket URL (the default for :class:`RimePrism`).
+RIME_PRISM_URL = "wss://prism.api.rime.ai/v1/realtime"
+_RIME_PRISM_DEFAULT_VOICE = "aurora"
+_RIME_PRISM_DEFAULT_TURN_DETECTION: Dict[str, Any] = {"mode": "server_vad"}
+
+
+class RimePrism(BaseMLLM):
+    """Rime Prism speech-to-speech MLLM vendor.
+
+    Sends ``mllm.vendor: "rime"``. Rime Prism is served through Agora's
+    preview endpoint, so sessions route there with
+    ``agora-feature: avatar-actions``. Prism waits for the caller to finish
+    speaking; short backchannels such as "mm-hm" do not cut its reply, while
+    an explicit interruption such as "wait, stop" does.
+
+    An empty or whitespace-only ``url`` falls back to :data:`RIME_PRISM_URL`.
+    The voice is ``voice`` if non-blank, else ``params["voice"]`` if it is a
+    non-blank string, else ``aurora``. ``turn_detection`` defaults to
+    ``{"mode": "server_vad"}``. The session parameter
+    ``mllm_direct_audio`` (set through ``parameters``) sends caller audio
+    straight to Prism for lower latency; it only applies with
+    ``server_vad`` turn detection. ``params`` entries are merged into
+    ``mllm.params`` (typed options win on conflict).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(..., description="Rime API key")
+    url: str = Field(default=RIME_PRISM_URL, description="Rime Prism WebSocket URL")
+    voice: Optional[str] = Field(
+        default=None,
+        description='Rime Prism voice. Defaults to "aurora" when neither voice nor params["voice"] is set',
+    )
+    instructions: Optional[str] = Field(
+        default=None, description="System prompt, sent as the first system message in mllm.messages"
+    )
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
+    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
+    failure_message: Optional[str] = Field(default=None, description="Message played on failure")
+    turn_detection: Optional[MllmTurnDetectionConfig] = Field(
+        default=None,
+        description='MLLM turn detection configuration; defaults to {"mode": "server_vad"}',
+    )
+    params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Prism session fields")
+    mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
+    tools: Optional[List[MllmToolInput]] = Field(default=None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _api_key_required(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            key = data.get("api_key")
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError("RimePrism requires api_key")
+        return data
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def _blank_url_uses_default(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return RIME_PRISM_URL
+        return value
+
+    def to_config(self) -> Dict[str, Any]:
+        params: Dict[str, Any] = dict(self.params or {})
+        param_voice = params.get("voice")
+        if self.voice is not None and self.voice.strip():
+            params["voice"] = self.voice
+        elif isinstance(param_voice, str) and param_voice.strip():
+            params["voice"] = param_voice
+        else:
+            params["voice"] = _RIME_PRISM_DEFAULT_VOICE
+
+        config: Dict[str, Any] = {
+            "vendor": "rime",
+            "url": self.url,
+            "api_key": self.api_key,
+        }
+        if self.greeting_message is not None:
+            config["greeting_message"] = self.greeting_message
+        if self.failure_message is not None:
+            config["failure_message"] = self.failure_message
+        messages: List[Dict[str, Any]] = []
+        if self.instructions is not None:
+            messages.append({"role": "system", "content": self.instructions})
+        if self.messages is not None:
+            messages.extend(self.messages)
+        if messages:
+            config["messages"] = messages
+        config["params"] = params
+        if self.turn_detection is not None:
+            config["turn_detection"] = self.turn_detection
+        else:
+            config["turn_detection"] = dict(_RIME_PRISM_DEFAULT_TURN_DETECTION)
+        _add_tool_configs(config, self.mcp_servers, self.tools)
+        return config
+
+
 class AzureOpenAIRealtimeOptions(BaseModel):
     """Azure OpenAI Realtime MLLM vendor (`mllm.vendor`: ``azure``)."""
 

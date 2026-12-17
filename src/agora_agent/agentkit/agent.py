@@ -169,6 +169,12 @@ class SessionParamsInput(typing_extensions.TypedDict, total=False):
     enable_metrics: bool
     enable_error_message: bool
     audio_scenario: ParametersAudioScenario
+    # Send caller audio straight to the speech-to-speech model for lower
+    # latency (Rime Prism: about 0.35-0.5 s from end of speech to first audio,
+    # versus 0.75-1.4 s without). Only applies with mllm.turn_detection mode
+    # "server_vad", mono audio, SAL off and no SIP. Fixed when the agent
+    # starts; update cannot change it. Never set automatically.
+    mllm_direct_audio: bool
 
 
 class ThinkOptions(typing_extensions.TypedDict, total=False):

@@ -20,7 +20,7 @@ Construct vendors directly from `agora_agent`, then bind a client with `Agent(cl
 
 | Area | STT classes | LLM classes | MLLM classes | TTS classes | Avatar classes |
 |---|---|---|---|---|---|
-| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `SpekoSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM`, `SpekoLLM` | `OpenAIRealtime`, `FishAudioRealtime`, `SonioxOmnio`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `SpekoTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
+| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `SpekoSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM`, `SpekoLLM` | `OpenAIRealtime`, `FishAudioRealtime`, `SonioxOmnio`, `RimePrism`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `SpekoTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
 | `Area.CN` | `QwenSTT`, `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
 
 Global example:
@@ -347,10 +347,31 @@ option is exposed.
 | `api_key` | `str` | Yes | — | Gradium API key |
 | `url` | `str` | No | `None` | WebSocket endpoint for streaming TTS output |
 | `model_name` | `str` | No | `None` | Gradium TTS model name (e.g., `default`) |
-| `voice_id` | `str` | No | `None` | Gradium voice identifier |
+| `voice_id` | `str` | No | `None` | Gradium voice identifier. Cannot be combined with `speakers` |
+| `speakers` | `List[GradiumSpeaker]` | No | `None` | Two-voice speakers, sent in order as `params.speakers`. Routes the session to the preview endpoint |
 | `sample_rate` | `int` | No | `None` | Audio sample rate in Hz |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional Gradium TTS parameters, flattened into `params` |
 | `skip_patterns` | `List[int]` | No | `None` | Skip patterns |
+
+`GradiumSpeaker` has two required fields, `name` and `voice_id`, serialized as `{"name": ..., "voice_id": ...}`. The
+LLM writes the speaker name in braces before each speaker's words, such as `{Harper} Hi! {Nolan} Hello.`; a tag sets
+the voice until the next tag, and each reply starts with the first speaker. `speakers` must be non-empty, with
+non-blank names and voice IDs; names must be unique (case-sensitive) and must not contain `{` or `}`. Combining
+`voice_id` with `speakers` raises a `ValidationError`. Sessions with speakers route to the preview endpoint;
+single-voice Gradium stays on production. See
+[Preview endpoint](../guides/preview-endpoint.md#gradium-two-voice-tts) for a full example.
+
+<!-- snippet: fragment -->
+```python
+tts = GradiumTTS(
+    api_key=os.environ["GRADIUM_API_KEY"],
+    speakers=[
+        GradiumSpeaker(name="Harper", voice_id="<harper-voice-id>"),
+        GradiumSpeaker(name="Nolan", voice_id="<nolan-voice-id>"),
+    ],
+)
+# LLM system prompt: "Write {Harper} or {Nolan} before each speaker's words."
+```
 
 ### `RimeTTS`
 
@@ -1183,6 +1204,42 @@ mllm = SonioxOmnio(api_key="your-soniox-key", instructions="You are Emma, a frie
 ```
 
 Other Soniox Omnio session fields, for example `timezone`, `recognition_context`, `max_duration_ms`, and `voice_isolation_enabled`, can be set through `params`. Soniox ignores fields it doesn't recognise, so check the spelling against the [Soniox Omnio configuration reference](https://docs.soniox.com/omnio/configuration).
+
+### `RimePrism`
+
+Rime Prism speech-to-speech model. Sends `mllm.vendor: "rime"`. Rime Prism is served through Agora's preview endpoint, so sessions route there with `agora-feature: avatar-actions`; see [Preview endpoint](../guides/preview-endpoint.md#rime-prism). `RimeTTS` sessions are not affected.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Rime API key (not empty or whitespace-only); sent as `mllm.api_key` |
+| `url` | `str` | No | `wss://prism.api.rime.ai/v1/realtime` | WebSocket URL (`RIME_PRISM_URL`); empty uses the default |
+| `voice` | `str` | No | `aurora` | Voice (`mllm.params.voice`). Defaults to `aurora` when neither `voice` nor `params["voice"]` is set |
+| `instructions` | `str` | No | `None` | System prompt, sent as the first `system` entry in `mllm.messages` |
+| `messages` | `List[Dict]` | No | `None` | Conversation messages, appended after `instructions`; omitted when empty |
+| `greeting_message` | `str` | No | `None` | Greeting message |
+| `failure_message` | `str` | No | `None` | Message played when the model call fails |
+| `turn_detection` | `dict` | No | `{"mode": "server_vad"}` | Turn detection sent as `mllm.turn_detection`. `mllm_direct_audio` needs `server_vad` |
+| `params` | `Dict[str, Any]` | No | `None` | Extra Prism session fields merged into `mllm.params`; typed options win |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+Prism waits for the caller to finish speaking. Backchannels such as "mm-hm" don't cut its reply; an explicit interruption such as "wait, stop" does.
+
+Set the session parameter `mllm_direct_audio` to send caller audio straight to Prism, which cuts the time from end of speech to first audio to about 0.35 to 0.5 s (about 0.75 to 1.4 s without it). It only applies with `turn_detection` mode `server_vad`, mono audio, SAL off, and no SIP, and it is fixed when the agent starts; an update can't change it. The SDK never sets it for you.
+
+```python
+from agora_agent import Agent, RimePrism
+from agora_agent.agentkit import AdvancedFeatures
+
+mllm = RimePrism(api_key="your-rime-key", instructions="You are Emma, a friendly assistant.")
+
+session = (
+    Agent(client)
+    .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+    .with_parameters({"mllm_direct_audio": True})
+    .with_mllm(mllm)
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+```
 
 ### `AzureOpenAIRealtime`
 

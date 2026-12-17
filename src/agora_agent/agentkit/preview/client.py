@@ -43,6 +43,10 @@ class PreviewFeatures:
     FISH_AUDIO = "fish-audio"
     #: Soniox Omnio speech-to-speech MLLM (any ``mllm.vendor: "soniox"``).
     SONIOX_OMNIO = "avatar-actions"
+    #: Rime Prism speech-to-speech MLLM (any ``mllm.vendor: "rime"``).
+    RIME_PRISM = "avatar-actions"
+    #: Gradium two-voice TTS (``tts.vendor: "gradium"`` with ``tts.params.speakers``).
+    GRADIUM_SPEAKERS = "avatar-actions"
     #: Gemini Live preview models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
     #: Also used by Gemini ASR preview models.
     GEMINI = GEMINI_PREVIEW_FEATURE
@@ -196,8 +200,20 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
             # Route every Soniox MLLM through the preview endpoint, whatever the
             # model, until Agora serves it in production.
             feature = PreviewFeatures.SONIOX_OMNIO
+        elif vendor == "rime":
+            # Rime Prism is served by the preview endpoint; only the MLLM vendor
+            # matches (the Rime TTS vendor is a production provider).
+            feature = PreviewFeatures.RIME_PRISM
         if feature is not None and feature not in features:
             features.append(feature)
+    tts = properties.get("tts")
+    if isinstance(tts, dict) and tts.get("vendor") == "gradium":
+        # Two-voice Gradium is served only by the preview endpoint. Single-voice
+        # Gradium (no speakers) stays on production.
+        params = tts.get("params")
+        speakers = params.get("speakers") if isinstance(params, dict) else None
+        if isinstance(speakers, (list, tuple)) and speakers and PreviewFeatures.GRADIUM_SPEAKERS not in features:
+            features.append(PreviewFeatures.GRADIUM_SPEAKERS)
     return features
 
 

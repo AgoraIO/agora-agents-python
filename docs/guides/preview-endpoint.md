@@ -15,6 +15,9 @@ endpoint, except the [Gemini Live preview models](#gemini-live-preview-models). 
 
 Select a supported model to use Gemini ASR on the preview endpoint. [Gemini ASR preview models](#gemini-asr-preview-models)
 
+The preview endpoint also serves [Fish Audio Realtime](#fish-audio-realtime-preview), [Rime Prism](#rime-prism),
+[Gradium two-voice TTS](#gradium-two-voice-tts), [Soniox Omnio](#soniox-omnio), and [Gemini Live Duplex 1](#gemini-live-duplex-1).
+
 ```python
 from agora_agent import Agent, OpenAIGPTLive
 
@@ -83,6 +86,141 @@ To receive transcripts over RTM, also call `.with_advanced_features(AdvancedFeat
 using `AdvancedFeatures` from `agora_agent.agentkit`.
 Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.FISH_AUDIO]`
 to `create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
+
+## Rime Prism
+
+Rime Prism is a speech-to-speech model served through Agora's preview endpoint. Use `RimePrism` with a Rime API key.
+`voice` defaults to `aurora`, `url` defaults to `wss://prism.api.rime.ai/v1/realtime` (`RIME_PRISM_URL`), and
+`turn_detection` defaults to `{"mode": "server_vad"}`. An empty or whitespace-only `url` uses the default. `voice` defaults to `aurora` when neither `voice` nor `params["voice"]` is set.
+Only `api_key` is required.
+
+`RimePrism` sends `mllm.vendor: "rime"`. The SDK selects the preview route with `agora-feature: avatar-actions`
+(`PreviewFeatures.RIME_PRISM`) whenever the resolved `mllm.vendor` is `rime`. `RimePrism` and hand-written configs route
+the same way, for start, stop, say, interrupt, and history. A `RimeTTS` session (`tts.vendor: "rime"`) is a
+production provider and does not use the preview route.
+
+Each Rime API key supports one concurrent Prism session. Stop a session before you start another with the same key, or use a separate key for each concurrent session.
+
+<!-- snippet: fragment -->
+```python
+import os
+
+from agora_agent import Agent, RimePrism
+from agora_agent.agentkit import AdvancedFeatures
+
+session = (
+    Agent(client)
+    .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+    .with_parameters({"mllm_direct_audio": True})
+    .with_mllm(RimePrism(
+        api_key=os.environ["RIME_API_KEY"],
+        instructions="You are Emma, a friendly assistant.",
+        greeting_message="Hi, I'm Emma. How can I help?",
+    ))
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+agent_id = session.start()
+```
+
+The session posts to `https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent/v2/projects/<appid>/join` with
+`agora-feature: avatar-actions` and this body:
+
+```json
+"parameters": { "data_channel": "rtm", "mllm_direct_audio": true },
+"advanced_features": { "enable_rtm": true, "enable_mllm": true },
+"mllm": {
+  "vendor": "rime",
+  "url": "wss://prism.api.rime.ai/v1/realtime",
+  "api_key": "<rime-api-key>",
+  "greeting_message": "Hi, I'm Emma. How can I help?",
+  "messages": [ { "role": "system", "content": "You are Emma, a friendly assistant." } ],
+  "params": { "voice": "aurora" },
+  "turn_detection": { "mode": "server_vad" }
+}
+```
+
+`instructions` is optional. When set, it becomes the first `system` entry in `mllm.messages`, ahead of any `messages`
+you pass; with no `instructions` and no messages, `mllm.messages` is omitted. `params` entries are merged into
+`mllm.params`; the typed options win on conflict. `failure_message`, `tools`, and `mcp_servers` are sent as
+`mllm.failure_message`, `mllm.tools`, and `mllm.mcp_servers`. As for every MLLM, the body has no `mllm.enable`.
+
+Prism waits for the caller to finish speaking. Backchannels such as "mm-hm" don't cut its reply; an explicit
+interruption such as "wait, stop" does.
+
+`mllm_direct_audio` is a session parameter, not a `RimePrism` option. When `true`, caller audio goes straight to Prism,
+which cuts the time from end of speech to first audio to about 0.35 to 0.5 s (about 0.75 to 1.4 s without it). It only
+applies with `turn_detection` mode `server_vad`, mono audio, SAL off, and no SIP, and it is fixed when the agent starts;
+an update can't change it. The SDK doesn't set it for you. Use `session.stop()` when the call ends. If you only have
+the agent ID, pass `[PreviewFeatures.RIME_PRISM]` to `create_preview_session_clients()`.
+[Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
+
+## Gradium two-voice TTS
+
+`GradiumTTS` can speak with two voices in one reply. Pass `speakers`, a list of `GradiumSpeaker(name=..., voice_id=...)`
+(plain `{"name": ..., "voice_id": ...}` dicts also work), and tell the LLM to write the speaker name in braces before
+each speaker's words: `{Harper} Hi! {Nolan} Hello.` A tag sets the voice until the next tag, and each reply starts with
+the first speaker. The list is sent in order as `tts.params.speakers`.
+
+`speakers` must be a non-empty list. Each `name` and `voice_id` must be non-blank, names must be unique
+(case-sensitive), and names must not contain `{` or `}`. Setting both `voice_id` and `speakers` raises a
+`ValidationError`. Typed `speakers` win over `additional_params["speakers"]`.
+
+The SDK selects the preview route with `agora-feature: avatar-actions` (`PreviewFeatures.GRADIUM_SPEAKERS`) whenever
+the resolved `tts.vendor` is `gradium` and `tts.params.speakers` is a non-empty list. `GradiumTTS` and hand-written
+configs route the same way. Single-voice Gradium (no `speakers`) stays on the production endpoint with no feature
+header.
+
+<!-- snippet: fragment -->
+```python
+import os
+
+from agora_agent import Agent, DeepgramSTT, GradiumSpeaker, GradiumTTS, OpenAI
+
+session = (
+    Agent(client)
+    .with_stt(DeepgramSTT(api_key=os.environ["DEEPGRAM_API_KEY"]))
+    .with_llm(OpenAI(
+        api_key=os.environ["OPENAI_API_KEY"],
+        base_url="https://api.openai.com/v1/chat/completions",
+        model="gpt-4o-mini",
+        system_messages=[{
+            "role": "system",
+            "content": (
+                "You are two podcast hosts, Harper and Nolan. Before each host's words, write the host's "
+                "name in braces, for example: {Harper} Welcome back! {Nolan} Great to be here."
+            ),
+        }],
+    ))
+    .with_tts(GradiumTTS(
+        api_key=os.environ["GRADIUM_API_KEY"],
+        speakers=[
+            GradiumSpeaker(name="Harper", voice_id="<harper-voice-id>"),
+            GradiumSpeaker(name="Nolan", voice_id="<nolan-voice-id>"),
+        ],
+    ))
+    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+)
+agent_id = session.start()
+```
+
+The session posts to `https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent/v2/projects/<appid>/join` with
+`agora-feature: avatar-actions` and this `tts`:
+
+```json
+"tts": {
+  "vendor": "gradium",
+  "params": {
+    "api_key": "<gradium-api-key>",
+    "speakers": [
+      { "name": "Harper", "voice_id": "<harper-voice-id>" },
+      { "name": "Nolan", "voice_id": "<nolan-voice-id>" }
+    ]
+  }
+}
+```
+
+Use `session.stop()` when the call ends. If you only have the agent ID, pass `[PreviewFeatures.GRADIUM_SPEAKERS]` to
+`create_preview_session_clients()`. [Stopping a preview agent by ID](#stopping-a-preview-agent-by-id)
 
 ## Soniox Omnio
 
