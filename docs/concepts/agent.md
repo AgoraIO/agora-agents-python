@@ -18,13 +18,12 @@ from agora_agent import Agent, Agora, Area, OpenAI
 
 client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-certificate')
 
-agent = Agent(client=client).with_llm(
+agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_llm(
     OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
         system_messages=[{'role': 'system', 'content': 'You are a helpful voice assistant.'}],
-        greeting_message='Hello! How can I help you?',
         failure_message='Sorry, something went wrong.',
         max_history=20,
     )
@@ -36,7 +35,7 @@ agent = Agent(client=client).with_llm(
 | `client` | `Agora` / `AsyncAgora` | Yes | Authenticated client from `Agora(...)` or `AsyncAgora(...)`. Required for `create_session()` and `create_async_session()`. |
 | `pipeline_id` | `str` | No | Published AI Studio pipeline ID used as this agent's base configuration |
 | `instructions` | `str` | No | Deprecated. Use LLM vendor `system_messages` instead. |
-| `greeting` | `str` | No | Deprecated. Use LLM/MLLM vendor `greeting_message` instead. |
+| `greeting` | `str` | No | Text spoken when a participant joins. |
 | `failure_message` | `str` | No | Deprecated. Use LLM/MLLM vendor `failure_message` instead. |
 | `max_history` | `int` | No | Deprecated. Use LLM vendor `max_history` instead. |
 | `turn_detection` | `TurnDetectionConfig` | No | Turn detection settings |
@@ -69,7 +68,7 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 | Method | Accepts | Purpose |
 |---|---|---|
 | `with_instructions(text)` | `str` | Deprecated. Use LLM vendor `system_messages` instead. |
-| `with_greeting(text)` | `str` | Deprecated. Use LLM/MLLM vendor `greeting_message` instead. |
+| `with_greeting(text)` | `str` | Text spoken when a participant joins. |
 | `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use `with_interruption()` for interruption behavior |
 | `with_sal(config)` | `SalConfig` | Set SAL configuration |
 | `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |

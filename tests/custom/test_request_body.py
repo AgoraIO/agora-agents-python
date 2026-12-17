@@ -9,7 +9,7 @@ Covers:
   Scenario 5  — OpenAISTT params (5a model, 5b prompt, 5c language, 5d defaults)
   Scenario 6  — Mixed preset + BYOK (6a ASR preset + BYOK LLM/TTS, 6b TTS preset + BYOK LLM/ASR)
   Scenario 7  — Pipeline ID (7b shape with BYOK LLM, 7c empty properties)
-  Scenario 8  — MLLM mode (8a start call, 8b/8c agent-level greeting wins/vendor wins)
+  Scenario 8  — MLLM mode (8a start call, 8b/8c agent greetings)
   BYOK vendor coverage matrix (all STT, LLM, TTS vendors)
   Preset coverage matrix (all inferred presets)
 """
@@ -451,8 +451,8 @@ def test_managed_llm_and_tts_produce_preset_and_strip_fields() -> None:
 # ===========================================================================
 
 
-def test_llm_config_greeting_wins_over_agent_level_greeting() -> None:
-    """When OpenAI vendor sets greeting_message it overrides agent.with_greeting()."""
+def test_agent_greeting_with_openai() -> None:
+    """Agent owns the OpenAI greeting."""
     agent = (
         Agent(test_client())
         .with_llm(
@@ -460,14 +460,13 @@ def test_llm_config_greeting_wins_over_agent_level_greeting() -> None:
                 api_key="openai-key",
                 base_url="https://api.openai.com/v1/chat/completions",
                 model="gpt-4o",
-                greeting_message="vendor greeting",
             )
         )
         .with_greeting("agent greeting")
     )
 
     props = build_properties(agent, allow_missing={"asr", "tts"})
-    assert props["llm"]["greeting_message"] == "vendor greeting"
+    assert props["llm"]["greeting_message"] == "agent greeting"
 
 
 # ===========================================================================
@@ -750,21 +749,20 @@ def test_8b_agent_greeting_fills_mllm_when_vendor_omits_it() -> None:
     assert props["mllm"]["greeting_message"] == "hello from agent"
 
 
-def test_8c_vendor_greeting_wins_over_agent_level_greeting_in_mllm() -> None:
-    """8c: Vendor-level greeting_message wins over agent.with_greeting() in MLLM mode."""
+def test_8c_agent_greeting_is_used_in_mllm() -> None:
+    """8c: Agent owns the MLLM greeting."""
     agent = (
         Agent(test_client())
         .with_mllm(
             OpenAIRealtime(
                 api_key="realtime-key",
-                greeting_message="vendor greeting",
             )
         )
         .with_greeting("agent greeting")
     )
 
     props = build_properties(agent)
-    assert props["mllm"]["greeting_message"] == "vendor greeting"
+    assert props["mllm"]["greeting_message"] == "agent greeting"
 
 
 # ===========================================================================
@@ -1340,7 +1338,6 @@ def test_byok_azure_openai_realtime_mllm_params() -> None:
             },
             output_modalities=["audio"],
             max_history=20,
-            greeting_message="Hey There Sir",
             turn_detection={"mode": "server_vad"},
         )
     )
@@ -1361,7 +1358,6 @@ def test_byok_azure_openai_realtime_mllm_params() -> None:
         },
         "output_modalities": ["audio"],
         "max_history": 20,
-        "greeting_message": "Hey There Sir",
         "vendor": "azure",
         "turn_detection": {"mode": "server_vad"},
     }

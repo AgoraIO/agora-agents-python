@@ -7,7 +7,6 @@ from .avatar import BaseAvatar
 from .base import BaseLLM, BaseMLLM, McpServerInput, ensure_mcp_transport
 from .llm import (
     _OPENAI_MANAGED_MODELS,
-    LlmGreetingConfigs,
     LlmToolInput,
     _dump_optional_model,
 )
@@ -602,14 +601,11 @@ class AliyunLLMOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
     system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default="aliyun")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -655,16 +651,10 @@ class AliyunLLM(AliyunLLMOptions, BaseLLM):
 
         if self.system_messages is not None:
             config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
         if self.vendor is not None:
@@ -689,14 +679,11 @@ class BytedanceLLMOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
     system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default="bytedance")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -742,16 +729,10 @@ class BytedanceLLM(BytedanceLLMOptions, BaseLLM):
 
         if self.system_messages is not None:
             config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
         if self.vendor is not None:
@@ -776,14 +757,11 @@ class DeepSeekLLMOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
     system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default="deepseek")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -829,16 +807,10 @@ class DeepSeekLLM(DeepSeekLLMOptions, BaseLLM):
 
         if self.system_messages is not None:
             config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
         if self.vendor is not None:
@@ -863,14 +835,11 @@ class TencentLLMOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
     system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default="tencent")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -916,16 +885,10 @@ class TencentLLM(TencentLLMOptions, BaseLLM):
 
         if self.system_messages is not None:
             config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
         if self.vendor is not None:
@@ -953,7 +916,6 @@ class QwenOmniOptions(BaseModel):
     input_audio_transcription: Optional[Dict[str, Any]] = Field(
         default=None, description="Audio transcription settings"
     )
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
@@ -985,8 +947,6 @@ class QwenOmni(QwenOmniOptions, BaseMLLM):
         }
         if inner_params:
             config["params"] = inner_params
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:

@@ -86,7 +86,6 @@ tts = MiniMaxCNTTS(
 
 ## LLM Vendors
 
-`greeting_configs` accepts either a dict or `LlmGreetingConfigs`. In v2.7, `greeting_configs.interruptable=False` makes the greeting uninterruptible; `True` follows the global `interruption` settings.
 
 ### `OpenAI`
 
@@ -99,17 +98,13 @@ tts = MiniMaxCNTTS(
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens to generate |
 | `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
-| `greeting_audio_url` | `str` | No | `None` | Publicly accessible greeting audio URL |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
 | `headers` | `Dict[str, str]` | No | `None` | Custom HTTP headers forwarded to the LLM provider |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
-`greeting_configs` may also include `audio_download_timeout_ms`, `audio_pcm_sample_rate`, and `uninterruptible_asr_policy`.
 
 <!-- snippet: fragment -->
 ```python
@@ -132,13 +127,11 @@ llm = OpenAI(api_key='your-key', base_url='https://api.openai.com/v1/chat/comple
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens |
 | `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
 | `headers` | `Dict[str, str]` | No | `None` | Custom HTTP headers forwarded to the LLM provider |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
 <!-- snippet: fragment -->
@@ -165,12 +158,10 @@ llm = AzureOpenAI(
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–1.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
 <!-- snippet: fragment -->
@@ -198,13 +189,11 @@ llm = Anthropic(
 | `top_k` | `int` | No | `None` | Top-k sampling |
 | `max_output_tokens` | `int` | No | `None` | Maximum output tokens |
 | `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
 | `headers` | `Dict[str, str]` | No | `None` | Custom HTTP headers forwarded to the LLM provider |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
 <!-- snippet: fragment -->
@@ -730,10 +719,10 @@ All CN LLM helpers reuse the `OpenAI`-compatible shape and set a different vendo
 
 | Class | Key parameters |
 |---|---|
-| `AliyunLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `TencentLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `AliyunLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `TencentLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
 
 ### CN TTS Vendors
 
@@ -935,7 +924,6 @@ All CN TTS vendor classes support `skip_patterns` and `additional_params`.
 | `model` | `str` | No | `None` | Model (e.g., `gpt-4o-realtime-preview`) |
 | `url` | `str` | No | `wss://api.openai.com/v1/realtime` | OpenAI Realtime WebSocket URL |
 
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -1008,7 +996,6 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `interrupt_on_user_turn` | `bool` | `params.interrupt_on_user_turn`. Interrupt playback on caller speech; provider default false. |
 | `session_params` | `Dict[str, Any]` | `params.session_params`. Unmodelled v3 session fields. Cannot override model, delegation, audio, instructions or input. |
 | `instructions` | string | Compatibility alias for `prompt`; explicit prompt wins. |
-| `greeting` | string | `mllm.greeting_message`; v3 may reword this request. |
 | `messages` | list | `mllm.messages`; prior conversation seeded by Agora. |
 | `mcp_servers` | list | `mllm.mcp_servers`; MCP servers exposed to GPT Live. Requires `Agent.with_tools()`. |
 | `tools` | list | `mllm.tools`; inline REST tools exposed to GPT Live. Requires `Agent.with_tools()`. |
@@ -1035,7 +1022,6 @@ Global Azure OpenAI Realtime vendor (`mllm.vendor`: `"azure"`).
 | `instructions` | `str` | No | `None` | System instructions |
 | `input_audio_transcription` | `Dict[str, Any]` | No | `None` | Audio transcription settings |
 | `max_history` | `int` | No | `None` | Number of conversation history messages to cache; Azure-only MLLM field |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `messages` | `List[Dict]` | No | `None` | Conversation messages |
@@ -1056,7 +1042,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `voice` | `str` | No | `None` | Voice identifier |
 | `instructions` | `str` | No | `None` | System instructions |
 | `input_audio_transcription` | `Dict[str, Any]` | No | `None` | Audio transcription settings |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -1077,7 +1062,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `url` | `str` | No | `None` | Custom endpoint; 3.8 defaults to the Gemini Developer API host |
 | `instructions` | `str` | No | `None` | System instructions |
 | `voice` | `str` | No | `None` | Voice name |
-| `greeting_message` | `str` | No | `None` | Greeting message; sent as `mllm.greeting` for 3.8 models |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -1095,7 +1079,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `adc_credentials_string` | `str` | Yes | — | Application Default Credentials JSON string |
 | `instructions` | `str` | No | `None` | System instructions |
 | `voice` | `str` | No | `None` | Voice name (e.g., `Aoede`, `Charon`) |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -1114,7 +1097,6 @@ xAI Grok MLLM vendor (`mllm.vendor`: `"xai"`). Matches the [xAI Grok](https://do
 | `voice` | `str` | No | `None` | Voice identifier, for example `eve` or `rex` |
 | `language` | `str` | No | `None` | Language code, for example `en` |
 | `sample_rate` | `int` | No | `None` | Audio sample rate in Hz |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |

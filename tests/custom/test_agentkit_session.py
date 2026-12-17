@@ -148,7 +148,6 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         .with_llm(
             OpenAI(
                 model="gpt-4o-mini",
-                greeting_message="vendor greeting",
                 failure_message="vendor failure",
                 max_history=1,
             )
@@ -166,7 +165,7 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         allow_missing_vendor_categories=set(),
     )
 
-    assert properties["llm"]["greeting_message"] == "vendor greeting"
+    assert properties["llm"]["greeting_message"] == "agent greeting"
     assert properties["llm"]["failure_message"] == "vendor failure"
     assert properties["llm"]["max_history"] == 1
 
@@ -198,7 +197,6 @@ def test_session_start_properties_preserves_mllm_vendor_defaults():
         .with_mllm(
             OpenAIRealtime(
                 api_key="mllm-key",
-                greeting_message="vendor greeting",
                 failure_message="vendor failure",
             )
         )
@@ -214,7 +212,7 @@ def test_session_start_properties_preserves_mllm_vendor_defaults():
         allow_missing_vendor_categories=set(),
     )
 
-    assert properties["mllm"]["greeting_message"] == "vendor greeting"
+    assert properties["mllm"]["greeting_message"] == "agent greeting"
     assert properties["mllm"]["failure_message"] == "vendor failure"
     assert "max_history" not in properties["mllm"]
 

@@ -147,12 +147,11 @@ from agora_agent import Agent, Agora, Area, OpenAI
 
 client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-certificate')
 
-agent = Agent(client=client).with_llm(OpenAI(
+agent = Agent(client=client).with_greeting('Hi there! What can I do for you?').with_llm(OpenAI(
     api_key='your-openai-key',
     base_url='https://api.openai.com/v1/chat/completions',
     model='gpt-4o-mini',
     system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
-    greeting_message='Hi there! What can I do for you?',
 ))
 ```
 

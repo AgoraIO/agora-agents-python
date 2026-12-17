@@ -73,11 +73,10 @@ def start_conversation() -> str:
             model="nova-3",
             language="en",
         )
-    ).with_llm(
+    ).with_greeting(GREETING).with_llm(
         OpenAI(
             model="gpt-4o-mini",
             system_messages=[{"role": "system", "content": AGENT_PROMPT}],
-            greeting_message=GREETING,
             failure_message="Please wait a moment.",
             max_history=50,
             params={
@@ -160,13 +159,12 @@ agent = Agent(client=client, turn_detection={"language": "en-US"}).with_stt(
         model="nova-3",
         language="en",
     )
-).with_llm(
+).with_greeting(GREETING).with_llm(
     OpenAI(
         api_key=os.environ["OPENAI_API_KEY"],
         base_url="https://api.openai.com/v1/chat/completions",
         model="gpt-4o-mini",
         system_messages=[{"role": "system", "content": AGENT_PROMPT}],
-        greeting_message=GREETING,
         max_tokens=1024,
         temperature=0.7,
         top_p=0.95,
@@ -206,11 +204,10 @@ client = Agora(
     app_certificate=os.environ["AGORA_APP_CERTIFICATE"],
 )
 
-agent = Agent(client=client).with_mllm(
+agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_mllm(
     OpenAIRealtime(
         api_key=os.environ["OPENAI_API_KEY"],
         model="gpt-4o-realtime-preview",
-        greeting_message="Hello! Ready to chat.",
     )
 )
 
@@ -228,11 +225,10 @@ For Gemini 3.8 Live Extended Thinking, use the same single `GeminiLive` class as
 ```python
 from agora_agent import GeminiLive
 
-gemini_agent = Agent(client=client).with_mllm(GeminiLive(
+gemini_agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_mllm(GeminiLive(
     api_key=os.environ["GOOGLE_API_KEY"],
     model="models/gemini-3.8-live-extended-thinking",
     thinking_level="medium",
-    greeting_message="Hello! Ready to chat.",
 ))
 ```
 

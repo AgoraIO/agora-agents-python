@@ -161,7 +161,6 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         .with_llm(
             OpenAI(
                 model="gpt-4o-mini",
-                greeting_message="vendor greeting",
                 failure_message="vendor failure",
                 max_history=1,
             )
@@ -179,7 +178,7 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         token="token",
     )
 
-    assert properties.llm.greeting_message == "vendor greeting"
+    assert properties.llm.greeting_message == "agent greeting"
     assert properties.llm.failure_message == "vendor failure"
     assert properties.llm.max_history == 1
 

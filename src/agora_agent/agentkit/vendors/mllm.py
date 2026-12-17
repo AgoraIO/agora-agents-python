@@ -33,7 +33,6 @@ class OpenAIGPTLive(BaseMLLM):
     api_key: str = Field(..., min_length=1, description="OpenAI API key")
     url: Optional[str] = None
     instructions: Optional[str] = None
-    greeting: Optional[str] = None
     failure_message: Optional[str] = None
     input_modalities: Optional[List[str]] = None
     output_modalities: Optional[List[str]] = None
@@ -110,8 +109,6 @@ class OpenAIGPTLive(BaseMLLM):
             value = getattr(self, name)
             if value is not None:
                 config[name] = value
-        if self.greeting is not None:
-            config["greeting_message"] = self.greeting
         _add_tool_configs(config, self.mcp_servers, self.tools)
         return config
 
@@ -139,7 +136,6 @@ class OpenAIRealtimeOptions(BaseModel):
         default="wss://api.openai.com/v1/realtime",
         description="OpenAI Realtime WebSocket URL",
     )
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
@@ -177,8 +173,6 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
             if self.input_audio_transcription is not None:
                 inner_params["input_audio_transcription"] = self.input_audio_transcription
             config["params"] = inner_params
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
@@ -210,7 +204,6 @@ class AzureOpenAIRealtimeOptions(BaseModel):
     max_history: Optional[int] = Field(
         default=None, gt=0, description="Number of conversation history messages to cache"
     )
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Azure OpenAI parameters")
@@ -243,8 +236,6 @@ class AzureOpenAIRealtime(AzureOpenAIRealtimeOptions, BaseMLLM):
             config["params"] = inner_params
         if self.max_history is not None:
             config["max_history"] = self.max_history
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
         if self.messages is not None:
@@ -270,7 +261,6 @@ class XaiGrokOptions(BaseModel):
     voice: Optional[str] = Field(default=None, description="Voice identifier (e.g., eve or rex)")
     language: Optional[str] = Field(default=None, description="Language code (e.g., en)")
     sample_rate: Optional[int] = Field(default=None, description="Audio sample rate in Hz")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
@@ -300,8 +290,6 @@ class XaiGrok(XaiGrokOptions, BaseMLLM):
             "params": inner_params,
         }
 
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
@@ -332,7 +320,6 @@ class VertexAIOptions(BaseModel):
     transcribe_agent: Optional[bool] = Field(default=None, description="Transcribe agent speech")
     transcribe_user: Optional[bool] = Field(default=None, description="Transcribe user speech")
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
@@ -372,8 +359,6 @@ class VertexAI(VertexAIOptions, BaseMLLM):
             "url": self.url if self.url is not None else "",
             "params": inner_params,
         }
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
@@ -406,7 +391,6 @@ class GeminiLiveOptions(BaseModel):
     transcribe_agent: Optional[bool] = Field(default=None, description="Transcribe agent speech")
     transcribe_user: Optional[bool] = Field(default=None, description="Transcribe user speech")
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
@@ -468,8 +452,6 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
             ),
             "params": inner_params,
         }
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:

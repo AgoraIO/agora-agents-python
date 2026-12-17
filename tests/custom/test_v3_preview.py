@@ -199,7 +199,8 @@ def configured(client):
     return (Agent(client=client)
         .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3"))
         .with_llm(OpenAI(api_key=secret_ref("prod", "openai"), base_url="https://api.openai.com/v1/chat/completions", model="gpt-4o-mini",
-                        system_messages=[{"role": "system", "content": "Vendor instructions"}, {"role": "user", "content": "Hello"}], greeting_message="Hi"))
+                        system_messages=[{"role": "system", "content": "Vendor instructions"}, {"role": "user", "content": "Hello"}]))
+        .with_greeting("Hi")
         .with_tts(OpenAITTS(api_key=secret_ref("prod", "tts"), base_url="https://api.openai.com/v1/audio/speech", voice="alloy", model="tts-1")))
 
 
@@ -210,12 +211,12 @@ def test_save_mapping_and_immutable_variables():
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "Support"}, headers={"ETag": '"1"'})
     client = make_client(handler)
     base = configured(client)
-    agent = base.with_variable("resolved", {"type": "bool", "extract": True, "description": "Was the issue resolved?"}).with_greeting("fallback")
+    agent = base.with_variable("resolved", {"type": "bool", "extract": True, "description": "Was the issue resolved?"}).with_greeting("New")
     saved_handle = agent.save(name="Support")
     body = json.loads(calls[0].content)
     assert body["instructions"] == "Vendor instructions"
     assert body["messages"] == [{"role": "user", "content": "Hello"}]
-    assert body["greeting"] == {"mode": "text", "text": "Hi"}
+    assert body["greeting"] == {"mode": "text", "text": "New"}
     assert body["variables"]["resolved"]["type"] == "bool"
     assert body["pipeline"]["asr"] == {"vendor": "deepgram", "model": "nova-3", "credential": {"mode": "byok", "fields": {"api_key": "$secrets.prod.dg"}}}
     assert body["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
@@ -438,23 +439,22 @@ def test_default_auth_token_is_refreshed_per_v3_call(monkeypatch):
     assert generated[0]["app_id"] == "0" * 32
 
 
-def test_audio_greeting_mapping():
-    base = configured(make_client(lambda _: None))
-    base._llm = {**base._llm, "greeting_audio_url": "https://audio.example/greeting.wav",
-                 "greeting_configs": {"audio_download_timeout_ms": 1000, "audio_pcm_sample_rate": 16000}}
-    greeting = build_body(base)["greeting"]
-    assert greeting == {"mode": "audio", "url": "https://audio.example/greeting.wav", "text": "Hi", "download_timeout_ms": 1000, "pcm_sample_rate": 16000}
-
-
-def test_greeting_playback_mode_aliases_and_unsupported_mode():
-    client = make_client(lambda _: pytest.fail("pure mapping"))
-    for old, new in (("single_first", "first_join"), ("single_every", "each_join")):
-        body = build_body(Agent(client=client, greeting="Hello", greeting_configs={"mode": old}))
-        assert body["greeting"] == {"mode": "text", "text": "Hello", "on": new}
-    with pytest.raises(UnsupportedFieldError, match="greeting_configs.mode"):
-        build_body(Agent(client=client, greeting="Hello", greeting_configs={"mode": "unknown"}))
-    with pytest.raises(UnsupportedFieldError, match="greeting_configs.pcm_sample_rate"):
-        build_body(Agent(client=client, greeting="Hello", greeting_configs={"audio_pcm_sample_rate": 16000}))
+def test_agent_greeting_options():
+    base = configured(make_client(lambda _: pytest.fail("pure mapping")))
+    audio = base.with_greeting("Hi", audio_url="https://example.test/hi.wav", download_timeout_ms=1000, pcm_sample_rate=16000)
+    assert build_body(audio)["greeting"] == {"mode": "audio", "text": "Hi", "url": "https://example.test/hi.wav",
+                                              "download_timeout_ms": 1000, "pcm_sample_rate": 16000}
+    with pytest.raises(ValueError):
+        base.with_greeting("Hi", pcm_sample_rate=16000)
+    for on in ("each_join", "first_join"):
+        body = build_body(base.with_greeting("Hello", on=on, delay_ms=5000))
+        assert body["greeting"] == {"mode": "text", "text": "Hello", "on": on, "delay_ms": 5000}
+    assert build_body(base)["greeting"] == {"mode": "text", "text": "Hi"}
+    with pytest.raises(ValueError):
+        base.with_greeting("Hi", on="single_first")
+    for invalid in (-1, 5001, 1.5, True):
+        with pytest.raises(ValueError):
+            base.with_greeting("Hi", delay_ms=invalid)
 
 
 def test_managed_minimax_preset_hint_becomes_provider_param():

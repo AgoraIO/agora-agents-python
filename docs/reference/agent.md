@@ -53,7 +53,7 @@ Agent(
 | `sal` | `Optional[SalConfig]` | `None` | Speech Activity Level configuration |
 | `advanced_features` | `Optional[Dict[str, Any]]` | `None` | Advanced features dict (e.g., `{'enable_rtm': True}`) |
 | `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
-| `greeting` | `Optional[str]` | `None` | Deprecated. Use LLM/MLLM vendor `greeting_message` instead. |
+| `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
 | `failure_message` | `Optional[str]` | `None` | Deprecated. Use LLM/MLLM vendor `failure_message` instead. |
 | `max_history` | `Optional[int]` | `None` | Deprecated. Use LLM vendor `max_history` instead. |
 | `geofence` | `Optional[GeofenceConfig]` | `None` | Regional access restriction |
@@ -64,7 +64,6 @@ Agent(
 
 `pipeline_id` is an AI Studio base configuration. Explicit Agent config such as `with_llm()`, `with_tts()`, `with_stt()`, `with_mllm()`, `advanced_features`, and other builder options may send fields in `properties` that override the saved pipeline settings. Session-level `pipeline_id` overrides the agent-level value.
 
-The Agent-level `instructions`, `greeting`, `failure_message`, `max_history`, and `greeting_configs` fields are compatibility shims. New code should configure those values on the LLM or MLLM vendor because that matches the core request schema.
 
 ## Builder Methods
 
@@ -157,9 +156,9 @@ Configure unified interruption behavior using the top-level `interruption` objec
 
 Deprecated. Configure `system_messages` on the LLM vendor instead.
 
-### `with_greeting(greeting: str) -> Agent`
+### `with_greeting(text: str, *, on=None, delay_ms=None) -> Agent`
 
-Deprecated. Configure `greeting_message` on the LLM or MLLM vendor instead.
+Sets the agent greeting. Choose `each_join` (default) or `first_join` and an optional delay of 0–5000 milliseconds.
 
 ### `with_sal(config: SalConfig) -> Agent`
 
@@ -344,7 +343,7 @@ to_properties(
 | Property | Type | Description |
 |---|---|---|
 | `instructions` | `Optional[str]` | Deprecated Agent-level system prompt |
-| `greeting` | `Optional[str]` | Deprecated Agent-level greeting message |
+| `greeting` | `Optional[str]` | Agent greeting message |
 | `failure_message` | `Optional[str]` | Deprecated Agent-level failure message |
 | `max_history` | `Optional[int]` | Deprecated Agent-level max history |
 | `llm` | `Optional[Dict[str, Any]]` | LLM config dict (from `to_config()`) |

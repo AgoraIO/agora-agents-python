@@ -62,8 +62,6 @@ from .agent import (
     MllmTurnDetectionConfig,
     MllmTurnDetectionMode,
     Labels,
-    LlmGreetingConfigs,
-    LlmGreetingConfigsMode,
     LlmToolConfig,
     LlmToolExecutionConfig,
     LlmToolFunctionConfig,
@@ -365,8 +363,6 @@ __all__ = [
     "GlobalAgent",
     "RegionalAgent",
     # LLM sub-types
-    "LlmGreetingConfigs",
-    "LlmGreetingConfigsMode",
     "LlmToolConfig",
     "LlmToolExecutionConfig",
     "LlmToolFunctionConfig",

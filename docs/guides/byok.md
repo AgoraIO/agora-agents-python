@@ -41,13 +41,12 @@ def main() -> None:
                 language="en-US",
             )
         )
-        .with_llm(
+        .with_greeting("Hello! How can I help you today?").with_llm(
             OpenAI(
                 api_key=os.environ["OPENAI_API_KEY"],
                 base_url="https://api.openai.com/v1/chat/completions",
                 model="gpt-4o-mini",
                 system_messages=[{"role": "system", "content": "You are a concise support voice assistant."}],
-                greeting_message="Hello! How can I help you today?",
                 max_history=10,
             )
         )

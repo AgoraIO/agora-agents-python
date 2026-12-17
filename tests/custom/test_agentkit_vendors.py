@@ -110,13 +110,12 @@ def test_openai_realtime_rejects_none_url():
 
 
 def test_openai_gpt_live_uses_production_vendor_and_url():
-    config = OpenAIGPTLive(api_key="openai-key", greeting="Hello from GPT Live").to_config()
+    config = OpenAIGPTLive(api_key="openai-key").to_config()
 
     assert config == {
         "vendor": "openai_gpt_live",
         "api_key": "openai-key",
         "url": "wss://api.openai.com/v1/live/sessions",
-        "greeting_message": "Hello from GPT Live",
         "params": {
             "model": "gpt-live-1",
         },
@@ -255,35 +254,9 @@ def test_gemini_live_defaults_url_to_empty_string():
     assert config["url"] == ""
 
 
-def test_llm_greeting_configs_interruptable_serializes():
-    config = OpenAI(
-        api_key="openai-key",
-        model="gpt-4o",
-        base_url="https://api.openai.com/v1/chat/completions",
-        greeting_configs={"mode": "single_first", "interruptable": False},
-    ).to_config()
-
-    assert config["greeting_configs"]["mode"] == "single_first"
-    assert config["greeting_configs"]["interruptable"] is False
-
-
-def test_openai_llm_greeting_audio_url_serializes() -> None:
-    config = OpenAI(
-        api_key="openai-key",
-        model="gpt-4o",
-        base_url="https://api.openai.com/v1/chat/completions",
-        greeting_audio_url="https://cdn.example.com/greeting.wav",
-        greeting_configs={
-            "audio_download_timeout_ms": 2000,
-            "audio_pcm_sample_rate": 24000,
-            "uninterruptible_asr_policy": "context",
-        },
-    ).to_config()
-
-    assert config["greeting_audio_url"] == "https://cdn.example.com/greeting.wav"
-    assert config["greeting_configs"]["audio_download_timeout_ms"] == 2000
-    assert config["greeting_configs"]["audio_pcm_sample_rate"] == 24000
-    assert config["greeting_configs"]["uninterruptible_asr_policy"] == "context"
+def test_greetings_are_not_provider_fields():
+    fields = getattr(OpenAI, "model_fields", None) or OpenAI.__fields__
+    assert not {"greeting_message", "greeting_configs", "greeting_audio_url"}.intersection(fields)
 
 
 def test_xai_stt_serializes() -> None:

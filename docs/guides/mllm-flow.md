@@ -158,7 +158,6 @@ mllm = OpenAIRealtime(
     api_key='your-openai-key',
     model='gpt-4o-realtime-preview',
     url='wss://custom-endpoint.example.com',
-    greeting_message='Hello! I am ready to help.',
     input_modalities=['audio', 'text'],
     output_modalities=['audio', 'text'],
     params={'temperature': 0.8},

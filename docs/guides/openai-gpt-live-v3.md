@@ -33,7 +33,6 @@ GPT Live places MCP at `properties.mllm.mcp_servers`, the tool gate at `properti
       "vendor": "openai_gpt_live",
       "api_key": "<alpha-enabled-key>",
       "url": "wss://api.openai.com/v1/live/sessions",
-      "greeting_message": "Hello! I'm GPT Live. How can I help you today?",
       "params": {
         "model": "gpt-live-1",
         "voice": "cedar",

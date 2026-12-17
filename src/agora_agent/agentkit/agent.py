@@ -288,8 +288,6 @@ def _start_properties_from_mapping(
 
 
 # LLM sub-type aliases
-LlmGreetingConfigs = typing.Dict[str, typing.Any]
-LlmGreetingConfigsMode = typing.Any
 McpServerConfig = McpServer
 # Backward-compatible name retained for callers that used the old dict alias.
 McpServersItem = typing.Union[typing.Dict[str, typing.Any], McpServer]
@@ -423,10 +421,7 @@ class Agent:
     a session via :meth:`create_session` / :meth:`create_async_session` ``name=...``.
 
     Deprecated:
-        The Agent-level ``instructions``, ``greeting``, ``failure_message``,
-        ``max_history``, and ``greeting_configs`` convenience fields are kept
-        for compatibility. Configure those values on the LLM or MLLM vendor
-        instead.
+        Configure instructions, failure messages and history on the model.
 
     Examples
     --------
@@ -535,7 +530,6 @@ class Agent:
         labels: typing.Optional[typing.Dict[str, str]] = None,
         rtc: typing.Optional[RtcConfig] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
-        greeting_configs: typing.Optional[LlmGreetingConfigs] = None,
         pipeline_id: typing.Optional[str] = None,
     ):
         if client is None:
@@ -544,6 +538,7 @@ class Agent:
         self._pipeline_id = pipeline_id
         self._instructions = instructions
         self._greeting = greeting
+        self._greeting_options: typing.Dict[str, typing.Any] = {}
         self._failure_message = failure_message
         self._max_history = max_history
         self._llm: typing.Optional[typing.Dict[str, typing.Any]] = None
@@ -562,7 +557,6 @@ class Agent:
         self._labels = labels
         self._rtc = rtc
         self._filler_words = filler_words
-        self._greeting_configs = greeting_configs
 
     def with_llm(self, vendor: BaseLLM) -> "Agent":
         config = vendor.to_config()
@@ -659,17 +653,28 @@ class Agent:
         new_agent._instructions = instructions
         return new_agent
 
-    def with_greeting(self, greeting: str) -> "Agent":
-        """Deprecated. Configure the greeting on the LLM or MLLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._greeting = greeting
-        return new_agent
-
-    def with_greeting_configs(self, configs: LlmGreetingConfigs) -> "Agent":
-        """Deprecated. Configure greeting playback on the LLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._greeting_configs = configs
-        return new_agent
+    def with_greeting(
+        self, text: str, *, on: typing.Optional[typing.Literal["each_join", "first_join"]] = None,
+        delay_ms: typing.Optional[int] = None,
+        # TODO(platform-confirm): Remove audio options if engineering confirms text-only greetings.
+        audio_url: typing.Optional[str] = None, download_timeout_ms: typing.Optional[int] = None,
+        pcm_sample_rate: typing.Optional[int] = None,
+    ) -> "Agent":
+        """Set the greeting for this agent, independent of the model provider."""
+        if on not in (None, "first_join", "each_join"):
+            raise ValueError("Greeting on must be first_join or each_join")
+        if delay_ms is not None and (type(delay_ms) is not int or not 0 <= delay_ms <= 5000):
+            raise ValueError("Greeting delay_ms must be an integer from 0 to 5000")
+        agent = self._clone()
+        agent._greeting = text
+        if not audio_url and (download_timeout_ms is not None or pcm_sample_rate is not None):
+            raise ValueError("Audio greeting options require audio_url")
+        if audio_url is not None and (not audio_url.strip() or not text):
+            raise ValueError("Audio greetings require a URL and fallback text")
+        options = {"on": on, "delay_ms": delay_ms, "url": audio_url,
+                   "download_timeout_ms": download_timeout_ms, "pcm_sample_rate": pcm_sample_rate}
+        agent._greeting_options = {k: v for k, v in options.items() if v is not None}
+        return agent
 
     def with_sal(self, config: SalConfig) -> "Agent":
         """Returns a new Agent with the specified SAL (Selective Attention Locking) configuration."""
@@ -850,10 +855,6 @@ class Agent:
         return self._greeting
 
     @property
-    def greeting_configs(self) -> typing.Optional[LlmGreetingConfigs]:
-        return self._greeting_configs
-
-    @property
     def failure_message(self) -> typing.Optional[str]:
         return self._failure_message
 
@@ -920,7 +921,7 @@ class Agent:
             "labels": self._labels,
             "rtc": self._rtc,
             "filler_words": self._filler_words,
-            "greeting_configs": self._greeting_configs,
+            "greeting_options": dict(self._greeting_options),
         }
 
     def with_variable(self, name: str, definition: typing.Optional[typing.Dict[str, typing.Any]] = None, **fields: typing.Any) -> "Agent":
@@ -1173,10 +1174,8 @@ class Agent:
             llm_config.pop("api_key", None)
         if self._instructions is not None and "system_messages" not in llm_config:
             llm_config["system_messages"] = [{"role": "system", "content": self._instructions}]
-        if self._greeting is not None and "greeting_message" not in llm_config:
+        if not platform and self._greeting is not None and "greeting_message" not in llm_config:
             llm_config["greeting_message"] = self._greeting
-        if self._greeting_configs is not None and "greeting_configs" not in llm_config:
-            llm_config["greeting_configs"] = _dump_optional_model(self._greeting_configs)
         if self._failure_message is not None and "failure_message" not in llm_config:
             llm_config["failure_message"] = self._failure_message
         if self._max_history is not None and "max_history" not in llm_config:
@@ -1230,5 +1229,5 @@ class Agent:
         new_agent._labels = self._labels
         new_agent._rtc = self._rtc
         new_agent._filler_words = self._filler_words
-        new_agent._greeting_configs = self._greeting_configs
+        new_agent._greeting_options = self._greeting_options
         return new_agent

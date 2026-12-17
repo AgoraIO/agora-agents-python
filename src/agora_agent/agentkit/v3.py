@@ -308,33 +308,9 @@ def build_body(agent, name=None):
                 result["messages"] = non_system
     if "instructions" not in result and agent._instructions is not None:
         result["instructions"] = agent._instructions
-    greeting_text = conversational.pop("greeting_message", agent._greeting)
-    greeting_url = conversational.pop("greeting_audio_url", None)
-    greeting = dump(conversational.pop("greeting_configs", agent._greeting_configs) or {})
-    if "audio_download_timeout_ms" in greeting:
-        greeting["download_timeout_ms"] = greeting.pop("audio_download_timeout_ms")
-    if "audio_pcm_sample_rate" in greeting:
-        greeting["pcm_sample_rate"] = greeting.pop("audio_pcm_sample_rate")
-    errors.extend("greeting_configs." + k for k in greeting if k not in {"mode", "on", "delay_ms", "download_timeout_ms", "pcm_sample_rate"})
-    if "mode" in greeting:
-        mode = greeting.pop("mode")
-        mapped = {"single_every": "each_join", "single_first": "first_join", "each_join": "each_join", "first_join": "first_join"}.get(mode) if isinstance(mode, str) else None
-        if mapped is None or ("on" in greeting and greeting["on"] != mapped):
-            errors.append("greeting_configs.mode")
-        else:
-            greeting["on"] = mapped
-    if "on" in greeting and greeting["on"] not in ("each_join", "first_join"):
-        errors.append("greeting_configs.on")
-    if not greeting_url:
-        errors.extend("greeting_configs." + key for key in ("download_timeout_ms", "pcm_sample_rate") if key in greeting)
-    if greeting_url and not greeting_text:
-        errors.append("greeting_audio_url (v3 requires companion greeting text)")
-    if greeting_url or greeting_text is not None:
-        result["greeting"] = {"mode": "audio" if greeting_url else "text", "text": greeting_text or "", **greeting}
-        if greeting_url:
-            result["greeting"]["url"] = greeting_url
-    elif greeting:
-        errors.append("greeting_configs (requires greeting)")
+    if agent._greeting is not None:
+        mode = "audio" if "url" in agent._greeting_options else "text"
+        result["greeting"] = {"mode": mode, "text": agent._greeting, **agent._greeting_options}
     if conversational.pop("template_variables", None):
         errors.append("llm.template_variables (use with_variable)")
     td = _turn(agent._turn_detection, agent._interruption, errors)

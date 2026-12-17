@@ -33,6 +33,12 @@ For the everyday builder → session or saved-agent flow, start with the [agent 
 
 Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis` during rollout. The SDK package version continues to describe package compatibility independently of the REST API version.
 
+## Configure the greeting
+
+Use `agent.with_greeting("Hello {{name}}!", on="first_join", delay_ms=500)` on a builder that declares the `name` variable. For fixed text, pass only the message. Omit the greeting to stay silent. This setting belongs to the agent and survives changes to the model provider.
+
+The default is `each_join` with no delay. Choose `first_join` for a single greeting. The delay accepts 0–5000 milliseconds. The December 17 schema specifies text playback only. Prerecorded audio remains an unconfirmed SDK extension.
+
 ## Save and retrieve an agent
 
 With a configured client, save once and store the returned agent ID. A later process can use that ID with a client for the same project. Neither operation starts a session.
@@ -102,11 +108,10 @@ client.secrets.create(
 agent = (
     Agent(client=client)
     .with_stt(DeepgramSTT(api_key=secret_ref("support", "deepgram"), model="nova-3"))
-    .with_llm(OpenAI(
+    .with_greeting("Hello. How can I help?").with_llm(OpenAI(
         api_key=secret_ref("support", "openai"), model="gpt-4o-mini",
         base_url="https://api.openai.com/v1/chat/completions",
         system_messages=[{"role": "system", "content": "Help callers briefly."}],
-        greeting_message="Hello. How can I help?",
     ))
     .with_tts(OpenAITTS(
         api_key=secret_ref("support", "openai"), model="tts-1", voice="alloy",
@@ -256,7 +261,7 @@ Use `await error.latest()` after an async 412. `save()` requires an `Agora` clie
 
 `with_variable` returns a new builder. Names match `^[a-z][a-z0-9_]{0,63}$`; supported types are `str`, `int`, `float`, `bool`, `date`, `datetime`; `extract=True` requires a nonempty description (at most 2,000 characters). `options`, when supplied, contains 1–100 unique primitive values: equivalent numbers such as `1` and `1.0` count as duplicates, while `True`, `1`, and `"1"` remain distinct JSON types. `secret_ref(set_name, key)` validates 1–64 letters, digits, underscores per component and returns `$secrets.<set>.<key>`. It creates a reference, not a secret value.
 
-The central mapper reuses existing vendor configs. LLM instructions and greetings take precedence over deprecated Agent fields; supported conversation messages move to top-level `messages`. Provider keys become `{mode: "byok", fields: {<vendor-field>: ...}}`; for example OpenAI uses `api_key`, Microsoft ASR uses `key`, and Amazon ASR uses `access_key_id` / `secret_access_key`. Multipart Amazon and Google credentials retain their vendor field names. Saving BYOK configuration requires explicit `$secrets.<set>.<key>` references; ephemeral session start also accepts inline values. The SDK never auto-stores keys. Absent keys select `managed`. Cascaded turn detection, supported text/audio greetings, silence settings and filler words are converted to preview shapes. Greeting playback modes `single_every` and `single_first` map to `each_join` and `first_join`; other v2 modes without a v3 equivalent are rejected. A managed MiniMax TTS preset model is retained in `tts.params.model`.
+The central mapper reuses existing vendor configs. LLM instructions take precedence over deprecated Agent fields; supported conversation messages move to top-level `messages`. Provider keys become `{mode: "byok", fields: {<vendor-field>: ...}}`; for example OpenAI uses `api_key`, Microsoft ASR uses `key`, and Amazon ASR uses `access_key_id` / `secret_access_key`. Multipart Amazon and Google credentials retain their vendor field names. Saving BYOK configuration requires explicit `$secrets.<set>.<key>` references; ephemeral session start also accepts inline values. The SDK never auto-stores keys. Absent keys select `managed`. Cascaded turn detection, supported text/audio greetings, silence settings and filler words are converted to preview shapes. A managed MiniMax TTS preset model is retained in `tts.params.model`.
 
 For cascaded deployment, `with_turn_detection({"language": "de-DE"})` sets `pipeline.asr.language`; otherwise the configured vendor language is used. AssemblyAI, Google, Microsoft, Sarvam and Speechmatics retain the provider language separately in `params.language`. Ares defaults to `en-US`. An explicit interaction language without an STT vendor uses the existing managed `ares` fallback, without inventing a URL; managed modules omit URLs and let the server select the endpoint. A partial builder with neither STT nor an interaction language keeps ASR absent.
 
