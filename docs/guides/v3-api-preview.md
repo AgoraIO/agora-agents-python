@@ -31,6 +31,22 @@ For the everyday builder → session or saved-agent flow, start with the [agent 
 
 Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis` during rollout. The SDK package version continues to describe package compatibility independently of the REST API version.
 
+## Retrieve an existing session
+
+After a process restart, use a client for the same project and the saved `agent_session_id`. The lookup makes a single GET request. It works for RTC and phone sessions, including sessions started with inline configuration.
+
+```python
+from agora_agent import AgentSession
+
+session = AgentSession.get(client, session_id)
+if session.status == "running":
+    session.update({"messages": [{"role": "system", "content": "Help with billing."}]})
+```
+
+Use `session.get_info()` to refresh status and `session.stop()` to request a stop. With an async client, use `await AsyncAgentSession.get(client, session_id)` and await each operation.
+
+A retrieved handle controls only that run. It cannot start another session or reconstruct the original agent configuration. Stopped and failed sessions are read-only while the service retains them. If the service returns 404, the lookup propagates the API error.
+
 ## Quick start with staging
 
 Install SDK preview `3.0.0a4`:

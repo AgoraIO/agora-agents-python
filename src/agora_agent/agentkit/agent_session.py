@@ -97,7 +97,7 @@ class _AgentSessionBase:
     def __init__(
         self,
         client: typing.Any,
-        agent: Agent,
+        agent: typing.Optional[Agent],
         app_id: str,
         name: str,
         channel: str,
@@ -147,6 +147,13 @@ class _AgentSessionBase:
             client.get_current_url() if hasattr(client, "get_current_url") else None
         )
 
+    @classmethod
+    def _existing(cls, client, session_id: str):
+        session = cls(client=client, agent=None, app_id=client.app_id, name=session_id,
+                      channel="", agent_uid="", remote_uids=[], _session_backend={"retrieved": True})
+        session._agent_id = session_id
+        return session
+
     # ------------------------------------------------------------------
     # Public read-only properties
     # ------------------------------------------------------------------
@@ -161,6 +168,8 @@ class _AgentSessionBase:
 
     @property
     def agent(self) -> Agent:
+        if self._agent is None:
+            raise RuntimeError("No local configuration is available for this session")
         return self._agent
 
     @property
@@ -240,8 +249,8 @@ class _AgentSessionBase:
         return {"additional_headers": headers}
 
     def _validate_avatar_config(self) -> None:
-        avatar = self._agent.avatar
-        tts = self._agent.tts
+        avatar = self.agent.avatar
+        tts = self.agent.tts
         if not avatar or avatar.get("enable", True) is False:
             return
         if self._is_mllm_mode():
@@ -262,7 +271,7 @@ class _AgentSessionBase:
             validate_avatar_config(avatar)
 
         tts_params = tts.get("params") if isinstance(tts, dict) else None
-        sample_rate = self._agent.tts_sample_rate
+        sample_rate = self.agent.tts_sample_rate
         if sample_rate is None and isinstance(tts_params, dict):
             sample_rate = (
                 tts_params.get("sample_rate")
@@ -362,7 +371,7 @@ class _AgentSessionBase:
         return value
 
     def _is_mllm_mode(self) -> bool:
-        mllm = self._agent.mllm
+        mllm = self.agent.mllm
         if isinstance(mllm, dict) and mllm.get("enable") is True:
             return True
         return mllm is not None
@@ -373,7 +382,7 @@ class _AgentSessionBase:
         skip_vendor_validation_categories: typing.AbstractSet[str],
         allow_missing_vendor_categories: typing.AbstractSet[str],
     ) -> typing.Dict[str, typing.Any]:
-        base_properties = self._agent.to_properties(
+        base_properties = self.agent.to_properties(
             channel=self._channel,
             agent_uid=self._agent_uid,
             remote_uids=self._remote_uids,
@@ -387,25 +396,25 @@ class _AgentSessionBase:
         self._enrich_avatar_for_session(properties)
 
         if self._is_mllm_mode():
-            if self._agent.mllm is not None:
-                mllm = self._dump_model(self._agent.mllm)
+            if self.agent.mllm is not None:
+                mllm = self._dump_model(self.agent.mllm)
                 if not isinstance(mllm, dict):
                     mllm = {}
-                if self._agent.greeting is not None:
-                    mllm.setdefault("greeting_message", self._agent.greeting)
-                if self._agent.failure_message is not None:
-                    mllm.setdefault("failure_message", self._agent.failure_message)
+                if self.agent.greeting is not None:
+                    mllm.setdefault("greeting_message", self.agent.greeting)
+                if self.agent.failure_message is not None:
+                    mllm.setdefault("failure_message", self.agent.failure_message)
                 properties["mllm"] = mllm
             return properties
 
-        if self._agent.tts is not None:
-            properties["tts"] = self._dump_model(self._agent.tts)
-        if self._agent.llm is not None:
-            properties["llm"] = self._agent._resolve_llm_config()
-        if self._agent.stt is not None:
+        if self.agent.tts is not None:
+            properties["tts"] = self._dump_model(self.agent.tts)
+        if self.agent.llm is not None:
+            properties["llm"] = self.agent._resolve_llm_config()
+        if self.agent.stt is not None:
             turn_detection = properties.get("turn_detection") or {}
             properties["asr"] = self._dump_model(
-                self._agent._resolve_asr_config(turn_detection)  # noqa: SLF001
+                self.agent._resolve_asr_config(turn_detection)  # noqa: SLF001
             )
 
         return properties
@@ -468,11 +477,11 @@ class _AgentSessionBase:
                     skip_categories.add(category)
                     allow_missing_categories.add(category)
 
-        if infer_asr_preset(self._agent.stt):
+        if infer_asr_preset(self.agent.stt):
             skip_categories.add("asr")
-        if infer_llm_preset(self._agent.llm):
+        if infer_llm_preset(self.agent.llm):
             skip_categories.add("llm")
-        if infer_tts_preset(self._agent.tts):
+        if infer_tts_preset(self.agent.tts):
             skip_categories.add("tts")
         return skip_categories, allow_missing_categories
 
@@ -575,6 +584,16 @@ class AgentSession(_AgentSessionBase):
     >>> session.stop()
     """
 
+    @classmethod
+    def get(cls, client, session_id: str) -> "AgentSession":
+        """Retrieve a Platform session by agent_session_id without starting a new run."""
+        from ..pool_client import Agora
+        if not isinstance(client, Agora):
+            raise TypeError("Session requires Agora")
+        session = cls._existing(client, session_id)
+        session.get_info()
+        return session
+
     def start(self) -> str:
         """Start the agent session.
 
@@ -591,6 +610,8 @@ class AgentSession(_AgentSessionBase):
             If avatar/TTS configuration is invalid.
         """
         if self._session_backend is not None:
+            if self._session_backend.get("retrieved"):
+                raise RuntimeError("Cannot start a retrieved session")
             if self._agent_id is not None and self._session_backend["body"].get("idempotency_key") is not None:
                 raise RuntimeError("Create a new session handle and key after a successful idempotent start")
             if self._status not in ("idle", "stopped", "error"):
@@ -633,7 +654,7 @@ class AgentSession(_AgentSessionBase):
             pipeline_id = (
                 self._pipeline_id
                 if self._pipeline_id is not None
-                else self._agent.pipeline_id
+                else self.agent.pipeline_id
             )
             if self._token:
                 token_opts: typing.Dict[str, typing.Any] = {"token": self._token}
@@ -1035,6 +1056,16 @@ class AsyncAgentSession(_AgentSessionBase):
     >>> await session.stop()
     """
 
+    @classmethod
+    async def get(cls, client, session_id: str) -> "AsyncAgentSession":
+        """Retrieve a Platform session by agent_session_id without starting a new run."""
+        from ..pool_client import AsyncAgora
+        if not isinstance(client, AsyncAgora):
+            raise TypeError("Session requires AsyncAgora")
+        session = cls._existing(client, session_id)
+        await session.get_info()
+        return session
+
     async def start(self) -> str:
         """Start the agent session.
 
@@ -1051,6 +1082,8 @@ class AsyncAgentSession(_AgentSessionBase):
             If avatar/TTS configuration is invalid.
         """
         if self._session_backend is not None:
+            if self._session_backend.get("retrieved"):
+                raise RuntimeError("Cannot start a retrieved session")
             if self._agent_id is not None and self._session_backend["body"].get("idempotency_key") is not None:
                 raise RuntimeError("Create a new session handle and key after a successful idempotent start")
             if self._status not in ("idle", "stopped", "error"):
@@ -1093,7 +1126,7 @@ class AsyncAgentSession(_AgentSessionBase):
             pipeline_id = (
                 self._pipeline_id
                 if self._pipeline_id is not None
-                else self._agent.pipeline_id
+                else self.agent.pipeline_id
             )
             if self._token:
                 token_opts: typing.Dict[str, typing.Any] = {"token": self._token}
