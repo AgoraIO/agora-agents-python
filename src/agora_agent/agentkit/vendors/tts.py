@@ -371,19 +371,75 @@ class DeepgramTTS(DeepgramTTSOptions, BaseTTS):
         return result
 
 
+class GradiumSpeaker(BaseModel):
+    """One voice in a Gradium two-voice configuration.
+
+    The LLM selects the voice by writing the speaker name in braces before that
+    speaker's words, for example ``{Harper} Hi! {Nolan} Hello.``
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., description="Speaker name the LLM writes in braces; unique, without { or }")
+    voice_id: str = Field(..., description="Gradium voice identifier for this speaker")
+
+    @field_validator("name")
+    @classmethod
+    def _validate_name(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("GradiumSpeaker requires name")
+        if "{" in value or "}" in value:
+            raise ValueError(f"GradiumSpeaker name {value!r} must not contain {{ or }}")
+        return value
+
+    @field_validator("voice_id")
+    @classmethod
+    def _validate_voice_id(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("GradiumSpeaker requires voice_id")
+        return value
+
+
 class GradiumTTSOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     api_key: str = Field(..., description="Gradium API key")
     url: Optional[str] = Field(default=None, description="WebSocket endpoint for streaming TTS output")
     model_name: Optional[str] = Field(default=None, description="Gradium TTS model name")
-    voice_id: Optional[str] = Field(default=None, description="Gradium voice identifier")
+    voice_id: Optional[str] = Field(
+        default=None, description="Gradium voice identifier. Cannot be combined with speakers"
+    )
+    speakers: Optional[List[GradiumSpeaker]] = Field(
+        default=None,
+        description=(
+            "Two-voice speakers, sent in order as params.speakers. Each reply starts with the first "
+            "speaker; a {Name} tag in the LLM output switches voice until the next tag. Sessions "
+            "that set speakers use the preview endpoint"
+        ),
+    )
     sample_rate: Optional[int] = Field(default=None, description="Audio sample rate in Hz")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Gradium TTS parameters")
     skip_patterns: Optional[List[int]] = Field(default=None)
 
+    @model_validator(mode="after")
+    def _validate_speakers(self) -> "GradiumTTSOptions":
+        if self.speakers is None:
+            return self
+        if not self.speakers:
+            raise ValueError("GradiumTTS speakers must be a non-empty list")
+        if self.voice_id is not None:
+            raise ValueError("GradiumTTS accepts voice_id or speakers, not both")
+        names: set = set()
+        for speaker in self.speakers:
+            if speaker.name in names:
+                raise ValueError(f"GradiumTTS speaker name {speaker.name!r} is duplicated")
+            names.add(speaker.name)
+        return self
+
 
 class GradiumTTS(GradiumTTSOptions, BaseTTS):
+    """Gradium TTS. Set ``speakers`` for two-voice output."""
+
     def to_config(self) -> Dict[str, Any]:
         params: Dict[str, Any] = dict(self.additional_params or {})
         params["api_key"] = self.api_key
@@ -393,6 +449,10 @@ class GradiumTTS(GradiumTTSOptions, BaseTTS):
             params["model_name"] = self.model_name
         if self.voice_id is not None:
             params["voice_id"] = self.voice_id
+        if self.speakers is not None:
+            params["speakers"] = [
+                {"name": speaker.name, "voice_id": speaker.voice_id} for speaker in self.speakers
+            ]
         if self.sample_rate is not None:
             params["sample_rate"] = self.sample_rate
 
