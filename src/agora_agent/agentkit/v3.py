@@ -428,7 +428,7 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     body = build_body(agent, name)
     from ..v3.contract import _extras
     _extras(body, saved=True)
-    raw = agent._client.v3.agents.with_raw_response
+    raw = agent._client.agents.with_raw_response
     if agent_id is None:
         response = raw.create(**body)
     else:
@@ -444,7 +444,7 @@ async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     body = build_body(agent, name)
     from ..v3.contract import _extras
     _extras(body, saved=True)
-    raw = agent._client.v3.agents.with_raw_response
+    raw = agent._client.agents.with_raw_response
     if agent_id is None:
         response = await raw.create(**body)
     else:
@@ -487,7 +487,7 @@ class _SavedAgentBase:
         self.name: str = response.data["agent_name"]
         self.etag: Optional[str] = response.etag
         self.data: AgentResponse = response.data
-        self.raw = client.v3.agents
+        self.raw = client.agents
 
 class SavedAgent(_SavedAgentBase):
     def create_session(self, *, channel: str, agent_uid: Optional[Union[str, int]] = None, remote_uids: Optional[List[Union[str, int]]] = None,
@@ -509,7 +509,7 @@ class SavedAgent(_SavedAgentBase):
 
     @classmethod
     def get(cls, client, agent_id) -> SavedAgent:
-        return cls(client, client.v3.agents.with_raw_response.get(agent_id=agent_id))
+        return cls(client, client.agents.with_raw_response.get(agent_id=agent_id))
 
     def update(self, config: Agent, *, name: Optional[str] = None) -> SavedAgent:
         """Save a replacement configuration to this ID, preserving its name."""
@@ -523,7 +523,7 @@ class SavedAgent(_SavedAgentBase):
     def list_numbers(self) -> List[NumberResponse]:
         """Scan project number pages and return numbers assigned to this agent."""
         return [
-            number for number in self._client.v3.numbers.iter_all(limit=100)
+            number for number in self._client.numbers.iter_all(limit=100)
             if (number.get("inbound") or {}).get("agent") == self.id
         ]
 
@@ -533,7 +533,7 @@ class SavedAgent(_SavedAgentBase):
             cursor = None
             seen = set()
             while True:
-                raw = self._client.v3.numbers.with_raw_response.list(limit=100, cursor=cursor)
+                raw = self._client.numbers.with_raw_response.list(limit=100, cursor=cursor)
                 page = raw.data
                 for item in page["data"]["list"]:
                     if _normalize(item["number"]) == _normalize(identifier):
@@ -549,7 +549,7 @@ class SavedAgent(_SavedAgentBase):
 
     def _assign(self, number, agent_id, policy):
         identifier = self._resolve_number(number)
-        raw = self._client.v3.numbers.with_raw_response
+        raw = self._client.numbers.with_raw_response
         for attempt in range(2):
             previous = raw.get(number_id=identifier)
             inbound = {"agent": agent_id}
@@ -590,7 +590,7 @@ class AsyncSavedAgent(_SavedAgentBase):
 
     @classmethod
     async def get(cls, client, agent_id) -> AsyncSavedAgent:
-        return cls(client, await client.v3.agents.with_raw_response.get(agent_id=agent_id))
+        return cls(client, await client.agents.with_raw_response.get(agent_id=agent_id))
 
     async def update(self, config: Agent, *, name: Optional[str] = None) -> AsyncSavedAgent:
         """Save a replacement configuration to this ID, preserving its name."""
@@ -604,7 +604,7 @@ class AsyncSavedAgent(_SavedAgentBase):
     async def list_numbers(self) -> List[NumberResponse]:
         """Scan project number pages and return numbers assigned to this agent."""
         return [
-            number async for number in self._client.v3.numbers.iter_all(limit=100)
+            number async for number in self._client.numbers.iter_all(limit=100)
             if (number.get("inbound") or {}).get("agent") == self.id
         ]
 
@@ -614,7 +614,7 @@ class AsyncSavedAgent(_SavedAgentBase):
             cursor = None
             seen = set()
             while True:
-                raw = await self._client.v3.numbers.with_raw_response.list(limit=100, cursor=cursor)
+                raw = await self._client.numbers.with_raw_response.list(limit=100, cursor=cursor)
                 page = raw.data
                 for item in page["data"]["list"]:
                     if _normalize(item["number"]) == _normalize(identifier):
@@ -630,7 +630,7 @@ class AsyncSavedAgent(_SavedAgentBase):
 
     async def _assign(self, number, agent_id, policy):
         identifier = await self._resolve_number(number)
-        raw = self._client.v3.numbers.with_raw_response
+        raw = self._client.numbers.with_raw_response
         for attempt in range(2):
             previous = await raw.get(number_id=identifier)
             inbound = {"agent": agent_id}

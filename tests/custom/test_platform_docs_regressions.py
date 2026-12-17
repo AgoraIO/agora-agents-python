@@ -209,10 +209,10 @@ def test_response_metadata_fields_are_preserved():
         {"key": "llm", "create_ts": 1, "update_ts": 2},
     ]
     client = make_client(lambda _: httpx.Response(200, json=responses.pop(0)))
-    assert client.v3.sessions.get(agent_session_id="s")["analysis"]["result"] == {"resolved": True}
-    assert client.v3.secrets.get(name="prod")["keys"][0]["update_ts"] == 2
-    assert client.v3.secrets.get(name="prod")["keys"] == ["llm"]
-    assert client.v3.secrets.set_key(name="prod", key="llm", value="new", if_match='"1"')["update_ts"] == 2
+    assert client.sessions.get(agent_session_id="s")["analysis"]["result"] == {"resolved": True}
+    assert client.secrets.get(name="prod")["keys"][0]["update_ts"] == 2
+    assert client.secrets.get(name="prod")["keys"] == ["llm"]
+    assert client.secrets.set_key(name="prod", key="llm", value="new", if_match='"1"')["update_ts"] == 2
 
 
 def test_rtc_token_identity_range_and_non_idempotent_refresh(monkeypatch):
@@ -286,7 +286,7 @@ async def test_pstn_requires_customer_credentials(async_):
     phone = {"type": "telephony", "from": "12345678-1234-1234-1234-123456789abc", "to": "+12025550123"}
     for operation in (
         lambda: call(from_number=phone["from"], to=phone["to"]).start(),
-        lambda: client.v3.sessions.start(agent_id="saved", transport=phone),
+        lambda: client.sessions.start(agent_id="saved", transport=phone),
         client.numbers.list, client.campaigns.list,
     ):
         with pytest.raises(V3ConfigurationError, match="customer_id and customer_secret"):

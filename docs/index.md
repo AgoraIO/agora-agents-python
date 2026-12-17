@@ -32,7 +32,7 @@ The Agora Conversational AI Python SDK lets you build voice-powered AI agents on
 | Layer | What it does | When to use |
 |---|---|---|
 | **AgentKit** (`Agent`, `AgentSession`, vendor classes) | High-level builder pattern, lifecycle, typed vendors | Most use cases |
-| **v3 preview adapter** (`client.v3`) | Stored agents, secrets, SIP numbers and project session reads | Staging v3 integrations; [workflow guide](./guides/v3-api-preview.md) |
+| **v3 preview adapter** (`client`) | Stored agents, secrets, SIP numbers and project session reads | Staging v3 integrations; [workflow guide](./guides/v3-api-preview.md) |
 | **Generated REST clients** (`client.agents`, `client.telephony`) | Typed access to REST APIs not covered by AgentKit | Advanced use cases |
 
 ## Documentation

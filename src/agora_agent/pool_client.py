@@ -10,7 +10,6 @@ import httpx
 import typing_extensions
 from .agentkit.debug import redact_headers, redact_secrets, redact_url
 from .agentkit.regional_agent import RegionalAgent
-from .agentkit.token import generate_convo_ai_token
 from .agentkit.vendors.region import AreaScope, area_to_scope
 from .client import Agora as BaseAgora
 from .client import AsyncAgora as BaseAsyncAgora
@@ -18,7 +17,10 @@ from .core.api_error import ApiError
 from .core.domain import Area, Pool
 from .v3 import AsyncV3Client, V3Client, V3Options
 from .v3.campaigns import AsyncCampaignsClient, CampaignsClient
-from .v3.client import AsyncNumbersClient, AsyncSecretsClient, NumbersClient, SecretsClient
+from .v3.client import (
+    AgentsClient, AsyncAgentsClient, AsyncNumbersClient, AsyncSecretsClient,
+    AsyncSessionsClient, NumbersClient, SecretsClient, SessionsClient,
+)
 
 _AUTH_MODE = typing.Literal["app-credentials", "token", "basic"]
 _DEBUG_LOGGER = logging.getLogger("agora_agent")
@@ -361,31 +363,37 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
             follow_redirects=follow_redirects,
             httpx_client=httpx_client,
         )
-        if self.auth_mode == "app-credentials":
-            self._client_wrapper._authorization_supplier = lambda: "agora token=" + generate_convo_ai_token(
-                app_id=self.app_id, app_certificate=typing.cast(str, self.app_certificate), channel_name="", uid=0,
-            )
 
     @property
-    def v3(self) -> V3Client:
+    def _resources(self) -> V3Client:
         if not hasattr(self, "_v3_client"):
             self._v3_client = V3Client(self, self._v3_options)
         return self._v3_client
 
     @property
+    def agents(self) -> AgentsClient:
+        """Reusable agent configurations."""
+        return self._resources.agents
+
+    @property
+    def sessions(self) -> SessionsClient:
+        """Running and completed sessions."""
+        return self._resources.sessions
+
+    @property
     def campaigns(self) -> CampaignsClient:
         """Project campaign operations using the shared token transport."""
-        return self.v3.campaigns
+        return self._resources.campaigns
 
     @property
     def secrets(self) -> SecretsClient:
         """Project secret provisioning with the shared client transport."""
-        return self.v3.secrets
+        return self._resources.secrets
 
     @property
     def numbers(self) -> NumbersClient:
         """Project number provisioning with the shared client transport."""
-        return self.v3.numbers
+        return self._resources.numbers
 
     @property
     def pool(self) -> Pool:
@@ -458,18 +466,8 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         client = Agora(area=Area.US, app_id="...", app_certificate="...")
         client.stop_agent(agent_id)
         """
-        request_options: typing.Optional[typing.Dict[str, typing.Any]] = None
-        if self.auth_mode == "app-credentials":
-            token = generate_convo_ai_token(
-                app_id=self.app_id,
-                app_certificate=typing.cast(str, self.app_certificate),
-                channel_name="stop",
-                uid=0,
-            )
-            request_options = {"additional_headers": {"Authorization": f"agora token={token}"}}
-
         try:
-            self.agents.stop(self.app_id, agent_id, request_options=request_options)
+            self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
             if e.status_code == 404:
                 return  # Agent already stopped — treat as success
@@ -712,31 +710,37 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
             follow_redirects=follow_redirects,
             httpx_client=httpx_client,
         )
-        if self.auth_mode == "app-credentials":
-            self._client_wrapper._authorization_supplier = lambda: "agora token=" + generate_convo_ai_token(
-                app_id=self.app_id, app_certificate=typing.cast(str, self.app_certificate), channel_name="", uid=0,
-            )
 
     @property
-    def v3(self) -> AsyncV3Client:
+    def _resources(self) -> AsyncV3Client:
         if not hasattr(self, "_v3_client"):
             self._v3_client = AsyncV3Client(self, self._v3_options)
         return self._v3_client
 
     @property
+    def agents(self) -> AsyncAgentsClient:
+        """Reusable agent configurations."""
+        return self._resources.agents
+
+    @property
+    def sessions(self) -> AsyncSessionsClient:
+        """Running and completed sessions."""
+        return self._resources.sessions
+
+    @property
     def campaigns(self) -> AsyncCampaignsClient:
         """Project campaign operations using the shared token transport."""
-        return self.v3.campaigns
+        return self._resources.campaigns
 
     @property
     def secrets(self) -> AsyncSecretsClient:
         """Async project secret provisioning with the shared transport."""
-        return self.v3.secrets
+        return self._resources.secrets
 
     @property
     def numbers(self) -> AsyncNumbersClient:
         """Async project number provisioning with the shared transport."""
-        return self.v3.numbers
+        return self._resources.numbers
 
     @property
     def pool(self) -> Pool:
@@ -809,18 +813,8 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         client = AsyncAgora(area=Area.US, app_id="...", app_certificate="...")
         await client.stop_agent(agent_id)
         """
-        request_options: typing.Optional[typing.Dict[str, typing.Any]] = None
-        if self.auth_mode == "app-credentials":
-            token = generate_convo_ai_token(
-                app_id=self.app_id,
-                app_certificate=typing.cast(str, self.app_certificate),
-                channel_name="stop",
-                uid=0,
-            )
-            request_options = {"additional_headers": {"Authorization": f"agora token={token}"}}
-
         try:
-            await self.agents.stop(self.app_id, agent_id, request_options=request_options)
+            await self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
             if e.status_code == 404:
                 return  # Agent already stopped — treat as success

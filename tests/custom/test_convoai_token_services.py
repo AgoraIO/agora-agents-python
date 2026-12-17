@@ -107,7 +107,7 @@ async def test_platform_session_routes_receive_convoai_authorization(async_, sav
     rtc_token = json.loads(start.content)["transport"]["token"]
     assert start.headers["Authorization"] == f'agora token="{rtc_token}"'
     assert decode_token(rtc_token)[2][1][1] == ["room", str(agent_uid)]
-    for action in (session.get_info, session.stop, client.v3.sessions.list):
+    for action in (session.get_info, session.stop, client.sessions.list):
         result = action()
         if async_:
             await result

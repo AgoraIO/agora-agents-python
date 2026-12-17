@@ -52,7 +52,7 @@ client = Agora(
     app_id="YOUR_APP_ID",
     app_certificate="YOUR_APP_CERTIFICATE",
 )
-response = client.agents.with_raw_response.start(...)
+response = client.sessions.with_raw_response.start(...)
 print(response.headers)
 print(response.data)
 ```
@@ -68,7 +68,7 @@ The SDK retries automatically with exponential backoff when a request returns:
 Default retry limit: 2. Override with `max_retries` in request options:
 
 ```python
-client.agents.start(..., request_options={"max_retries": 1})
+client.sessions.start(..., request_options={"max_retries": 1})
 ```
 
 ## Timeouts
@@ -84,7 +84,7 @@ client = Agora(
 )
 
 # Per-request override
-client.agents.start(..., request_options={"timeout_in_seconds": 30})
+client.sessions.start(..., request_options={"timeout_in_seconds": 30})
 ```
 
 ## Custom httpx Client

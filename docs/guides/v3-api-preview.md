@@ -2,6 +2,8 @@
 
 ## Migrating from v2
 
+The client exposes `client.agents`, `client.sessions`, `client.secrets`, `client.numbers`, `client.campaigns`. Use `agents` for saved configurations and `sessions` for individual runs.
+
 Calling `create_session` on an inline agent now creates an ephemeral session. The same method on a saved agent starts a session by agent ID. Neither path falls back to v2. Choose one explicit RTC subscriber. Wildcards and multiple subscribers are unsupported.
 
 For low-level clients, replace the join request with one of the following project endpoints.
@@ -13,14 +15,14 @@ For low-level clients, replace the join request with one of the following projec
 
 Move channel, token, agent UID and remote UIDs into RTC transport as `channel`, `token`, `uid` and `subscribe_uids`. Move provider settings into `agent.pipeline` and use milliseconds for `lifecycle.idle_timeout_ms`. Saved BYOK credentials require secret references. Inline agents can supply provider credentials directly.
 
-Persist the returned `agent_session_id` separately from the saved agent ID. Read status after a restart with `client.v3.sessions.get(agent_session_id=session_id)`. Session updates replace the full messages or LLM parameters supplied. Include the initial system message to retain instructions.
+Persist the returned `agent_session_id` separately from the saved agent ID. Read status after a restart with `client.sessions.get(agent_session_id=session_id)`. Session updates replace the full messages or LLM parameters supplied. Include the initial system message to retain instructions.
 
 RTC sessions support token authentication. For phone calls, numbers and campaigns configure Basic authentication with `app_id, customer_id, customer_secret` from the project and Agora Console RESTful API keys. The SDK enforces this policy before HTTP. Use a registered number ID for `from` and an E.164 destination for `to`. Omit RTC settings. Campaigns require a saved agent.
 
 The provisional contract supports cascaded pipelines. Realtime and MLLM builders and conversation controls remain pending confirmation. They cannot currently run on Platform sessions. Audit preset and pipeline IDs, speech controls, history and turn retrieval before switching.
 
 
-For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The additive `client.v3` namespace covers 32 documented operations, including eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
+For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers 32 documented operations, including eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
 
 | Object or API | Meaning | Available now |
 |---|---|---|
@@ -141,7 +143,7 @@ An ID assignment costs one GET for its ETag and one PATCH of `inbound.agent`; E.
 
 `list_numbers()` scans **every project number page** at 100 items per request, filters `inbound.agent == support.id`, and returns a list of matching wire dictionaries. It performs no per-number GETs. A scan costs one request per page and is not an atomic snapshot of concurrent assignment changes.
 
-There is no reliable stored-agent session filter: the current session summary lacks `agent_id`, and detail provides only a potentially nonunique `agent_name`. Use project-wide `client.v3.sessions.list(...)` / `.get(...)`; no guessed name-based `list_sessions()` helper is provided.
+There is no reliable stored-agent session filter: the current session summary lacks `agent_id`, and detail provides only a potentially nonunique `agent_name`. Use project-wide `client.sessions.list(...)` / `.get(...)`; no guessed name-based `list_sessions()` helper is provided.
 
 ## Raw responses, pagination and conflicts
 
@@ -150,19 +152,19 @@ Normal methods return typed wire dictionaries from `agora_agent.v3.types`. The s
 ```python
 from agora_agent import PreconditionFailedError
 
-response = client.v3.agents.with_raw_response.get(agent_id=support.id)
+response = client.agents.with_raw_response.get(agent_id=support.id)
 if response.etag is None:
     raise RuntimeError("Server omitted ETag; refusing an unguarded update")
 try:
-    client.v3.agents.update(agent_id=support.id, if_match=response.etag,
+    client.agents.update(agent_id=support.id, if_match=response.etag,
                             instructions="Updated support instructions")
 except PreconditionFailedError as error:
     latest = error.latest()  # GET current data; does not repeat the write.
     print(error.status_code, error.reason, error.request_id, latest)
 
-page = client.v3.sessions.list(limit=20, status="RUNNING", channel="room")
+page = client.sessions.list(limit=20, status="RUNNING", channel="room")
 if page["has_more"]:
-    next_page = client.v3.sessions.list(limit=20, status="RUNNING", channel="room",
+    next_page = client.sessions.list(limit=20, status="RUNNING", channel="room",
                                        cursor=page["next_cursor"])
 for number in client.numbers.iter_all(limit=100):
     print(number["number_id"])
@@ -174,7 +176,7 @@ A 412 raises `PreconditionFailedError`, a subclass of `V3ApiError` (and therefor
 
 ## Handling errors
 
-Every error a v3 operation raises, from `client.v3.*` and from the AgentKit save, session and number helpers, derives from `AgoraV3Error` and belongs to exactly one category. Each category also inherits the built-in exception that code caught before, so existing handlers keep working.
+Every error a v3 operation raises, from `client.*` and from the AgentKit save, session and number helpers, derives from `AgoraV3Error` and belongs to exactly one category. Each category also inherits the built-in exception that code caught before, so existing handlers keep working.
 
 | Exception | Also an instance of | Raised when | Typical response |
 |---|---|---|---|
@@ -190,7 +192,7 @@ from agora_agent import (AgoraV3Error, PreconditionFailedError, V3ApiError,
                          V3ConnectionError, V3ValidationError)
 
 try:
-    support = client.v3.agents.get(agent_id=agent_id)
+    support = client.agents.get(agent_id=agent_id)
 except V3ValidationError as error:   # bad input; nothing was sent
     print("invalid request:", error)
 except V3ConnectionError as error:   # includes V3TimeoutError
@@ -220,7 +222,7 @@ async def inspect_stored_agent(agent_id: str):
     )
     support = await AsyncSavedAgent.get(client, agent_id)
     numbers = await support.list_numbers()
-    async for page in client.v3.sessions.iter_pages(limit=20, status="RUNNING"):
+    async for page in client.sessions.iter_pages(limit=20, status="RUNNING"):
         print(page["data"]["count"])
     return support, numbers
 
@@ -278,7 +280,7 @@ See [the v3 source](../../src/agora_agent/v3/client.py), [wire schemas](../../sr
 
 ## Compatibility names
 
-`deploy()` / `deploy_async()` remain compatibility wrappers for `save()` / `save_async()`. `DeployedAgent` is exactly `SavedAgent`, and `AsyncDeployedAgent` is exactly `AsyncSavedAgent`. `client.secrets` / `client.numbers` share the same resource objects as their advanced `client.v3` counterparts. These aliases do not duplicate requests or configuration. Saved handles create sessions by ID; the original builder also starts directly, using ephemeral start when secret references or variables require it. Use `agent.create_ephemeral_session(...)` (or `create_async_ephemeral_session`) to select it explicitly.
+`deploy()` / `deploy_async()` remain compatibility wrappers for `save()` / `save_async()`. `DeployedAgent` is exactly `SavedAgent`, and `AsyncDeployedAgent` is exactly `AsyncSavedAgent`. Saved handles start sessions by ID. Inline agents start ephemeral sessions.
 
 
 ## Session idempotency

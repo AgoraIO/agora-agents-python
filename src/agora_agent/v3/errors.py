@@ -1,6 +1,6 @@
 """Structured errors raised by v3 operations.
 
-Every error a v3 operation raises (``client.v3.*`` and the AgentKit stored-agent,
+Every error a v3 operation raises (``client.*`` and the AgentKit stored-agent,
 session and number helpers built on it) derives from :class:`AgoraV3Error` and
 belongs to exactly one category::
 

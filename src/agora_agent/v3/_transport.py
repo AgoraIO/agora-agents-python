@@ -170,7 +170,7 @@ class Resource:
         if forbidden.intersection(options):
             raise V3ValidationError("Configure Basic credentials with customer_id/customer_secret on the client, or an Authorization header")
         with _reclassify(V3ConfigurationError):
-            _validate_public_headers(wrapper.get_headers())
+            _validate_public_headers(wrapper.get_headers(), allow_empty_authorization=self.owner.auth_mode == "app-credentials")
             _validate_public_headers(wrapper.get_custom_headers() or {})
         with _reclassify(V3ValidationError):
             _validate_public_headers(merged)

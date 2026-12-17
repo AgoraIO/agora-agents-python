@@ -95,11 +95,11 @@ def test_all_documented_sync_wire_operations(operation):
         return httpx.Response(200, json={"ok": True}, headers={"ETag": '"etag"', "Agora-Request-Id": "trace"})
     client = make_client(handler, basic=operation[0] in {"numbers", "campaigns"})
     resource, method, kwargs, *_ = operation
-    response = getattr(getattr(client.v3, resource).with_raw_response, method)(**kwargs)
+    response = getattr(getattr(client, resource).with_raw_response, method)(**kwargs)
     assert response.data == {"ok": True}
     assert response.etag == '"etag"'
     assert response.headers["Agora-Request-Id"] == "trace"
-    assert getattr(getattr(client.v3, resource), method)(**kwargs) == {"ok": True}
+    assert getattr(getattr(client, resource), method)(**kwargs) == {"ok": True}
 
 
 @pytest.mark.asyncio
@@ -110,16 +110,17 @@ async def test_all_documented_async_wire_operations(operation):
         return httpx.Response(200, json={"ok": True}, headers={"ETag": '"etag"'})
     client = make_client(handler, True, basic=operation[0] in {"numbers", "campaigns"})
     resource, method, kwargs, *_ = operation
-    response = await getattr(getattr(client.v3, resource).with_raw_response, method)(**kwargs)
+    response = await getattr(getattr(client, resource).with_raw_response, method)(**kwargs)
     assert response.etag == '"etag"'
-    assert await getattr(getattr(client.v3, resource), method)(**kwargs) == {"ok": True}
+    assert await getattr(getattr(client, resource), method)(**kwargs) == {"ok": True}
 
 
-def test_namespace_is_additive_and_out_of_scope_features_absent():
+def test_resources_are_direct_and_out_of_scope_features_absent():
     client = make_client(lambda _: httpx.Response(200, json={}))
-    assert client.agents is not client.v3.agents
-    assert not hasattr(client.v3.sessions, "create")
-    assert client.campaigns is client.v3.campaigns
+    assert not hasattr(client, "v3")
+    assert not hasattr(client.agents, "start")
+    assert not hasattr(client.sessions, "create")
+    assert callable(client.campaigns.create)
     assert not hasattr(DeployedAgent, "start_call")
 
 
@@ -127,9 +128,9 @@ def test_reject_empty_identifiers_and_required_etag():
     client = make_client(lambda _: pytest.fail("request must not be sent"))
     for kwargs in ({"agent_id": ""}, {"agent_id": "  "}, {"agent_id": "."}, {"agent_id": ".."}, {"agent_id": "a", "appid": ""}):
         with pytest.raises(ValueError):
-            client.v3.agents.get(**kwargs)
+            client.agents.get(**kwargs)
     with pytest.raises(TypeError):
-        client.v3.agents.update(agent_id="a", instructions="x")
+        client.agents.update(agent_id="a", instructions="x")
 
 
 def test_no_write_retries_and_latest_conflict():
@@ -139,7 +140,7 @@ def test_no_write_retries_and_latest_conflict():
         return httpx.Response(412 if request.method == "PATCH" else 200, json={"agent_id": "a"}, headers={"Agora-Request-Id": "trace"})
     client = make_client(handler)
     with pytest.raises(PreconditionFailedError) as exc:
-        client.v3.agents.update(agent_id="a", if_match='"old"', instructions="x", request_options={"max_retries": 3})
+        client.agents.update(agent_id="a", if_match='"old"', instructions="x", request_options={"max_retries": 3})
     assert len(calls) == 1
     assert exc.value.headers["agora-request-id"] == "trace"
     assert exc.value.latest() == {"agent_id": "a"}
@@ -155,7 +156,7 @@ async def test_latest_reload_does_not_replay_additional_write_body(async_):
         return httpx.Response(412 if request.method == "PATCH" else 200, json={"agent_id": "a"})
     client = make_client(handler, async_)
     with pytest.raises(PreconditionFailedError) as caught:
-        result = client.v3.agents.update(
+        result = client.agents.update(
             agent_id="a", if_match='"old"', instructions="updated",
             request_options={"additional_body_parameters": {"messages": [{"role": "user", "content": "write-only"}]}},
         )
@@ -179,7 +180,7 @@ def test_nonidempotent_create_is_never_retried(resource, kwargs):
         return httpx.Response(500, json={"detail": "unknown outcome"})
     client = make_client(handler, basic=True)
     with pytest.raises(Exception):
-        getattr(client.v3, resource).create(**kwargs, request_options={"max_retries": 4})
+        getattr(client, resource).create(**kwargs, request_options={"max_retries": 4})
     assert len(calls) == 1
 
 
@@ -190,7 +191,7 @@ def test_cursor_pagination_and_loop_guard():
         cursor = request.url.params.get("cursor")
         return httpx.Response(200, json={"data": {"count": 1, "list": [{"number_id": cursor or "first"}]}, "has_more": not cursor, "next_cursor": "second" if not cursor else None})
     client = make_client(handler, basic=True)
-    assert [x["number_id"] for x in client.v3.numbers.iter_all(limit=1)] == ["first", "second"]
+    assert [x["number_id"] for x in client.numbers.iter_all(limit=1)] == ["first", "second"]
     assert calls[-1].url.params["cursor"] == "second"
 
 
@@ -219,7 +220,7 @@ def test_deploy_mapping_and_immutable_variables():
     assert body["pipeline"]["asr"] == {"vendor": "deepgram", "model": "nova-3", "credential": {"mode": "byok", "fields": {"api_key": "$secrets.prod.dg"}}}
     assert body["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
     assert "variables" not in build_body(base)
-    assert deployed.raw is client.v3.agents
+    assert deployed.raw is client.agents
     assert (deployed.id, deployed.name, deployed.etag) == ("a", "Support", '"1"')
 
 
@@ -396,9 +397,9 @@ async def test_async_cursor_pages_conflict_latest_and_redeploy():
             return httpx.Response(200, json={"agent_id": "a", "agent_name": "Old", "instructions": "remove"}, headers={"ETag": '"v1"'})
         return httpx.Response(200, json={"agent_id": "a", "agent_name": "New"}, headers={"ETag": '"v2"'})
     client = make_client(handler, True)
-    assert [x["agent_session_id"] async for x in client.v3.sessions.iter_all(limit=1)] == ["s1", "s2"]
+    assert [x["agent_session_id"] async for x in client.sessions.iter_all(limit=1)] == ["s1", "s2"]
     with pytest.raises(PreconditionFailedError) as exc:
-        await client.v3.secrets.set_key(name="prod", key="k", value="hidden", if_match='"old"')
+        await client.secrets.set_key(name="prod", key="k", value="hidden", if_match='"old"')
     assert await exc.value.latest() == {"name": "prod"}
     assert calls[-1].url.path.endswith("/secrets/prod")
     deployed = await Agent(client=client).deploy_async(name="New", agent_id="a")
@@ -411,13 +412,13 @@ def test_environment_override_and_shared_token_auth(monkeypatch):
     monkeypatch.setenv("AGORA_AGENTS_V3_BASE_URL", "https://env-stage.example")
     client = Agora(area=Area.US, app_id="project", app_certificate="cert", auth_token="raw-token",
                    httpx_client=httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={}))))
-    client.v3.agents.list()
+    client.agents.list()
     assert calls[-1].url.host == "env-stage.example"
     assert calls[-1].headers["Authorization"] == 'agora token="raw-token"'
     # An explicit option wins, and does not change v2's configured base URL.
     explicit = make_client(lambda r: calls.append(r) or httpx.Response(200, json={}))
     before = explicit._client_wrapper.get_base_url()
-    explicit.v3.agents.list()
+    explicit.agents.list()
     assert calls[-1].url.host == "stage.example"
     assert explicit._client_wrapper.get_base_url() == before
 
@@ -431,8 +432,8 @@ def test_default_auth_token_is_refreshed_per_v3_call(monkeypatch):
     monkeypatch.setattr("agora_agent.v3._transport.generate_convo_ai_token", token)
     client = Agora(area=Area.US, app_id="0" * 32, app_certificate="1" * 32,
                    httpx_client=httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={}))))
-    client.v3.agents.list()
-    client.v3.sessions.list()
+    client.agents.list()
+    client.sessions.list()
     assert [r.headers["Authorization"] for r in calls] == ['agora token="fresh-1"', 'agora token="fresh-2"']
     assert generated[0]["app_id"] == "0" * 32
 
@@ -562,7 +563,7 @@ async def test_conflict_latest_preserves_context_without_write_conditions(async_
         return httpx.Response(200, json={"agent_id": "a"})
     client = make_client(handler, async_client)
     with pytest.raises(PreconditionFailedError) as exc:
-        result = client.v3.agents.update(agent_id="a", if_match='"old"', request_options={"additional_headers": extra})
+        result = client.agents.update(agent_id="a", if_match='"old"', request_options={"additional_headers": extra})
         if async_client:
             await result
     result = exc.value.latest()
@@ -605,8 +606,8 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
             return httpx.Response(200, json=stored, headers={"ETag": '"saved"'})
         return httpx.Response(200, json=stored, headers={"ETag": '"current"'})
     client = make_client(handler, async_, basic=True)
-    assert client.secrets is client.v3.secrets
-    assert client.numbers is client.v3.numbers
+    assert not hasattr(client, "v3")
+    assert callable(client.numbers.get)
     agent = (Agent(client=client)
              .with_stt(DeepgramSTT(api_key="asr-key", model="nova-3"))
              .with_llm(OpenAI(api_key="inline-key", base_url="https://api.openai.com/v1/chat/completions", model="gpt-4o-mini"))
@@ -708,7 +709,7 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
         kwargs["labels"] = {"owner": "test"}
     session = (owner.create_async_session(**kwargs) if async_ and not stored else owner.create_session(**kwargs))
     remote.append("mutation")
-    assert session.raw is client.v3.sessions
+    assert session.raw is client.sessions
     assert session.raw_agent_management is None
     if async_:
         assert await session.start() == "new-session-id"
@@ -1054,7 +1055,7 @@ async def test_default_public_origin_and_signed_token(async_):
     calls = []
     http = (httpx.AsyncClient if async_ else httpx.Client)(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={})))
     client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="0" * 32, app_certificate="1" * 32, httpx_client=http)
-    result = client.v3.agents.list()
+    result = client.agents.list()
     if async_:
         await result
     assert calls[0].url.host == "preview.ai.agora.io"
@@ -1069,7 +1070,7 @@ def test_partial_or_unknown_basic_credentials_rejected(field):
             cls(area=Area.US, app_id="p", app_certificate="c", **{field: "stale"})
     client = make_client(lambda _: pytest.fail("must not send"))
     with pytest.raises(ValueError, match="Basic"):
-        client.v3.agents.list(request_options={field: "stale"})
+        client.agents.list(request_options={field: "stale"})
 
 
 @pytest.mark.parametrize("header,value", [("Authorization", "Basic stale"), ("X-Studio-Region", "us"), ("X-Studio-V2-Gateway-Secret", "secret"), ("X-Consumer-Username", "user")])
@@ -1085,7 +1086,7 @@ def test_forbidden_headers_rejected_in_all_new_transport_layers(header, value):
         else:
             options = {"additional_headers": {header: value}}
         with pytest.raises(ValueError):
-            client.v3.agents.list(request_options=options)
+            client.agents.list(request_options=options)
 
 
 def test_blank_authorization_overrides_rejected_before_request():
@@ -1099,7 +1100,7 @@ def test_blank_authorization_overrides_rejected_before_request():
         else:
             options = {"additional_headers": {"Authorization": ""}}
         with pytest.raises(ValueError):
-            client.v3.agents.list(request_options=options)
+            client.agents.list(request_options=options)
     from agora_agent.client import Agora as GeneratedAgora
     raw = GeneratedAgora(authorization="", httpx_client=httpx.Client(transport=httpx.MockTransport(lambda _: pytest.fail("must not send"))))
     with pytest.raises(ValueError):
@@ -1132,7 +1133,7 @@ async def test_generated_client_requires_effective_token_before_http(async_):
 
 @pytest.mark.parametrize("resource,kwargs", [("secrets", {"name": "s", "secrets": {"k": "v"}}), ("numbers", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}})])
 def test_unsupported_provisioning_idempotency_rejected(resource, kwargs):
-    method = getattr(make_client(lambda _: pytest.fail("must not send")).v3, resource).create
+    method = getattr(make_client(lambda _: pytest.fail("must not send")), resource).create
     with pytest.raises(TypeError):
         method(**kwargs, idempotency_key="old")
     with pytest.raises(ValueError):
@@ -1168,12 +1169,12 @@ def test_builder_labels_map_to_new_session_labels():
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.parametrize("override", ["header", "basic_client", "credentials"])
 @pytest.mark.asyncio
-async def test_legacy_resource_token_policy_at_http_boundary(async_, override):
+async def test_session_resource_token_policy_at_http_boundary(async_, override):
     http = (httpx.AsyncClient if async_ else httpx.Client)(transport=httpx.MockTransport(lambda _: pytest.fail("must not send")), **({"auth": httpx.BasicAuth("id", "secret")} if override == "basic_client" else {}))
     client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="p", app_certificate="c", auth_token="token", httpx_client=http)
     options = {"additional_headers": {"authorization": "Basic stale"}} if override == "header" else {"clientSecret": "old"} if override == "credentials" else {}
     with pytest.raises(ValueError):
-        result = client.agents.get("p", "legacy-id", request_options=options)
+        result = client.sessions.get(agent_session_id="legacy-id", request_options=options)
         if async_:
             await result
 
@@ -1192,7 +1193,7 @@ async def test_campaign_pages_and_conditional_reload(async_):
         second = request.url.params.get("cursor") == "next"
         return httpx.Response(200, json={"data": {"list": [{"campaign_id": "b" if second else "a"}]}, "has_more": not second, "next_cursor": None if second else "next"})
     client = make_client(handler, async_, basic=True)
-    assert client.campaigns is client.v3.campaigns
+    assert callable(client.campaigns.create)
     if async_:
         assert [item["campaign_id"] async for item in client.campaigns.iter_all(limit=1)] == ["a", "b"]
         with pytest.raises(PreconditionFailedError) as caught:
@@ -1217,7 +1218,7 @@ def test_session_schema_limits_reject_before_network(extra):
 @pytest.mark.asyncio
 async def test_session_raw_rollout_normalizes_data_preserves_http_and_replay(async_):
     client = make_client(lambda _: httpx.Response(201, json={"agent_session_id": "s", "created_at": 42, "status": "starting"}, headers={"Idempotent-Replayed": "true"}), async_)
-    result = client.v3.sessions.with_raw_response.start(agent_id="a", transport={"type": "rtc", "channel": "r", "uid": "1", "subscribe_uids": ["2"]}, idempotency_key="same")
+    result = client.sessions.with_raw_response.start(agent_id="a", transport={"type": "rtc", "channel": "r", "uid": "1", "subscribe_uids": ["2"]}, idempotency_key="same")
     raw = await result if async_ else result
     assert raw.data == {"agent_session_id": "s", "create_ts": 42, "status": "STARTING"}
     assert raw.status_code == 201
@@ -1281,7 +1282,7 @@ async def test_lowlevel_telephony_session_transport_union(async_, ephemeral):
         assert request.headers["Idempotency-Key"] == "call-1"
         return httpx.Response(200, json={"agent_session_id": "phone-session", "create_ts": 1, "status": "STARTING"})
     client = make_client(handler, async_, basic=True)
-    method = client.v3.sessions.start_ephemeral if ephemeral else client.v3.sessions.start
+    method = client.sessions.start_ephemeral if ephemeral else client.sessions.start
     result = method(**({"agent": {"instructions": "Help"}} if ephemeral else {"agent_id": "saved"}), transport=transport, idempotency_key="call-1")
     response = await result if async_ else result
     assert response["agent_session_id"] == "phone-session"
@@ -1292,7 +1293,7 @@ async def test_lowlevel_telephony_session_transport_union(async_, ephemeral):
 def test_lowlevel_telephony_rejects_invalid_source_destination_and_policy(transport):
     client = make_client(lambda _: pytest.fail("must not send"))
     with pytest.raises(ValueError):
-        client.v3.sessions.start(agent_id="a", transport=transport)
+        client.sessions.start(agent_id="a", transport=transport)
 
 
 @pytest.mark.parametrize("vendor", ["sensetime", "spatius"])
@@ -1342,7 +1343,7 @@ async def test_blank_base_url_values_mean_unset(monkeypatch, async_, option, env
     calls = []
     client = make_client(lambda r: calls.append(r) or httpx.Response(200, json={}), async_)
     client._v3_options = V3Options(base_url=option)
-    result = client.v3.agents.list()
+    result = client.agents.list()
     if async_:
         await result
     assert calls[0].url.host == host
@@ -1355,14 +1356,14 @@ async def test_public_origin_rejects_embedded_credentials(async_, origin):
     client = make_client(lambda _: pytest.fail("must not send"), async_)
     client._v3_options = V3Options(base_url=origin)
     with pytest.raises(ValueError, match="origin"):
-        result = client.v3.agents.list()
+        result = client.agents.list()
         if async_:
             await result
 
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_advertised_app_credentials_sign_raw_legacy_reads_each_call(async_, monkeypatch):
+async def test_advertised_app_credentials_sign_raw_session_reads_each_call(async_, monkeypatch):
     calls = []
     tokens = []
     def sign(**kwargs):
@@ -1370,15 +1371,15 @@ async def test_advertised_app_credentials_sign_raw_legacy_reads_each_call(async_
         token = "fresh-" + str(len(tokens))
         tokens.append(token)
         return token
-    monkeypatch.setattr("agora_agent.pool_client.generate_convo_ai_token", sign)
+    monkeypatch.setattr("agora_agent.v3._transport.generate_convo_ai_token", sign)
     http = (httpx.AsyncClient if async_ else httpx.Client)(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={"agent_id": "legacy", "status": "RUNNING"})))
     client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="app", app_certificate="certificate", httpx_client=http)
     for _ in range(2):
-        result = client.agents.get("app", "legacy")
+        result = client.sessions.get(agent_session_id="legacy")
         if async_:
             await result
-    assert len(calls) == 2
-    assert all(r.headers["Authorization"].startswith("agora token=fresh-") for r in calls)
+    assert len(tokens) == len(calls) == 2
+    assert all(r.headers["Authorization"].startswith('agora token="fresh-') for r in calls)
     assert calls[0].headers["Authorization"] != calls[1].headers["Authorization"]
 
 
@@ -1412,9 +1413,9 @@ def test_new_session_geofence_invalid_combinations_reject_locally(fence):
 async def test_duplicate_authorization_values_never_allow_hidden_basic(async_):
     client = make_client(lambda _: pytest.fail("must not send"), async_)
     headers = httpx.Headers([("Authorization", "agora token=valid"), ("Authorization", "Basic hidden")])
-    for resource in (client.v3.agents, client.agents):
+    for resource in (client.agents, client.agents):
         with pytest.raises(ValueError, match="token"):
-            result = (resource.get(agent_id="a", request_options={"additional_headers": headers}) if resource is client.v3.agents else resource.get("p", "legacy", request_options={"additional_headers": headers}))
+            result = (resource.get(agent_id="a", request_options={"additional_headers": headers}) if resource is client.agents else resource.get("p", "legacy", request_options={"additional_headers": headers}))
             if async_:
                 await result
 
@@ -1425,14 +1426,14 @@ async def test_prebuilt_rest_token_needs_no_app_certificate(async_):
     calls = []
     http = (httpx.AsyncClient if async_ else httpx.Client)(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={"agent_id": "legacy", "status": "RUNNING"})))
     client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="project", auth_token="existing-token", httpx_client=http)
-    result = client.agents.get("project", "legacy")
+    result = client.sessions.get(agent_session_id="legacy")
     if async_:
         await result
-    result = client.v3.agents.list()
+    result = client.agents.list()
     if async_:
         await result
     assert len(calls) == 2
-    assert calls[0].headers["Authorization"] == "agora token=existing-token"
+    assert calls[0].headers["Authorization"] == 'agora token="existing-token"'
     assert calls[1].headers["Authorization"] == 'agora token="existing-token"'
     assert client.app_certificate is None
 
@@ -1450,7 +1451,7 @@ async def test_duplicate_auth_in_resource_header_overrides_is_rejected(async_):
     client = make_client(lambda _: pytest.fail("must not send"), async_)
     client._v3_options = V3Options(headers=httpx.Headers([("Authorization", "agora token=good"), ("Authorization", "Basic hidden")]))
     with pytest.raises(ValueError, match="token"):
-        result = client.v3.agents.list()
+        result = client.agents.list()
         if async_:
             await result
 
@@ -1472,7 +1473,7 @@ async def test_latest_strips_global_and_http_client_write_conditions_without_mut
     http = (httpx.AsyncClient if async_ else httpx.Client)(headers=defaults, transport=httpx.MockTransport(handler))
     client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="p", auth_token="token", httpx_client=http, headers={"If-Match": "sdk-default", "X-SDK-Context": "kept"}, v3=V3Options(headers={"If-None-Match": "v3-default", "X-V3-Context": "kept"}))
     with pytest.raises(PreconditionFailedError) as caught:
-        result = client.v3.agents.update(agent_id="a", if_match="explicit", instructions="next")
+        result = client.agents.update(agent_id="a", if_match="explicit", instructions="next")
         if async_:
             await result
     latest = await caught.value.latest() if async_ else caught.value.latest()
@@ -1514,7 +1515,7 @@ async def test_stop_preserves_nonobject_409_api_error(async_, payload):
 async def test_subscriber_zero_rejected_even_when_agent_zero_is_allowed(async_, agent_uid, subscriber_uid):
     client = make_client(lambda _: pytest.fail("must not send"), async_)
     with pytest.raises(ValueError, match="subscribe_uids"):
-        result = client.v3.sessions.start(agent_id="a", transport={"type": "rtc", "channel": "r", "uid": agent_uid, "subscribe_uids": [subscriber_uid]})
+        result = client.sessions.start(agent_id="a", transport={"type": "rtc", "channel": "r", "uid": agent_uid, "subscribe_uids": [subscriber_uid]})
         if async_:
             await result
 
@@ -1533,7 +1534,7 @@ async def test_subscriber_zero_rejected_even_when_agent_zero_is_allowed(async_, 
 async def test_explicit_blank_idempotency_key_rejected_before_http(async_, key, resource, method, kwargs):
     client = make_client(lambda _: pytest.fail("must not send"), async_, basic=True)
     with pytest.raises(ValueError, match="Idempotency-Key"):
-        result = getattr(getattr(client.v3, resource), method)(**kwargs, idempotency_key=key)
+        result = getattr(getattr(client, resource), method)(**kwargs, idempotency_key=key)
         if async_:
             await result
 

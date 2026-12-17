@@ -12,10 +12,10 @@ When the API returns a non-success status code (4xx or 5xx response), a subclass
 from agora_agent.core.api_error import ApiError
 
 try:
-    client.agents.start(...)
+    client.sessions.start(...)
 except ApiError as e:
     print(e.status_code)
     print(e.body)
 ```
 
-Use this for both the agentkit layer (e.g. `session.start()`) and direct client calls (`client.agents.start(...)`).
+Use this for both the agentkit layer (e.g. `session.start()`) and direct client calls (`client.sessions.start(...)`).

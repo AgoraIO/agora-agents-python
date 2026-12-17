@@ -120,18 +120,18 @@ def test_error_classes_are_exported_from_v3_and_package_root():
 @pytest.mark.parametrize(
     "call",
     [
-        lambda c: c.v3.agents.get(agent_id=""),
-        lambda c: c.v3.agents.get(agent_id=".."),
-        lambda c: c.v3.agents.create(agent_name=""),
-        lambda c: c.v3.secrets.create(
+        lambda c: c.agents.get(agent_id=""),
+        lambda c: c.agents.get(agent_id=".."),
+        lambda c: c.agents.create(agent_name=""),
+        lambda c: c.secrets.create(
             name="prod", secrets={"k": "v"}, request_options={"additional_headers": {"Idempotency-Key": "k"}}
         ),
-        lambda c: c.v3.sessions.get(
+        lambda c: c.sessions.get(
             agent_session_id="s", request_options={"additional_headers": {"Idempotency-Key": "bad key"}}
         ),
-        lambda c: c.v3.agents.list(request_options={"customer_secret": "nope"}),
-        lambda c: c.v3.sessions.stop(agent_session_id="s", request_options={"additional_body_parameters": {"x": 1}}),
-        lambda c: c.v3.sessions.start(
+        lambda c: c.agents.list(request_options={"customer_secret": "nope"}),
+        lambda c: c.sessions.stop(agent_session_id="s", request_options={"additional_body_parameters": {"x": 1}}),
+        lambda c: c.sessions.start(
             agent_id="a", transport={"type": "rtc", "channel": "room", "subscribe_uids": ["*"]}
         ),
     ],
@@ -150,7 +150,7 @@ async def test_validation_errors_are_raised_before_http(async_, call):
 async def test_backward_compatible_except_value_error(async_):
     client = make_client(never, async_)
     try:
-        await run(client.v3.agents.get(agent_id=""), async_)
+        await run(client.agents.get(agent_id=""), async_)
     except ValueError as error:
         assert type(error) is V3ValidationError
     else:
@@ -162,7 +162,7 @@ async def test_backward_compatible_except_value_error(async_):
 async def test_unknown_keyword_arguments_stay_type_errors(async_):
     client = make_client(never, async_)
     with pytest.raises(TypeError) as caught:
-        client.v3.agents.get(agent_idd="a")
+        client.agents.get(agent_idd="a")
     assert not isinstance(caught.value, AgoraV3Error)
 
 
@@ -212,7 +212,7 @@ def test_v2_shared_message_shortcut_keeps_plain_value_error():
 async def test_invalid_base_url_is_configuration_error(async_, origin):
     client = make_client(never, async_, v3_options=V3Options(base_url=origin))
     with pytest.raises(V3ConfigurationError, match="origin") as caught:
-        await run(client.v3.agents.list(), async_)
+        await run(client.agents.list(), async_)
     assert isinstance(caught.value, ValueError)
     assert not isinstance(caught.value, V3ValidationError)
     assert "pass" not in str(caught.value)
@@ -224,7 +224,7 @@ async def test_invalid_environment_origin_is_configuration_error(async_, monkeyp
     monkeypatch.setenv("AGORA_AGENTS_V3_BASE_URL", "https://preview.ai.agora.io?debug=1")
     client = make_client(never, async_, v3_options=V3Options())
     with pytest.raises(V3ConfigurationError):
-        await run(client.v3.agents.list(), async_)
+        await run(client.agents.list(), async_)
 
 
 @pytest.mark.parametrize("async_", [False, True])
@@ -233,7 +233,7 @@ async def test_internal_option_headers_are_configuration_errors(async_):
     options = V3Options(base_url="https://stage.example", headers={"X-Studio-Region": "us"})
     client = make_client(never, async_, v3_options=options)
     with pytest.raises(V3ConfigurationError, match="Internal") as caught:
-        await run(client.v3.agents.list(), async_)
+        await run(client.agents.list(), async_)
     assert isinstance(caught.value.__cause__, ValueError)
 
 
@@ -242,7 +242,7 @@ async def test_internal_option_headers_are_configuration_errors(async_):
 async def test_httpx_client_auth_is_configuration_error(async_):
     client = make_client(never, async_, auth=httpx.BasicAuth("user", "pass"))
     with pytest.raises(V3ConfigurationError, match="httpx auth"):
-        await run(client.v3.agents.list(), async_)
+        await run(client.agents.list(), async_)
 
 
 # --- connection and timeout ----------------------------------------------------
@@ -254,7 +254,7 @@ async def test_httpx_client_auth_is_configuration_error(async_):
 async def test_transport_failures_are_connection_errors_with_cause(async_, exc_type):
     client = make_client(raising(exc_type, "connection reset"), async_)
     with pytest.raises(V3ConnectionError) as caught:
-        await run(client.v3.agents.get(agent_id="a"), async_)
+        await run(client.agents.get(agent_id="a"), async_)
     error = caught.value
     assert type(error) is V3ConnectionError
     assert isinstance(error, ConnectionError) and isinstance(error, AgoraV3Error)
@@ -270,7 +270,7 @@ async def test_transport_failures_are_connection_errors_with_cause(async_, exc_t
 async def test_timeouts_are_connection_subtype_and_builtin_timeout(async_, exc_type):
     client = make_client(raising(exc_type, "timed out"), async_)
     with pytest.raises(V3TimeoutError) as caught:
-        await run(client.v3.agents.create(agent_name="Support"), async_)
+        await run(client.agents.create(agent_name="Support"), async_)
     error = caught.value
     assert isinstance(error, V3ConnectionError)
     assert isinstance(error, TimeoutError)
@@ -290,7 +290,7 @@ async def test_connection_errors_are_not_retried_for_writes(async_):
 
     client = make_client(handler, async_)
     with pytest.raises(V3ConnectionError):
-        await run(client.v3.agents.create(agent_name="Support", request_options={"max_retries": 3}), async_)
+        await run(client.agents.create(agent_name="Support", request_options={"max_retries": 3}), async_)
     assert len(calls) == 1
 
 
@@ -303,7 +303,7 @@ async def test_api_error_exposes_status_headers_body_detail_reason_request_id(as
     payload = {"reason": "AgentNotFound", "detail": "Agent a does not exist"}
     client = make_client(lambda _: httpx.Response(404, json=payload, headers={"Agora-Request-Id": "req-123"}), async_)
     with pytest.raises(V3ApiError) as caught:
-        await run(client.v3.agents.get(agent_id="a"), async_)
+        await run(client.agents.get(agent_id="a"), async_)
     error = caught.value
     assert type(error) is V3ApiError
     assert error.status_code == 404
@@ -324,13 +324,13 @@ async def test_api_error_with_non_json_and_empty_bodies(async_):
     responses = iter([httpx.Response(502, text="upstream unavailable"), httpx.Response(500)])
     client = make_client(lambda _: next(responses), async_)
     with pytest.raises(V3ApiError) as caught:
-        await run(client.v3.agents.list(), async_)
+        await run(client.agents.list(), async_)
     assert caught.value.body == "upstream unavailable"
     assert caught.value.raw_body == b"upstream unavailable"
     assert caught.value.detail is None and caught.value.reason is None and caught.value.request_id is None
     assert str(caught.value) == "v3 request failed with status 502: upstream unavailable"
     with pytest.raises(V3ApiError) as caught:
-        await run(client.v3.agents.list(), async_)
+        await run(client.agents.list(), async_)
     assert caught.value.body is None and caught.value.raw_body == b""
     assert str(caught.value) == "v3 request failed with status 500"
 
@@ -340,7 +340,7 @@ async def test_api_error_with_non_json_and_empty_bodies(async_):
 async def test_backward_compatible_except_api_error(async_):
     client = make_client(lambda _: httpx.Response(409, json={"reason": "TaskConflict", "detail": "busy"}), async_)
     try:
-        await run(client.v3.sessions.stop(agent_session_id="s"), async_)
+        await run(client.sessions.stop(agent_session_id="s"), async_)
     except ApiError as error:
         assert isinstance(error, V3ApiError)
         assert error.status_code == 409 and error.body["reason"] == "TaskConflict"
@@ -361,7 +361,7 @@ async def test_precondition_failed_is_api_subtype_and_keeps_latest(async_):
     client = make_client(handler, async_)
     for expected in (PreconditionFailedError, V3ApiError, ApiError, AgoraV3Error):
         with pytest.raises(expected) as caught:
-            await run(client.v3.agents.update(agent_id="a", if_match='"old"', instructions="x"), async_)
+            await run(client.agents.update(agent_id="a", if_match='"old"', instructions="x"), async_)
     error = caught.value
     assert type(error) is PreconditionFailedError
     assert (error.status_code, error.reason, error.detail, error.request_id) == (
@@ -436,10 +436,10 @@ async def test_repeated_pagination_cursor_is_api_contract_error(async_):
     pages = []
     with pytest.raises(V3ApiError) as caught:
         if async_:
-            async for item in client.v3.agents.iter_pages():
+            async for item in client.agents.iter_pages():
                 pages.append(item)
         else:
-            for item in client.v3.agents.iter_pages():
+            for item in client.agents.iter_pages():
                 pages.append(item)
     assert len(pages) == 2  # The repeated cursor is detected on the second page.
     assert_contract_violation(caught.value, 200, "Invalid or repeated v3 pagination cursor")
@@ -454,10 +454,10 @@ async def test_missing_pagination_cursor_is_api_contract_error(async_):
     client = make_client(lambda _: httpx.Response(200, json=page, headers={"Agora-Request-Id": "req-2xx"}), async_, basic=True)
     with pytest.raises(V3ApiError) as caught:
         if async_:
-            async for _ in client.v3.numbers.iter_all():
+            async for _ in client.numbers.iter_all():
                 pass
         else:
-            for _ in client.v3.numbers.iter_all():
+            for _ in client.numbers.iter_all():
                 pass
     assert_contract_violation(caught.value, 200, "Invalid or repeated v3 pagination cursor")
 
@@ -469,7 +469,7 @@ async def test_non_json_success_body_is_api_contract_error(async_):
         lambda _: httpx.Response(201, text="<html>proxy</html>", headers={"Agora-Request-Id": "req-2xx"}), async_
     )
     with pytest.raises(V3ApiError) as caught:
-        await run(client.v3.agents.create(agent_name="Support"), async_)
+        await run(client.agents.create(agent_name="Support"), async_)
     assert_contract_violation(caught.value, 201, "response body is not valid JSON")
     assert caught.value.body == "<html>proxy</html>"
     assert caught.value.raw_body == b"<html>proxy</html>"
@@ -480,7 +480,7 @@ async def test_non_json_success_body_is_api_contract_error(async_):
 @pytest.mark.asyncio
 async def test_empty_success_body_still_returns_none(async_):
     client = make_client(lambda _: httpx.Response(204), async_)
-    assert await run(client.v3.agents.delete(agent_id="a"), async_) is None
+    assert await run(client.agents.delete(agent_id="a"), async_) is None
 
 
 @pytest.mark.parametrize("async_", [False, True])

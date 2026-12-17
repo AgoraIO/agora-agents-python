@@ -11,7 +11,7 @@ and multimodal flows (MLLM) for real-time audio processing.
 
 Use one `Agent` builder to configure providers, then call `create_ephemeral_session(...).start()` for an explicit Platform session or `create_session(...).start()` for a running session or `save()` for a `SavedAgent`. Async applications use `create_async_ephemeral_session()`, `create_async_session()` and `save_async()`. A saved handle owns `update(config)`, deletion, number assignment/unassignment, and client-side `list_numbers()` scans. Use `client.secrets` and `client.numbers` for provisioning, with explicit `secret_ref()` credentials for saved BYOK agents (inline keys remain valid for ephemeral sessions) and immutable `with_variable()` definitions for saved configurations.
 
-Saving and project provisioning are part of SDK preview `3.0.0a4`. Existing session behavior is preserved. Saved agents and preview ephemeral sessions support cascaded ASR/LLM/TTS only; MLLM remains available for existing inline sessions. See the [daily agent workflow](docs/guides/agent-workflow.md), [persistence transport guide](docs/guides/v3-api-preview.md), and [advanced 32-operation reference](docs/reference/v3.md) for ETags, cursor pagination, session lifecycle, limited token/messages/provider-params updates, and project queries. The shared release contract is available as [openapi.yaml](openapi.yaml). `deploy` / `DeployedAgent` remain compatibility names. Saved handles also create sessions by ID; configurations with secret references or variable definitions start ephemeral sessions. Use `client.campaigns` for typed campaign create/list/get/update/delete/pause/resume/cancel operations. REST authentication supports `auth_token`, tokens signed from App ID/App Certificate, or Basic authentication through `customer_id` and `customer_secret`. Internal gateway headers remain unsupported. The new default origin is `https://preview.ai.agora.io`, with `/conversational-ai/v1/projects/{appid}`.
+Saving and project provisioning are part of SDK preview `3.0.0a4`. Saved and inline sessions support cascaded ASR/LLM/TTS. MLLM execution awaits confirmation from engineering. See the [daily agent workflow](docs/guides/agent-workflow.md), [persistence transport guide](docs/guides/v3-api-preview.md), and [advanced 32-operation reference](docs/reference/v3.md) for ETags, cursor pagination, session lifecycle, limited token/messages/provider-params updates, and project queries. The shared release contract is available as [openapi.yaml](openapi.yaml). `deploy` / `DeployedAgent` remain compatibility names. Saved handles also create sessions by ID; configurations with secret references or variable definitions start ephemeral sessions. Use `client.campaigns` for typed campaign create/list/get/update/delete/pause/resume/cancel operations. REST authentication supports `auth_token`, tokens signed from App ID/App Certificate, or Basic authentication through `customer_id` and `customer_secret`. Internal gateway headers remain unsupported. The new default origin is `https://preview.ai.agora.io`, with `/conversational-ai/v1/projects/{appid}`.
 
 ## Install
 
@@ -191,6 +191,8 @@ If you want to bring your own vendor credentials instead of using Agora-managed 
 
 ## MLLM (Realtime / Multimodal)
 
+The following builder example cannot run against the current preview.
+
 Use `with_mllm()` for OpenAI Realtime, Gemini Live, Vertex AI, or xAI Grok. No STT, LLM, or TTS vendor is needed when MLLM mode is enabled.
 
 ```python
@@ -255,7 +257,7 @@ will be thrown.
 from agora_agent.core.api_error import ApiError
 
 try:
-    client.agents.start(...)
+    client.sessions.start(...)
 except ApiError as e:
     print(e.status_code)
     print(e.body)
@@ -263,59 +265,12 @@ except ApiError as e:
 
 ## Pagination
 
-Paginated requests will return a `SyncPager` or `AsyncPager`, which can be used as generators for the returned object.
-
 ```python
-from agora_agent import Agora, Area
+for agent in client.agents.iter_all(limit=50):
+    print(agent["agent_id"])
 
-client = Agora(
-    area=Area.US,
-    app_id="your-app-id",
-    app_certificate="your-app-certificate",
-)
-response = client.agents.list(
-    appid=client.app_id,
-)
-for item in response:
-    yield item
-# alternatively, you can paginate page-by-page
-for page in response.iter_pages():
-    yield page
-```
-
-```python
-# You can also iterate through pages and access the typed response per page
-pager = client.agents.list(...)
-for page in pager.iter_pages():
-    print(page.response)  # access the typed response for each page
-    for item in page:
-        print(item)
-```
-
-## Advanced
-
-### Access Raw Response Data
-
-The SDK provides access to raw response data, including headers, through the `.with_raw_response` property.
-The `.with_raw_response` property returns a "raw" client that can be used to access the `.headers` and `.data` attributes.
-
-```python
-from agora_agent import Agora
-
-client = Agora(
-    ...,
-)
-response = client.agents.with_raw_response.start(...)
-print(response.headers)  # access the response headers
-print(response.data)  # access the returned object
-pager = client.agents.list(...)
-print(pager.response)  # access the typed response for the first page
-for item in pager:
-    print(item)  # access the returned object(s)
-for page in pager.iter_pages():
-    print(page.response)  # access the typed response for each page
-    for item in page:
-        print(item)  # access the returned object(s)
+# Read the HTTP metadata for an existing session.
+response = client.sessions.with_raw_response.get(agent_session_id=session_id)
 ```
 
 ### Retries
@@ -333,7 +288,7 @@ A request is deemed retryable when any of the following HTTP status codes is ret
 Use the `max_retries` request option to configure this behavior.
 
 ```python
-client.agents.start(..., request_options={
+client.sessions.start(..., request_options={
     "max_retries": 1
 })
 ```
@@ -353,7 +308,7 @@ client = Agora(
 
 
 # Override timeout for a specific method
-client.agents.start(..., request_options={
+client.sessions.start(..., request_options={
     "timeout_in_seconds": 1
 })
 ```

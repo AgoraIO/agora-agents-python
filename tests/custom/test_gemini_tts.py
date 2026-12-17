@@ -77,7 +77,7 @@ def test_sync_lifecycle(model, area, tts_type):
         session.stop()
         assert_requests(requests, model, production_url)
         assert client.get_current_url() == production_url
-        client.agents.get("0" * 32, "agent-1")
+        client.sessions.get(agent_session_id="agent-1")
         assert str(requests[-1].url).startswith(production_url + "/")
         assert "agora-feature" not in requests[-1].headers
 
@@ -113,7 +113,7 @@ async def test_async_lifecycle(model, area, tts_type):
         await session.stop()
         assert_requests(requests, model, production_url)
         assert client.get_current_url() == production_url
-        await client.agents.get("0" * 32, "agent-1")
+        await client.sessions.get(agent_session_id="agent-1")
         assert str(requests[-1].url).startswith(production_url + "/")
         assert "agora-feature" not in requests[-1].headers
 
@@ -173,7 +173,7 @@ def test_production_raw_calls_preserve_per_call_headers():
             assert str(req.url).startswith(client.get_current_url() + "/")
         assert requests[-1].headers["x-request"] == "preserved"
         assert headers == {"x-request": "preserved"}
-        client.agents.get("0" * 32, "agent-1")
+        client.sessions.get(agent_session_id="agent-1")
         assert not str(requests[-1].url).startswith(PREVIEW_API_BASE_URL)
         assert requests[-1].headers["x-custom"] == "caller-value"
 
@@ -196,7 +196,7 @@ async def test_async_production_raw_calls_preserve_per_call_headers():
             assert "agora-feature" not in req.headers
             assert str(req.url).startswith(client.get_current_url() + "/")
         assert requests[-1].headers["x-request"] == "preserved"
-        await client.agents.get("0" * 32, "agent-1")
+        await client.sessions.get(agent_session_id="agent-1")
         assert not str(requests[-1].url).startswith(PREVIEW_API_BASE_URL)
         assert requests[-1].headers["x-custom"] == "caller-value"
 

@@ -39,7 +39,7 @@ async def test_basic_auth_on_low_level_and_agentkit_sessions(async_, with_certif
         assert request.headers["Authorization"] == BASIC
         if request.url.path.endswith("/agents/saved"):
             return httpx.Response(200, json={"agent_id": "saved", "agent_name": "Support"}, headers={"ETag": '"1"'})
-        return httpx.Response(200, json={"agent_id": "legacy", "agent_session_id": "session", "status": "RUNNING", "create_ts": 1})
+        return httpx.Response(200, json={"agent_id": "inline", "agent_session_id": "session", "status": "RUNNING", "create_ts": 1})
 
     http = (httpx.AsyncClient if async_ else httpx.Client)(transport=httpx.MockTransport(handler))
     client = (AsyncAgora if async_ else Agora)(
@@ -47,26 +47,24 @@ async def test_basic_auth_on_low_level_and_agentkit_sessions(async_, with_certif
         customer_id="customer", customer_secret="secret:with-colon", httpx_client=http,
     )
     assert client.auth_mode == "basic"
-    for result in (client.agents.get("a" * 32, "legacy"), client.v3.sessions.list()):
+    for result in (client.sessions.get(agent_session_id="inline"), client.sessions.list()):
         if async_:
             await result
     saved = await AsyncSavedAgent.get(client, "saved") if async_ else SavedAgent.get(client, "saved")
     agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini")).with_tts(OpenAITTS(model="tts-1", voice="alloy"))
     ephemeral = agent.create_async_ephemeral_session if async_ else agent.create_ephemeral_session
-    legacy = agent.create_async_session if async_ else agent.create_session
-    for create in (saved.create_session, ephemeral, legacy):
-        # Legacy RTC needs a supplied token without a certificate; Platform RTC
-        # can leave provisioning to the server. REST auth remains Basic either way.
-        options = {"token": "provided-rtc"} if create == legacy and not with_certificate else {}
+    inline = agent.create_async_session if async_ else agent.create_session
+    for create in (saved.create_session, ephemeral, inline):
+        options = {"token": "provided-rtc"} if create == inline and not with_certificate else {}
         session = create(channel="room", agent_uid="123", remote_uids=["2"], **options)
         result = session.start()
         if async_:
             await result
         body = json.loads(requests[-1].content)
-        rtc = body.get("transport", body.get("properties", {})).get("token")
+        rtc = body["transport"].get("token")
         if with_certificate:
             assert decode_token(rtc)[2][9] == ({}, [])
-        elif create != legacy:
+        elif create != inline:
             assert rtc is None
         else:
             assert rtc == "provided-rtc"
@@ -85,11 +83,11 @@ async def test_basic_auth_on_low_level_and_agentkit_sessions(async_, with_certif
 async def test_explicit_basic_header_override_reaches_both_resource_families(async_):
     requests = []
     http = (httpx.AsyncClient if async_ else httpx.Client)(transport=httpx.MockTransport(
-        lambda request: requests.append(request) or httpx.Response(200, json={"agent_id": "legacy", "status": "RUNNING"})
+        lambda request: requests.append(request) or httpx.Response(200, json={"agent_id": "inline", "status": "RUNNING"})
     ))
     client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="project", auth_token="provided-token", httpx_client=http)
     options = {"additional_headers": {"authorization": BASIC}}
-    for result in (client.agents.get("project", "legacy", request_options=options), client.v3.sessions.list(request_options=options)):
+    for result in (client.sessions.get(agent_session_id="inline", request_options=options), client.sessions.list(request_options=options)):
         if async_:
             await result
     assert len(requests) == 2 and all(request.headers["Authorization"] == BASIC for request in requests)
@@ -111,7 +109,7 @@ async def test_v3_basic_override_is_case_insensitive_with_app_credentials(async_
         area=Area.US, app_id="a" * 32, app_certificate="b" * 32,
         v3=V3Options(headers={name: BASIC}), httpx_client=http,
     )
-    result = client.v3.sessions.list()
+    result = client.sessions.list()
     if async_:
         await result
     assert len(requests) == 1

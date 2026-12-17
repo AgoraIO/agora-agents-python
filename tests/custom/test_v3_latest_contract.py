@@ -102,7 +102,7 @@ async def test_latest_campaign_number_policy_and_retention(async_):
 def test_idempotency_key_exact_contract(key):
     client = make_client(lambda _: pytest.fail("must not send"))
     with pytest.raises(ValueError):
-        client.v3.sessions.start(agent_id="a", transport={"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}, idempotency_key=key)
+        client.sessions.start(agent_id="a", transport={"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}, idempotency_key=key)
     with pytest.raises(ValueError):
         Agent(client=client).create_session(channel="r", remote_uids=["2"], idempotency_key=key)
 
@@ -123,7 +123,7 @@ def test_shared_snapshot_and_public_saved_reference_only():
     assert (root / "openapi.json").read_bytes() == (root / "src/agora_agent/v3/openapi.json").read_bytes()
     client = make_client(lambda _: pytest.fail("must not send"))
     with pytest.raises(ValueError):
-        client.v3.agents.create(agent_name="unsafe", pipeline={"mode": "cascaded", "llm": {"credential": {"mode": "byok", "fields": {"api_key": "inline"}}}})
+        client.agents.create(agent_name="unsafe", pipeline={"mode": "cascaded", "llm": {"credential": {"mode": "byok", "fields": {"api_key": "inline"}}}})
     with pytest.raises(ValueError):
         secret_ref("old-hyphen", "key")
     body = build_body(Agent(client=client).with_llm(OpenAI(api_key=secret_ref("prod", "key"), model="gpt-4o-mini", base_url="https://api.openai.com/v1/chat/completions")), "safe")
@@ -186,14 +186,14 @@ async def test_semantic_start_of_speech_sent_and_out_of_range_rejected_before_ne
         return httpx.Response(200, json={"agent_id": "a", "agent_name": "x"})
     client = make_client(handler, async_)
     start = {"type": "semantic", "interrupt_duration_ms": 200, "prefix_padding_ms": 1000}
-    result = client.v3.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": start}})
+    result = client.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": start}})
     if async_:
         await result
     assert json.loads(requests[-1].content)["pipeline"]["turn_detection"]["start_of_speech"] == start
     for invalid in ({"interrupt_duration_ms": 100}, {"prefix_padding_ms": 6000}):
         count = len(requests)
         with pytest.raises(ValueError, match="outside its supported range|does not match"):
-            result = client.v3.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": {"type": "semantic", **invalid}}})
+            result = client.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": {"type": "semantic", **invalid}}})
             if async_:
                 await result
         assert len(requests) == count
@@ -204,7 +204,7 @@ async def test_semantic_start_of_speech_sent_and_out_of_range_rejected_before_ne
 async def test_no_body_operations_do_not_accept_hidden_write_body(async_):
     client = make_client(lambda _: pytest.fail("must not send"), async_)
     with pytest.raises(ValueError, match="request body"):
-        result = client.v3.sessions.stop(agent_session_id="s", request_options={"additional_body_parameters": {"unsupported": True}})
+        result = client.sessions.stop(agent_session_id="s", request_options={"additional_body_parameters": {"unsupported": True}})
         if async_:
             await result
 
@@ -272,15 +272,15 @@ async def test_preview_rejects_mllm_before_network(async_):
         with pytest.raises(UnsupportedFieldError, match="realtime pipelines are not supported"):
             create(channel="r", remote_uids=["2"], **options)
     for pipeline in ({"mode": "realtime"}, {"mode": "cascaded", "mllm": {}}, {"mllm": None}):
-        for method, kwargs in ((client.v3.agents.create, {"agent_name": "realtime", "pipeline": pipeline}),
-                               (client.v3.agents.update, {"agent_id": "a", "if_match": '"e"', "pipeline": pipeline}),
-                               (client.v3.sessions.start_ephemeral, {"agent": {"pipeline": pipeline}, "transport": {"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}})):
+        for method, kwargs in ((client.agents.create, {"agent_name": "realtime", "pipeline": pipeline}),
+                               (client.agents.update, {"agent_id": "a", "if_match": '"e"', "pipeline": pipeline}),
+                               (client.sessions.start_ephemeral, {"agent": {"pipeline": pipeline}, "transport": {"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}})):
             with pytest.raises(ValueError):
                 result = method(**kwargs)
                 if async_:
                     await result
     with pytest.raises(ValueError):
-        result = client.v3.sessions.update(agent_session_id="s", agent={"overrides": {"pipeline": {"mllm": {"params": {}}}}})
+        result = client.sessions.update(agent_session_id="s", agent={"overrides": {"pipeline": {"mllm": {"params": {}}}}})
         if async_:
             await result
 

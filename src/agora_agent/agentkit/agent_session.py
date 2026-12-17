@@ -183,7 +183,7 @@ class _AgentSessionBase:
         Use this to access any new endpoints that Fern generates without
         waiting for agentkit method updates.
         """
-        return self._client.v3.sessions if self._session_backend is not None else self._agents
+        return self._client.sessions if self._session_backend is not None else self._agents
 
     @property
     def raw_agent_management(self) -> typing.Any:
@@ -621,7 +621,7 @@ class AgentSession(_AgentSessionBase):
             self._agent_id = None
             self._status = "starting"
             try:
-                resource = self._client.v3.sessions
+                resource = self._client.sessions
                 raw_resource = resource.with_raw_response
                 method = raw_resource.start if self._session_backend["stored"] else raw_resource.start_ephemeral
                 from .session_backend import prepare_start_body
@@ -738,7 +738,7 @@ class AgentSession(_AgentSessionBase):
             self._v3_transition_pending = True
             self._status = "stopping"
             try:
-                self._client.v3.sessions.stop(agent_session_id=self._agent_id)
+                self._client.sessions.stop(agent_session_id=self._agent_id)
             except BaseException as error:
                 if getattr(error, "status_code", None) == 409:
                     error_body = getattr(error, "body", None)
@@ -897,7 +897,7 @@ class AgentSession(_AgentSessionBase):
             if self._status != "running" or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
-            self._client.v3.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
+            self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot update in {self._status} state")
@@ -932,7 +932,7 @@ class AgentSession(_AgentSessionBase):
             revision = self._v3_state_revision
             session_id = self._agent_id
             transition_pending = self._v3_transition_pending
-            response = self._client.v3.sessions.get(agent_session_id=session_id)
+            response = self._client.sessions.get(agent_session_id=session_id)
             if revision == self._v3_state_revision and session_id == self._agent_id and not transition_pending and not self._v3_transition_pending:
                 self._status = "error" if str(response["status"]).upper() == "FAILED" else str(response["status"]).lower()
             return response
@@ -1093,7 +1093,7 @@ class AsyncAgentSession(_AgentSessionBase):
             self._agent_id = None
             self._status = "starting"
             try:
-                resource = self._client.v3.sessions
+                resource = self._client.sessions
                 raw_resource = resource.with_raw_response
                 method = raw_resource.start if self._session_backend["stored"] else raw_resource.start_ephemeral
                 from .session_backend import prepare_start_body
@@ -1210,7 +1210,7 @@ class AsyncAgentSession(_AgentSessionBase):
             self._v3_transition_pending = True
             self._status = "stopping"
             try:
-                await self._client.v3.sessions.stop(agent_session_id=self._agent_id)
+                await self._client.sessions.stop(agent_session_id=self._agent_id)
             except BaseException as error:
                 if getattr(error, "status_code", None) == 409:
                     error_body = getattr(error, "body", None)
@@ -1369,7 +1369,7 @@ class AsyncAgentSession(_AgentSessionBase):
             if self._status != "running" or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
-            await self._client.v3.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
+            await self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot update in {self._status} state")
@@ -1404,7 +1404,7 @@ class AsyncAgentSession(_AgentSessionBase):
             revision = self._v3_state_revision
             session_id = self._agent_id
             transition_pending = self._v3_transition_pending
-            response = await self._client.v3.sessions.get(agent_session_id=session_id)
+            response = await self._client.sessions.get(agent_session_id=session_id)
             if revision == self._v3_state_revision and session_id == self._agent_id and not transition_pending and not self._v3_transition_pending:
                 self._status = "error" if str(response["status"]).upper() == "FAILED" else str(response["status"]).lower()
             return response
