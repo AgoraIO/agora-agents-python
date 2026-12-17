@@ -35,7 +35,6 @@ agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_in
 | `pipeline_id` | `str` | No | Published AI Studio pipeline ID used as this agent's base configuration |
 | `instructions` | `str` | No | Set the agent’s behavioral instructions. |
 | `greeting` | `str` | No | Text spoken when a participant joins. |
-| `max_history` | `int` | No | Deprecated. Use LLM vendor `max_history` instead. |
 | `turn_detection` | `TurnDetectionConfig` | No | Turn detection settings |
 | `sal` | `SalConfig` | No | SAL (Speech Activity Level) configuration |
 | `advanced_features` | `Dict[str, Any]` | No | Advanced features (e.g., `{'enable_rtm': True}`) |
@@ -71,7 +70,6 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 | `with_sal(config)` | `SalConfig` | Set SAL configuration |
 | `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |
 | `with_parameters(parameters)` | `SessionParams` | Set session parameters |
-| `with_max_history(max_history)` | `int` | Deprecated. Use LLM vendor `max_history` instead. |
 | `with_geofence(geofence)` | `GeofenceConfig` | Set geofence configuration |
 | `with_labels(labels)` | `Dict[str, str]` | Set custom labels |
 | `with_rtc(rtc)` | `RtcConfig` | Set RTC configuration |
@@ -168,7 +166,6 @@ See [Avatar Integration](../guides/avatars.md) for details.
 |---|---|---|
 | `agent.instructions` | `Optional[str]` | System prompt |
 | `agent.greeting` | `Optional[str]` | Greeting message |
-| `agent.max_history` | `Optional[int]` | Max conversation history length |
 | `agent.llm` | `Optional[Dict]` | LLM configuration dict |
 | `agent.tts` | `Optional[Dict]` | TTS configuration dict |
 | `agent.stt` | `Optional[Dict]` | STT configuration dict |

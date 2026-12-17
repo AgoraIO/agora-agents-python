@@ -155,7 +155,7 @@ def test_enable_rtm_preserves_explicit_data_channel():
     assert properties.parameters.data_channel == "datastream"
 
 
-def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
+def test_vendor_history_and_failure_message_preserve_agent_greeting():
     agent = (
         Agent(test_client())
         .with_llm(
@@ -167,7 +167,6 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         )
         .with_tts(ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1"))
         .with_greeting("agent greeting")
-        .with_max_history(2)
     )
 
     properties = agent.to_properties(
@@ -211,7 +210,6 @@ def test_with_mllm_removes_deprecated_advanced_features_enable_mllm():
             test_client(),
             advanced_features={"enable_mllm": True, "enable_rtm": True},
             greeting="hello from agent",
-            max_history=5,
         )
         .with_mllm(OpenAIRealtime(api_key="openai-key", failure_message="try again"))
         .to_properties(

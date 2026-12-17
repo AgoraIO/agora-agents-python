@@ -142,7 +142,7 @@ def test_avatar_uid_matching_agent_uid_warns():
     assert any("matches agent_rtc_uid" in warning for warning in warnings)
 
 
-def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
+def test_vendor_history_and_failure_message_preserve_agent_greeting():
     agent = (
         Agent(test_client())
         .with_llm(
@@ -154,7 +154,6 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         )
         .with_tts(ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1"))
         .with_greeting("agent greeting")
-        .with_max_history(2)
     )
     session = _session(agent)
 
@@ -174,7 +173,6 @@ def test_session_start_properties_applies_mllm_agent_level_defaults():
         Agent(test_client())
         .with_mllm(OpenAIRealtime(api_key="mllm-key"))
         .with_greeting("agent greeting")
-        .with_max_history(2)
     )
     session = _session(agent)
 
@@ -199,7 +197,6 @@ def test_session_start_properties_preserves_mllm_vendor_defaults():
             )
         )
         .with_greeting("agent greeting")
-        .with_max_history(2)
     )
     session = _session(agent)
 

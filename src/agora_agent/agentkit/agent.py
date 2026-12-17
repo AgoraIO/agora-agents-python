@@ -539,7 +539,6 @@ class Agent:
         advanced_features: typing.Optional[AdvancedFeatures] = None,
         parameters: typing.Optional[typing.Union[SessionParams, SessionParamsInput]] = None,
         greeting: typing.Optional[str] = None,
-        max_history: typing.Optional[int] = None,
         geofence: typing.Optional[GeofenceConfig] = None,
         labels: typing.Optional[typing.Dict[str, str]] = None,
         rtc: typing.Optional[RtcConfig] = None,
@@ -556,7 +555,6 @@ class Agent:
         self._messages = _snapshot_messages(messages) if messages is not None else None
         self._greeting = greeting
         self._greeting_options: typing.Dict[str, typing.Any] = {}
-        self._max_history = max_history
         self._llm: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._tts: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._stt: typing.Optional[typing.Dict[str, typing.Any]] = None
@@ -752,12 +750,6 @@ class Agent:
             )
         return new_agent
 
-    def with_max_history(self, max_history: int) -> "Agent":
-        """Deprecated. Configure max history on the LLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._max_history = max_history
-        return new_agent
-
     def with_geofence(self, geofence: GeofenceConfig) -> "Agent":
         """Returns a new Agent with the specified geofence configuration.
 
@@ -867,10 +859,6 @@ class Agent:
         return self._greeting
 
     @property
-    def max_history(self) -> typing.Optional[int]:
-        return self._max_history
-
-    @property
     def avatar(self) -> typing.Optional[typing.Dict[str, typing.Any]]:
         return self._avatar
 
@@ -914,7 +902,6 @@ class Agent:
             "instructions": self._instructions,
             "messages": self.messages,
             "greeting": self._greeting,
-            "max_history": self._max_history,
             "llm": self._llm,
             "tts": self._tts,
             "stt": self._stt,
@@ -1192,8 +1179,6 @@ class Agent:
                 llm_config["system_messages"] = history
         if not platform and self._greeting is not None and "greeting_message" not in llm_config:
             llm_config["greeting_message"] = self._greeting
-        if self._max_history is not None and "max_history" not in llm_config:
-            llm_config["max_history"] = self._max_history
         return llm_config
 
     def _resolve_asr_config(self, turn_detection_config: TurnDetectionInput) -> typing.Dict[str, typing.Any]:
@@ -1238,7 +1223,6 @@ class Agent:
         new_agent._instructions = self._instructions
         new_agent._messages = self._messages
         new_agent._greeting = self._greeting
-        new_agent._max_history = self._max_history
         new_agent._geofence = self._geofence
         new_agent._labels = self._labels
         new_agent._rtc = self._rtc

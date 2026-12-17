@@ -29,7 +29,7 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | `tools` | `with_tools(enabled=True)` | Enable MCP and inline LLM tool invocation |
 | `parameters` | `with_parameters(params)` | Silence config, farewell config, data channel |
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
-| `max_history` | LLM vendor option | Max conversation turns in LLM context |
+| `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `geofence` | `with_geofence(config)` | Restrict backend server regions |
 | `labels` | `with_labels(labels)` | Custom key-value labels (returned in callbacks) |
 | `rtc` | `with_rtc(config)` | RTC media encryption |

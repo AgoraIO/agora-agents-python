@@ -34,7 +34,6 @@ Agent(
     advanced_features: Optional[Dict[str, Any]] = None,
     parameters: Optional[SessionParams] = None,
     greeting: Optional[str] = None,
-    max_history: Optional[int] = None,
     geofence: Optional[GeofenceConfig] = None,
     labels: Optional[Dict[str, str]] = None,
     rtc: Optional[RtcConfig] = None,
@@ -53,7 +52,6 @@ Agent(
 | `advanced_features` | `Optional[Dict[str, Any]]` | `None` | Advanced features dict (e.g., `{'enable_rtm': True}`) |
 | `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
 | `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
-| `max_history` | `Optional[int]` | `None` | Deprecated. Use LLM vendor `max_history` instead. |
 | `geofence` | `Optional[GeofenceConfig]` | `None` | Regional access restriction |
 | `labels` | `Optional[Dict[str, str]]` | `None` | Custom key-value labels (returned in callbacks) |
 | `rtc` | `Optional[RtcConfig]` | `None` | RTC media encryption |
@@ -186,10 +184,6 @@ Use `SpeakConfig(batch=False)` in the `speak` field to control sentence segmenta
 ### `with_audio_scenario(audio_scenario: ParametersAudioScenario) -> Agent`
 
 Set `parameters.audio_scenario` without replacing existing session parameters.
-
-### `with_max_history(max_history: int) -> Agent`
-
-Deprecated. Configure `max_history` on the LLM vendor instead.
 
 ### `with_geofence(geofence: GeofenceConfig) -> Agent`
 
@@ -344,7 +338,6 @@ to_properties(
 |---|---|---|
 | `instructions` | `Optional[str]` | Deprecated Agent-level system prompt |
 | `greeting` | `Optional[str]` | Agent greeting message |
-| `max_history` | `Optional[int]` | Deprecated Agent-level max history |
 | `llm` | `Optional[Dict[str, Any]]` | LLM config dict (from `to_config()`) |
 | `tts` | `Optional[Dict[str, Any]]` | TTS config dict |
 | `stt` | `Optional[Dict[str, Any]]` | STT config dict |
