@@ -61,11 +61,10 @@ client = Agora(
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant with a visual avatar.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant with a visual avatar.'}],
     ))
     .with_tts(ElevenLabsTTS(
         key='your-elevenlabs-key',
@@ -227,11 +226,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(
         key='your-elevenlabs-key',
@@ -261,11 +259,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 # This raises ValueError at build time
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(
         key='your-elevenlabs-key',

@@ -73,10 +73,9 @@ def start_conversation() -> str:
             model="nova-3",
             language="en",
         )
-    ).with_greeting(GREETING).with_llm(
+    ).with_greeting(GREETING).with_instructions(AGENT_PROMPT).with_llm(
         OpenAI(
             model="gpt-4o-mini",
-            system_messages=[{"role": "system", "content": AGENT_PROMPT}],
             failure_message="Please wait a moment.",
             max_history=50,
             params={
@@ -159,12 +158,11 @@ agent = Agent(client=client, turn_detection={"language": "en-US"}).with_stt(
         model="nova-3",
         language="en",
     )
-).with_greeting(GREETING).with_llm(
+).with_greeting(GREETING).with_instructions(AGENT_PROMPT).with_llm(
     OpenAI(
         api_key=os.environ["OPENAI_API_KEY"],
         base_url="https://api.openai.com/v1/chat/completions",
         model="gpt-4o-mini",
-        system_messages=[{"role": "system", "content": AGENT_PROMPT}],
         max_tokens=1024,
         temperature=0.7,
         top_p=0.95,

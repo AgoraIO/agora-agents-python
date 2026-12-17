@@ -47,7 +47,7 @@ Agent(
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `client` | `Agora` / `AsyncAgora` | — | **Required.** Authenticated client used by `create_session()` and `create_async_session()` |
-| `instructions` | `Optional[str]` | `None` | Deprecated. Use LLM vendor `system_messages` instead. |
+| `instructions` | `Optional[str]` | `None` | Set the agent’s behavioral instructions. |
 | `turn_detection` | `Optional[TurnDetectionConfig]` | `None` | Interaction language and turn detection configuration |
 | `interruption` | `Optional[InterruptionConfig]` | `None` | Unified interruption control configuration |
 | `sal` | `Optional[SalConfig]` | `None` | Speech Activity Level configuration |
@@ -154,7 +154,7 @@ Configure unified interruption behavior using the top-level `interruption` objec
 
 ### `with_instructions(instructions: str) -> Agent`
 
-Deprecated. Configure `system_messages` on the LLM vendor instead.
+Set the agent’s behavioral instructions.
 
 ### `with_greeting(text: str, *, on=None, delay_ms=None) -> Agent`
 

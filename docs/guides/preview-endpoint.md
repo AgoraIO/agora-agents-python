@@ -18,7 +18,7 @@ from agora_agent import Agent, OpenAIGPTLive
 
 session = (
     Agent(client)
-    .with_mllm(OpenAIGPTLive(api_key=openai_api_key, prompt="Be concise"))
+    .with_instructions("Be concise").with_mllm(OpenAIGPTLive(api_key=openai_api_key))
     .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
 )
 agent_id = session.start()

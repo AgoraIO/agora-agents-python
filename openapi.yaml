@@ -3029,8 +3029,8 @@ components:
           type: string
           const: manual
           description: >-
-            `manual`: Your client signals when the user starts speaking. This needs client
-            signaling, which isn't available yet.
+            `manual`: Your client signals when the user starts speaking. Send the signal over RTM
+            using the client toolkit. The platform enables RTM automatically for every session.
     EndOfSpeech:
       description: >-
         How the agent detects that the user has finished speaking. Pass the fields of one
@@ -3106,8 +3106,8 @@ components:
           type: string
           const: manual
           description: >-
-            `manual`: Your client signals when the user stops speaking. This needs client
-            signaling, which isn't available yet.
+            `manual`: Your client signals when the user stops speaking. Send the signal over RTM
+            using the client toolkit. The platform enables RTM automatically for every session.
     Interruption:
       description: >-
         How the user can interrupt the agent while it speaks or thinks. Pass the fields of one

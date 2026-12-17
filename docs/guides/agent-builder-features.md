@@ -60,11 +60,10 @@ agent = (
         sal_mode=SalModeValues.LOCKING,
         sample_urls={'primary-speaker': 'https://example.com/voiceprint.pcm'},
     ))
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(key='your-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
     .with_stt(DeepgramSTT(api_key='your-key', model='nova-2', language='en-US'))
@@ -298,11 +297,10 @@ client = Agora(
 
 agent = (
     Agent(client=client)
-    .with_greeting('Hello! How can I help?').with_llm(OpenAI(
+    .with_greeting('Hello! How can I help?').with_instructions('You are a helpful voice assistant.').with_llm(OpenAI(
         api_key='your-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful voice assistant.'}],
         failure_message='Sorry, I had trouble processing that.',
         max_history=20,
     ))

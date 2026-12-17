@@ -14,10 +14,9 @@ client.secrets.create(name="support", secrets={"deepgram": os.environ["DEEPGRAM_
 agent = (
     Agent(client=client)
     .with_stt(DeepgramSTT(api_key=secret_ref("support", "deepgram"), model="nova-3"))
-    .with_llm(OpenAI(
+    .with_instructions("Help callers briefly.").with_llm(OpenAI(
         api_key=secret_ref("support", "openai"), model="gpt-4o-mini",
         base_url="https://api.openai.com/v1/chat/completions",
-        system_messages=[{"role": "system", "content": "Help callers briefly."}],
     ))
     .with_tts(OpenAITTS(
         api_key=secret_ref("support", "openai"), model="tts-1", voice="alloy",

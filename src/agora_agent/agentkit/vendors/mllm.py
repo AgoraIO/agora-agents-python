@@ -32,7 +32,6 @@ class OpenAIGPTLive(BaseMLLM):
     model_config = ConfigDict(extra="forbid")
     api_key: str = Field(..., min_length=1, description="OpenAI API key")
     url: Optional[str] = None
-    instructions: Optional[str] = None
     failure_message: Optional[str] = None
     input_modalities: Optional[List[str]] = None
     output_modalities: Optional[List[str]] = None
@@ -44,7 +43,6 @@ class OpenAIGPTLive(BaseMLLM):
     turn_detection: Optional[Any] = None
     model: Optional[str] = Field(default=None, description="Defaults to gpt-live-1.")
     voice: Optional[str] = None
-    prompt: Optional[str] = None
     base_url: Optional[str] = None
     path: Optional[str] = None
     alpha_selector: Optional[str] = None
@@ -63,10 +61,8 @@ class OpenAIGPTLive(BaseMLLM):
 
     def to_config(self) -> Dict[str, Any]:
         params: Dict[str, Any] = {"model": "gpt-live-1", **(self.params or {})}
-        if self.instructions is not None:
-            params["prompt"] = self.instructions
         for name in (
-            "model", "voice", "prompt", "base_url", "path", "alpha_selector", "headers",
+            "model", "voice", "base_url", "path", "alpha_selector", "headers",
             "output_idle_end_ms", "input_idle_end_ms", "output_silence_peak", "output_sample_rate",
             "output_buffer_ms", "input_batch_ms", "tool_enabled", "delegation", "responses_model",
             "interrupt_on_user_turn", "session_params",
@@ -91,7 +87,7 @@ class OpenAIGPTLive(BaseMLLM):
         session = params.get("session_params", {})
         if not isinstance(session, dict):
             raise ValueError("GPT Live session_params must be an object")
-        for name in ("model", "delegation", "audio", "instructions", "input"):
+        for name in ("model", "delegation", "audio", "instructions", "prompt", "input"):
             if name in session:
                 raise ValueError(f"GPT Live session_params cannot override {name}")
         url = self.url or (str(params.get("base_url", "wss://api.openai.com")).rstrip("/") + "/" + str(params.get("path", "/v1/live/sessions")).lstrip("/"))
@@ -130,7 +126,6 @@ class OpenAIRealtimeOptions(BaseModel):
     api_key: str = Field(..., description="OpenAI API key")
     model: Optional[str] = Field(default=None, description="Model name (e.g., gpt-4o-realtime-preview)")
     voice: Optional[str] = Field(default=None, description="Voice identifier")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     input_audio_transcription: Optional[Dict[str, Any]] = Field(default=None, description="Audio transcription settings")
     url: str = Field(
         default="wss://api.openai.com/v1/realtime",
@@ -158,7 +153,6 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
             self.model is not None
             or self.params is not None
             or self.voice is not None
-            or self.instructions is not None
             or self.input_audio_transcription is not None
         ):
             inner_params: Dict[str, Any] = {}
@@ -168,8 +162,6 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
                 inner_params.update(self.params)
             if self.voice is not None:
                 inner_params["voice"] = self.voice
-            if self.instructions is not None:
-                inner_params["instructions"] = self.instructions
             if self.input_audio_transcription is not None:
                 inner_params["input_audio_transcription"] = self.input_audio_transcription
             config["params"] = inner_params
@@ -197,7 +189,6 @@ class AzureOpenAIRealtimeOptions(BaseModel):
     url: str = Field(..., description="Azure OpenAI Realtime WebSocket URL")
     model: Optional[str] = Field(default=None, description="Azure OpenAI Realtime model or deployment name")
     voice: Optional[str] = Field(default=None, description="Voice identifier")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     input_audio_transcription: Optional[Dict[str, Any]] = Field(
         default=None, description="Audio transcription settings"
     )
@@ -222,8 +213,6 @@ class AzureOpenAIRealtime(AzureOpenAIRealtimeOptions, BaseMLLM):
             inner_params["model"] = self.model
         if self.voice is not None:
             inner_params["voice"] = self.voice
-        if self.instructions is not None:
-            inner_params["instructions"] = self.instructions
         if self.input_audio_transcription is not None:
             inner_params["input_audio_transcription"] = self.input_audio_transcription
 
@@ -313,7 +302,6 @@ class VertexAIOptions(BaseModel):
     project_id: str = Field(..., description="Google Cloud project ID")
     location: str = Field(..., description="Google Cloud location/region")
     adc_credentials_string: str = Field(..., description="Application Default Credentials JSON string")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     voice: Optional[str] = Field(default=None, description="Voice name (e.g., Aoede, Charon)")
     affective_dialog: Optional[bool] = Field(default=None, description="Enable affective dialog")
     proactive_audio: Optional[bool] = Field(default=None, description="Enable proactive audio")
@@ -339,8 +327,6 @@ class VertexAI(VertexAIOptions, BaseMLLM):
         inner_params["project_id"] = self.project_id
         inner_params["location"] = self.location
         inner_params["adc_credentials_string"] = self.adc_credentials_string
-        if self.instructions is not None:
-            inner_params["instructions"] = self.instructions
         if self.voice is not None:
             inner_params["voice"] = self.voice
         if self.affective_dialog is not None:
@@ -384,7 +370,6 @@ class GeminiLiveOptions(BaseModel):
     )
     language_codes: Optional[List[str]] = Field(default=None, description="Languages for Gemini 3.8")
     url: Optional[str] = Field(default=None, description="Endpoint override; Gemini 3.8 defaults to the Developer API host")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     voice: Optional[str] = Field(default=None, description="Voice name")
     affective_dialog: Optional[bool] = Field(default=None, description="Enable affective dialog")
     proactive_audio: Optional[bool] = Field(default=None, description="Enable proactive audio")
@@ -424,8 +409,6 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
                     inner_params["thinking_level"] = self.thinking_level
             else:
                 inner_params.pop("thinking_level", None)
-        if self.instructions is not None:
-            inner_params["instructions"] = self.instructions
         if self.voice is not None and selected_model not in (
             GeminiLiveModels.LIVE_38,
             GeminiLiveModels.LIVE_38_EXTENDED_THINKING,

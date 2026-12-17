@@ -97,7 +97,7 @@ tts = MiniMaxCNTTS(
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–2.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens to generate |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
+| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -126,7 +126,7 @@ llm = OpenAI(api_key='your-key', base_url='https://api.openai.com/v1/chat/comple
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–2.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
+| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -157,7 +157,7 @@ llm = AzureOpenAI(
 | `max_tokens` | `int` | Yes | — | Maximum tokens |
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–1.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
+| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -188,7 +188,7 @@ llm = Anthropic(
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `top_k` | `int` | No | `None` | Top-k sampling |
 | `max_output_tokens` | `int` | No | `None` | Maximum output tokens |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
+| `messages` | `List[Dict]` | No | `None` | Initial user and assistant history |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
@@ -719,10 +719,10 @@ All CN LLM helpers reuse the `OpenAI`-compatible shape and set a different vendo
 
 | Class | Key parameters |
 |---|---|
-| `AliyunLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `TencentLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `AliyunLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `TencentLLM` | `base_url`, `model`, `api_key?`, `messages?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
 
 ### CN TTS Vendors
 
@@ -979,7 +979,6 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `url` | string | `mllm.url`; overrides base/path. Only the legacy `/v1/live` route on OpenAI's host is rewritten to `/v1/live/sessions`. Custom endpoints are preserved. |
 | `model` | `str` | `params.model`. Defaults to gpt-live-1. |
 | `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects require PR #1522; use params after rollout. |
-| `prompt` | `str` | `params.prompt`. Session instructions. |
 | `base_url` | `str` | `params.base_url`. Host when url is omitted; default wss://api.openai.com. |
 | `path` | `str` | `params.path`. WebSocket path; default /v1/live/sessions. |
 | `alpha_selector` | `str` | Optional `params.alpha_selector` for preview contracts; omitted by default. |
@@ -994,8 +993,7 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `delegation` | `Literal["client", "responses"]` | `params.delegation`. Tool delegation mode; provider default responses. Fixed for the session. |
 | `responses_model` | `str` | `params.responses_model`. Tool delegate model; provider default gpt-5.6-sol. |
 | `interrupt_on_user_turn` | `bool` | `params.interrupt_on_user_turn`. Interrupt playback on caller speech; provider default false. |
-| `session_params` | `Dict[str, Any]` | `params.session_params`. Unmodelled v3 session fields. Cannot override model, delegation, audio, instructions or input. |
-| `instructions` | string | Compatibility alias for `prompt`; explicit prompt wins. |
+| `session_params` | `Dict[str, Any]` | `params.session_params`. Unmodelled v3 session fields. Cannot override model, delegation, audio, instructions, prompt or input. |
 | `messages` | list | `mllm.messages`; prior conversation seeded by Agora. |
 | `mcp_servers` | list | `mllm.mcp_servers`; MCP servers exposed to GPT Live. Requires `Agent.with_tools()`. |
 | `tools` | list | `mllm.tools`; inline REST tools exposed to GPT Live. Requires `Agent.with_tools()`. |
@@ -1019,7 +1017,6 @@ Global Azure OpenAI Realtime vendor (`mllm.vendor`: `"azure"`).
 | `url` | `str` | Yes | — | Azure OpenAI Realtime WebSocket URL |
 | `model` | `str` | No | `None` | Model or deployment name |
 | `voice` | `str` | No | `None` | Voice identifier |
-| `instructions` | `str` | No | `None` | System instructions |
 | `input_audio_transcription` | `Dict[str, Any]` | No | `None` | Audio transcription settings |
 | `max_history` | `int` | No | `None` | Number of conversation history messages to cache; Azure-only MLLM field |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
@@ -1040,7 +1037,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `url` | `str` | Yes | — | Qwen Omni Realtime WebSocket URL |
 | `model` | `str` | No | `None` | Qwen Omni Realtime model name |
 | `voice` | `str` | No | `None` | Voice identifier |
-| `instructions` | `str` | No | `None` | System instructions |
 | `input_audio_transcription` | `Dict[str, Any]` | No | `None` | Audio transcription settings |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
@@ -1060,7 +1056,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`; sent only for 3.8 Extended Thinking |
 | `language_codes` | `List[str]` | No | `None` | 3.8 language codes in `mllm.params.language_codes` |
 | `url` | `str` | No | `None` | Custom endpoint; 3.8 defaults to the Gemini Developer API host |
-| `instructions` | `str` | No | `None` | System instructions |
 | `voice` | `str` | No | `None` | Voice name |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
@@ -1077,7 +1072,6 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `project_id` | `str` | Yes | — | Google Cloud project ID |
 | `location` | `str` | Yes | — | Google Cloud location (e.g., `us-central1`) |
 | `adc_credentials_string` | `str` | Yes | — | Application Default Credentials JSON string |
-| `instructions` | `str` | No | `None` | System instructions |
 | `voice` | `str` | No | `None` | Voice name (e.g., `Aoede`, `Charon`) |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |

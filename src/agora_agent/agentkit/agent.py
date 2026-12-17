@@ -421,7 +421,7 @@ class Agent:
     a session via :meth:`create_session` / :meth:`create_async_session` ``name=...``.
 
     Deprecated:
-        Configure instructions, failure messages and history on the model.
+        Configure instructions on the agent and history on the model.
 
     Examples
     --------
@@ -648,7 +648,7 @@ class Agent:
         return new_agent
 
     def with_instructions(self, instructions: str) -> "Agent":
-        """Deprecated. Configure system messages on the LLM vendor instead."""
+        """Return a new agent with its behavioral instructions replaced."""
         new_agent = self._clone()
         new_agent._instructions = instructions
         return new_agent
@@ -656,9 +656,6 @@ class Agent:
     def with_greeting(
         self, text: str, *, on: typing.Optional[typing.Literal["each_join", "first_join"]] = None,
         delay_ms: typing.Optional[int] = None,
-        # TODO(platform-confirm): Remove audio options if engineering confirms text-only greetings.
-        audio_url: typing.Optional[str] = None, download_timeout_ms: typing.Optional[int] = None,
-        pcm_sample_rate: typing.Optional[int] = None,
     ) -> "Agent":
         """Set the greeting for this agent, independent of the model provider."""
         if on not in (None, "first_join", "each_join"):
@@ -667,12 +664,7 @@ class Agent:
             raise ValueError("Greeting delay_ms must be an integer from 0 to 5000")
         agent = self._clone()
         agent._greeting = text
-        if not audio_url and (download_timeout_ms is not None or pcm_sample_rate is not None):
-            raise ValueError("Audio greeting options require audio_url")
-        if audio_url is not None and (not audio_url.strip() or not text):
-            raise ValueError("Audio greetings require a URL and fallback text")
-        options = {"on": on, "delay_ms": delay_ms, "url": audio_url,
-                   "download_timeout_ms": download_timeout_ms, "pcm_sample_rate": pcm_sample_rate}
+        options = {"on": on, "delay_ms": delay_ms}
         agent._greeting_options = {k: v for k, v in options.items() if v is not None}
         return agent
 
@@ -1172,8 +1164,12 @@ class Agent:
         llm_config = dict(self._llm or {})
         if not platform and llm_config.get("style") == "gemini" and "key=" in llm_config.get("url", ""):
             llm_config.pop("api_key", None)
-        if self._instructions is not None and "system_messages" not in llm_config:
-            llm_config["system_messages"] = [{"role": "system", "content": self._instructions}]
+        if not platform:
+            history = llm_config.pop("messages", None)
+            if self._instructions is not None:
+                history = [{"role": "system", "content": self._instructions}, *(history or [])]
+            if history is not None:
+                llm_config["system_messages"] = history
         if not platform and self._greeting is not None and "greeting_message" not in llm_config:
             llm_config["greeting_message"] = self._greeting
         if self._failure_message is not None and "failure_message" not in llm_config:

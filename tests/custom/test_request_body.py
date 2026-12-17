@@ -1547,7 +1547,8 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
     servers = [{"name": "lookup", "endpoint": "https://tools.example/mcp", "transport": "streamable_http"}]
     silence = {"timeout_ms": 15000, "action": "think", "content": "Offer assistance"}
     agent = (Agent(client)
-        .with_mllm(OpenAIGPTLive(api_key="test", prompt="Be brief", tool_enabled=True, mcp_servers=servers))
+        .with_instructions("Be brief")
+        .with_mllm(OpenAIGPTLive(api_key="test", tool_enabled=True, mcp_servers=servers))
         .with_turn_detection({"language": "en-US"})
         .with_tools()
         .with_parameters({"silence_config": silence}))
@@ -1561,7 +1562,7 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
     assert props["llm"] is None
     assert props["advanced_features"]["enable_tools"] is True
     assert props["parameters"]["silence_config"] == silence
-    assert props["mllm"]["params"]["prompt"] == "Be brief"
+    assert "prompt" not in props["mllm"]["params"]
     assert "alpha_selector" not in props["mllm"]["params"]
     assert props["mllm"]["enable"] is True
     assert "turn_detection" not in props

@@ -18,12 +18,11 @@ from agora_agent import Agent, Agora, Area, OpenAI
 
 client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-certificate')
 
-agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_llm(
+agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_instructions('You are a helpful voice assistant.').with_llm(
     OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful voice assistant.'}],
         failure_message='Sorry, something went wrong.',
         max_history=20,
     )
@@ -34,7 +33,7 @@ agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_ll
 |---|---|---|---|
 | `client` | `Agora` / `AsyncAgora` | Yes | Authenticated client from `Agora(...)` or `AsyncAgora(...)`. Required for `create_session()` and `create_async_session()`. |
 | `pipeline_id` | `str` | No | Published AI Studio pipeline ID used as this agent's base configuration |
-| `instructions` | `str` | No | Deprecated. Use LLM vendor `system_messages` instead. |
+| `instructions` | `str` | No | Set the agent’s behavioral instructions. |
 | `greeting` | `str` | No | Text spoken when a participant joins. |
 | `failure_message` | `str` | No | Deprecated. Use LLM/MLLM vendor `failure_message` instead. |
 | `max_history` | `int` | No | Deprecated. Use LLM vendor `max_history` instead. |
@@ -67,7 +66,7 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 
 | Method | Accepts | Purpose |
 |---|---|---|
-| `with_instructions(text)` | `str` | Deprecated. Use LLM vendor `system_messages` instead. |
+| `with_instructions(text)` | `str` | Set the agent’s behavioral instructions. |
 | `with_greeting(text)` | `str` | Text spoken when a participant joins. |
 | `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use `with_interruption()` for interruption behavior |
 | `with_sal(config)` | `SalConfig` | Set SAL configuration |
@@ -90,11 +89,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(key='your-elevenlabs-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1'))
     .with_stt(DeepgramSTT(api_key='your-deepgram-key', language='en-US'))
@@ -114,11 +112,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 
 base = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(key='your-elevenlabs-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1'))
     .with_stt(DeepgramSTT(api_key='your-deepgram-key', language='en-US'))

@@ -288,29 +288,24 @@ def build_body(agent, name=None):
         raise V3ValidationError("name must be nonempty")
     pipeline = {"mode": "cascaded"}
     conversational = dump(agent._resolve_llm_config(platform=True)) or {}
-    messages = conversational.pop("system_messages", None)
+    messages = conversational.pop("messages", None)
     if messages is not None:
-        source = "llm.system_messages"
+        source = "llm.messages"
         if not isinstance(messages, list):
             errors.append(source)
         else:
             valid = []
             for index, message in enumerate(messages):
-                if not isinstance(message, dict) or set(message) != {"role", "content"} or message.get("role") not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
-                    errors.append(f"{source}[{index}]")
+                if not isinstance(message, dict) or set(message) != {"role", "content"} or message.get("role") not in {"user", "assistant"} or not isinstance(message.get("content"), str):
+                    errors.append(f"{source}[{index}] (use with_instructions() for system instructions)")
                 else:
                     valid.append(message)
-            system = [m["content"] for m in valid if m["role"] == "system"]
-            if system:
-                result["instructions"] = "\n".join(system)
-            non_system = [m for m in valid if m["role"] != "system"]
-            if non_system:
-                result["messages"] = non_system
-    if "instructions" not in result and agent._instructions is not None:
+            if valid:
+                result["messages"] = valid
+    if agent._instructions is not None:
         result["instructions"] = agent._instructions
     if agent._greeting is not None:
-        mode = "audio" if "url" in agent._greeting_options else "text"
-        result["greeting"] = {"mode": mode, "text": agent._greeting, **agent._greeting_options}
+        result["greeting"] = {"mode": "text", "text": agent._greeting, **agent._greeting_options}
     if conversational.pop("template_variables", None):
         errors.append("llm.template_variables (use with_variable)")
     td = _turn(agent._turn_detection, agent._interruption, errors)

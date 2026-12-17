@@ -21,7 +21,7 @@ class OpenAIOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -69,8 +69,8 @@ class OpenAI(OpenAIOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -100,7 +100,7 @@ class AzureOpenAIOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -148,8 +148,8 @@ class AzureOpenAI(AzureOpenAIOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -175,7 +175,7 @@ class AnthropicOptions(BaseModel):
     max_tokens: int = Field(..., gt=0)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -208,8 +208,8 @@ class Anthropic(AnthropicOptions, BaseLLM):
             "input_modalities": self.input_modalities or ["text"],
         }
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -237,7 +237,7 @@ class GeminiOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_k: Optional[int] = Field(default=None, gt=0)
     max_output_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -274,8 +274,8 @@ class Gemini(GeminiOptions, BaseLLM):
             "input_modalities": self.input_modalities or ["text"],
         }
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.headers is not None:
             config["headers"] = self.headers
         if self.failure_message is not None:
@@ -304,7 +304,7 @@ class GroqOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -345,8 +345,8 @@ class Groq(GroqOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -373,7 +373,7 @@ class CustomLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -414,8 +414,8 @@ class CustomLLM(CustomLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -466,7 +466,7 @@ class VertexAILLMOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_k: Optional[int] = Field(default=None, gt=0)
     max_output_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -505,8 +505,8 @@ class VertexAILLM(VertexAILLMOptions, BaseLLM):
             "input_modalities": self.input_modalities or ["text"],
         }
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.headers is not None:
             config["headers"] = self.headers
         if self.failure_message is not None:
@@ -539,7 +539,7 @@ class AmazonBedrockOptions(BaseModel):
     url: Optional[str] = Field(default=None, description="Amazon Bedrock converse stream endpoint URL")
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -584,8 +584,8 @@ class AmazonBedrock(AmazonBedrockOptions, BaseLLM):
         else:
             config["access_key"] = self.access_key
             config["secret_key"] = self.secret_key
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.headers is not None:
             config["headers"] = self.headers
         if self.failure_message is not None:
@@ -612,7 +612,7 @@ class DifyOptions(BaseModel):
     model: str = Field(..., description="Dify model identifier")
     user: Optional[str] = Field(default=None, description="Dify user identifier")
     conversation_id: Optional[str] = Field(default=None, description="Dify conversation ID")
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -642,8 +642,8 @@ class Dify(DifyOptions, BaseLLM):
         }
         if self.headers is not None:
             config["headers"] = self.headers
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:

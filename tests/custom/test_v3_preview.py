@@ -199,7 +199,8 @@ def configured(client):
     return (Agent(client=client)
         .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3"))
         .with_llm(OpenAI(api_key=secret_ref("prod", "openai"), base_url="https://api.openai.com/v1/chat/completions", model="gpt-4o-mini",
-                        system_messages=[{"role": "system", "content": "Vendor instructions"}, {"role": "user", "content": "Hello"}]))
+                        messages=[{"role": "user", "content": "Hello"}]))
+        .with_instructions("Old").with_instructions("Help")
         .with_greeting("Hi")
         .with_tts(OpenAITTS(api_key=secret_ref("prod", "tts"), base_url="https://api.openai.com/v1/audio/speech", voice="alloy", model="tts-1")))
 
@@ -214,7 +215,7 @@ def test_save_mapping_and_immutable_variables():
     agent = base.with_variable("resolved", {"type": "bool", "extract": True, "description": "Was the issue resolved?"}).with_greeting("New")
     saved_handle = agent.save(name="Support")
     body = json.loads(calls[0].content)
-    assert body["instructions"] == "Vendor instructions"
+    assert body["instructions"] == "Help"
     assert body["messages"] == [{"role": "user", "content": "Hello"}]
     assert body["greeting"] == {"mode": "text", "text": "New"}
     assert body["variables"]["resolved"]["type"] == "bool"
@@ -439,13 +440,27 @@ def test_default_auth_token_is_refreshed_per_v3_call(monkeypatch):
     assert generated[0]["app_id"] == "0" * 32
 
 
+def test_manual_speech_boundaries_without_rtm_flags():
+    body = {}
+
+    def handler(request):
+        body.update(json.loads(request.content))
+        return httpx.Response(201, json={"agent_id": "a", "agent_name": "Manual"}, headers={"ETag": '"1"'})
+
+    base = configured(make_client(handler))
+    agent = base.with_turn_detection({"config": {
+        "start_of_speech": {"mode": "manual"}, "end_of_speech": {"mode": "manual"}}})
+    agent.with_instructions("").save(name="Manual")
+    assert body["instructions"] == ""
+    assert body["pipeline"]["turn_detection"] == {
+        "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"}}
+    assert "advanced_features" not in body and "parameters" not in body
+
+
 def test_agent_greeting_options():
     base = configured(make_client(lambda _: pytest.fail("pure mapping")))
-    audio = base.with_greeting("Hi", audio_url="https://example.test/hi.wav", download_timeout_ms=1000, pcm_sample_rate=16000)
-    assert build_body(audio)["greeting"] == {"mode": "audio", "text": "Hi", "url": "https://example.test/hi.wav",
-                                              "download_timeout_ms": 1000, "pcm_sample_rate": 16000}
-    with pytest.raises(ValueError):
-        base.with_greeting("Hi", pcm_sample_rate=16000)
+    with pytest.raises(TypeError):
+        base.with_greeting("Hi", audio_url="https://example.test/hi.wav")
     for on in ("each_join", "first_join"):
         body = build_body(base.with_greeting("Hello", on=on, delay_ms=5000))
         assert body["greeting"] == {"mode": "text", "text": "Hello", "on": on, "delay_ms": 5000}

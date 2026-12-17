@@ -33,11 +33,30 @@ For the everyday builder → session or saved-agent flow, start with the [agent 
 
 Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis` during rollout. The SDK package version continues to describe package compatibility independently of the REST API version.
 
+## Move behavioral instructions to the agent
+
+Use `with_instructions(text)` for both saved and ephemeral agents. Each call returns a new agent and replaces its full prompt. Compose shared rules and model-specific guidance into one string before calling it.
+
+Move system entries from the old vendor `system_messages` option and any realtime behavioral prompt into that string. Keep user and assistant history in `messages`. The API receives `instructions` first, followed by `messages`. A running session’s message update replaces the entire history, so include the system message first to retain the instructions.
+
+## Control speech boundaries manually
+
+Choose `semantic`, `vad`, or `manual` independently for each boundary. For push-to-talk, use this v3 `pipeline.turn_detection` value.
+
+```json
+{
+  "start_of_speech": {"type": "manual"},
+  "end_of_speech": {"type": "manual"}
+}
+```
+
+AgentKit maps each boundary’s `mode` to the REST field `type`. The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
+
 ## Configure the greeting
 
 Use `agent.with_greeting("Hello {{name}}!", on="first_join", delay_ms=500)` on a builder that declares the `name` variable. For fixed text, pass only the message. Omit the greeting to stay silent. This setting belongs to the agent and survives changes to the model provider.
 
-The default is `each_join` with no delay. Choose `first_join` for a single greeting. The delay accepts 0–5000 milliseconds. The December 17 schema specifies text playback only. Prerecorded audio remains an unconfirmed SDK extension.
+The default is `each_join` with no delay. Choose `first_join` for a single greeting. The delay accepts 0–5000 milliseconds. The greeting uses text playback only.
 
 ## Save and retrieve an agent
 
@@ -108,10 +127,9 @@ client.secrets.create(
 agent = (
     Agent(client=client)
     .with_stt(DeepgramSTT(api_key=secret_ref("support", "deepgram"), model="nova-3"))
-    .with_greeting("Hello. How can I help?").with_llm(OpenAI(
+    .with_greeting("Hello. How can I help?").with_instructions("Help callers briefly.").with_llm(OpenAI(
         api_key=secret_ref("support", "openai"), model="gpt-4o-mini",
         base_url="https://api.openai.com/v1/chat/completions",
-        system_messages=[{"role": "system", "content": "Help callers briefly."}],
     ))
     .with_tts(OpenAITTS(
         api_key=secret_ref("support", "openai"), model="tts-1", voice="alloy",
@@ -261,7 +279,7 @@ Use `await error.latest()` after an async 412. `save()` requires an `Agora` clie
 
 `with_variable` returns a new builder. Names match `^[a-z][a-z0-9_]{0,63}$`; supported types are `str`, `int`, `float`, `bool`, `date`, `datetime`; `extract=True` requires a nonempty description (at most 2,000 characters). `options`, when supplied, contains 1–100 unique primitive values: equivalent numbers such as `1` and `1.0` count as duplicates, while `True`, `1`, and `"1"` remain distinct JSON types. `secret_ref(set_name, key)` validates 1–64 letters, digits, underscores per component and returns `$secrets.<set>.<key>`. It creates a reference, not a secret value.
 
-The central mapper reuses existing vendor configs. LLM instructions take precedence over deprecated Agent fields; supported conversation messages move to top-level `messages`. Provider keys become `{mode: "byok", fields: {<vendor-field>: ...}}`; for example OpenAI uses `api_key`, Microsoft ASR uses `key`, and Amazon ASR uses `access_key_id` / `secret_access_key`. Multipart Amazon and Google credentials retain their vendor field names. Saving BYOK configuration requires explicit `$secrets.<set>.<key>` references; ephemeral session start also accepts inline values. The SDK never auto-stores keys. Absent keys select `managed`. Cascaded turn detection, supported text/audio greetings, silence settings and filler words are converted to preview shapes. A managed MiniMax TTS preset model is retained in `tts.params.model`.
+The central mapper reuses existing vendor configs. Agent instructions map to `instructions`. User and assistant history maps to `messages`. Provider keys become `{mode: "byok", fields: {<vendor-field>: ...}}`; for example OpenAI uses `api_key`, Microsoft ASR uses `key`, and Amazon ASR uses `access_key_id` / `secret_access_key`. Multipart Amazon and Google credentials retain their vendor field names. Saving BYOK configuration requires explicit `$secrets.<set>.<key>` references; ephemeral session start also accepts inline values. The SDK never auto-stores keys. Absent keys select `managed`. Cascaded turn detection, supported text greetings, silence settings and filler words are converted to preview shapes. A managed MiniMax TTS preset model is retained in `tts.params.model`.
 
 For cascaded deployment, `with_turn_detection({"language": "de-DE"})` sets `pipeline.asr.language`; otherwise the configured vendor language is used. AssemblyAI, Google, Microsoft, Sarvam and Speechmatics retain the provider language separately in `params.language`. Ares defaults to `en-US`. An explicit interaction language without an STT vendor uses the existing managed `ares` fallback, without inventing a URL; managed modules omit URLs and let the server select the endpoint. A partial builder with neither STT nor an interaction language keeps ASR absent.
 
@@ -281,7 +299,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 |---|---|
 | Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, labels, RTC, pipeline IDs, parameters other than `silence_config` |
 | Value-valued `template_variables` | Rejected; use `with_variable` definitions |
-| Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, audio-only settings on text greetings, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
+| Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
 | Tools/MCP/custom provider destinations | Deferred backend support; the server may reject otherwise typed fields |
 | Number policies | Inbound `end_call` (including `on_voicemail`) and IPv4/CIDR/`*` `allowed_ips` are supported. Inbound transfer remains unsupported; SIP password references are not supported |
 | Writes and retry options | All low-level writes disable automatic retries, even when `max_retries` is requested; assignment has only its explicit one-conflict retry |

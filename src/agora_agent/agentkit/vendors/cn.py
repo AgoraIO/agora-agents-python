@@ -600,7 +600,7 @@ class AliyunLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -649,8 +649,8 @@ class AliyunLLM(AliyunLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -678,7 +678,7 @@ class BytedanceLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -727,8 +727,8 @@ class BytedanceLLM(BytedanceLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -756,7 +756,7 @@ class DeepSeekLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -805,8 +805,8 @@ class DeepSeekLLM(DeepSeekLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -834,7 +834,7 @@ class TencentLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
+    messages: Optional[List[Dict[str, Any]]] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
@@ -883,8 +883,8 @@ class TencentLLM(TencentLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.messages is not None:
+            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
@@ -912,7 +912,6 @@ class QwenOmniOptions(BaseModel):
     url: str = Field(..., description="Qwen Omni Realtime WebSocket URL")
     model: Optional[str] = Field(default=None, description="Qwen Omni Realtime model name")
     voice: Optional[str] = Field(default=None, description="Voice identifier")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     input_audio_transcription: Optional[Dict[str, Any]] = Field(
         default=None, description="Audio transcription settings"
     )
@@ -935,8 +934,6 @@ class QwenOmni(QwenOmniOptions, BaseMLLM):
             inner_params["model"] = self.model
         if self.voice is not None:
             inner_params["voice"] = self.voice
-        if self.instructions is not None:
-            inner_params["instructions"] = self.instructions
         if self.input_audio_transcription is not None:
             inner_params["input_audio_transcription"] = self.input_audio_transcription
 
