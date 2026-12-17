@@ -27,7 +27,8 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | `sal` | `with_sal(config)` | Selective Attention Locking — speaker recognition and noise suppression |
 | `advanced_features` | `with_advanced_features(features)` | Enable MLLM, RTM, SAL, tools |
 | `tools` | `with_tools(enabled=True)` | Enable MCP and inline LLM tool invocation |
-| `parameters` | `with_parameters(params)` | Silence config, farewell config, data channel |
+| `pipeline.silence_config` | `with_silence` | Prompt the participant after silence |
+| `parameters` | `with_parameters(params)` | Farewell config, data channel |
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `geofence` | `with_geofence(config)` | Restrict backend server regions |
@@ -105,12 +106,12 @@ from agora_agent import (
 
 agent = (
     Agent(client=client)
+    .with_silence(SilenceConfig(
+        timeout_ms=10000,
+        action=SilenceActionValues.SPEAK,
+        content="I'm still here. Take your time.",
+    ))
     .with_parameters(SessionParams(
-        silence_config=SilenceConfig(
-            timeout_ms=10000,
-            action=SilenceActionValues.SPEAK,
-            content="I'm still here. Take your time.",
-        ),
         farewell_config=FarewellConfig(
             graceful_enabled=True,
             graceful_timeout_seconds=10,
@@ -268,8 +269,8 @@ agent.config         # Full read-only snapshot
 
 ```python
 from agora_agent import Agora, Area
-from agora_agent import (
 import time
+from agora_agent import (
     Agent,
     AdvancedFeatures,
     SessionParams,
@@ -306,12 +307,12 @@ agent = (
     .with_tts(ElevenLabsTTS(key='your-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
     .with_stt(DeepgramSTT(api_key='your-key', model='nova-2', language='en-US'))
     .with_advanced_features(AdvancedFeatures(enable_rtm=True))
+    .with_silence(SilenceConfig(
+        timeout_ms=8000,
+        action=SilenceActionValues.SPEAK,
+        content="I'm listening.",
+    ))
     .with_parameters(SessionParams(
-        silence_config=SilenceConfig(
-            timeout_ms=8000,
-            action=SilenceActionValues.SPEAK,
-            content="I'm listening.",
-        ),
         farewell_config=FarewellConfig(
             graceful_enabled=True,
             graceful_timeout_seconds=5,

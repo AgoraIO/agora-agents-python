@@ -217,7 +217,7 @@ def build_body(agent, name=None):
         if getattr(agent, "_" + field, None) is not None:
             errors.append(field)
     params = dump(agent._parameters or {})
-    errors.extend("parameters." + k for k in params if k != "silence_config")
+    errors.extend("parameters." + k for k in params)
     result = {"agent_name": name if name is not None else f"agent-{time.time_ns()}"}
     if not isinstance(result["agent_name"], str) or not result["agent_name"].strip():
         raise V3ValidationError("name must be nonempty")
@@ -248,8 +248,8 @@ def build_body(agent, name=None):
                     value["language"] = language
         if value is not None:
             pipeline[target] = module(value, target, errors)
-    if "silence_config" in params:
-        pipeline["silence_config"] = {"enabled": True, **params["silence_config"]}
+    if agent._silence is not None:
+        pipeline["silence_config"] = {**agent._silence, "enabled": True}
     if agent._filler_words is not None:
         filler = dump(agent._filler_words)
         for key, nested in (("trigger", "fixed_time_config"), ("content", "static_config")):

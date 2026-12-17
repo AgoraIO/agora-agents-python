@@ -333,7 +333,7 @@ def test_real_turn_interruption_greeting_and_silence_mapping():
             "start_of_speech": {"type": "vad", "interrupt_duration_ms": 180, "prefix_padding_ms": 500},
             "end_of_speech": {"type": "semantic", "max_wait_ms": 2000, "silence_duration_ms": 320},
             "interruption": {"mode": "keywords", "keywords": ["stop"]}})
-        .with_parameters({"silence_config": {"timeout_ms": 5000, "action": "speak", "content": "Hello?"}}))
+        .with_silence({"timeout_ms": 5000, "action": "speak", "content": "Hello?"}))
     body = build_body(agent)
     turn = body["pipeline"]["turn_detection"]
     assert turn["speech_threshold"] == .7
@@ -506,6 +506,18 @@ def test_default_auth_token_is_refreshed_per_v3_call(monkeypatch):
     assert generated[0]["app_id"] == "0" * 32
 
 
+def test_silence_defaults_and_limits():
+    from agora_agent.v3.errors import V3ValidationError
+    base = configured(make_client(lambda _: pytest.fail("no transport")))
+    for timeout in [-1, 60001, 0.5]:
+        agent = base.with_silence({"timeout_ms": timeout, "action": "think", "content": "Help"})
+        with pytest.raises(V3ValidationError):
+            validate_write("POST", "/conversational-ai/v1/projects/p/agents", build_body(agent))
+    assert "silence_config" not in build_body(base)["pipeline"]
+    with pytest.raises(UnsupportedFieldError, match="parameters.silence_config"):
+        build_body(base.with_parameters({"silence_config": {"timeout_ms": 5000}}))
+
+
 def test_manual_speech_boundaries_without_rtm_flags():
     body = {}
 
@@ -517,7 +529,8 @@ def test_manual_speech_boundaries_without_rtm_flags():
     agent = base.with_turn_detection({
         "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"},
         "interruption": {"mode": "start_of_speech"}})
-    agent.with_instructions("").save(name="Manual")
+    agent.with_silence({"timeout_ms": 0, "action": "think", "content": "Help"}).with_instructions("").save(name="Manual")
+    assert body["pipeline"]["silence_config"] == {"enabled": True, "timeout_ms": 0, "action": "think", "content": "Help"}
     assert body["instructions"] == ""
     assert body["pipeline"]["turn_detection"] == {
         "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"},
@@ -782,6 +795,9 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
                 assert path.endswith("/sessions")
             else:
                 assert path.endswith("/sessions/ephemeral")
+                assert body["agent"]["pipeline"]["silence_config"] == {
+                    "enabled": True, "timeout_ms": 60000, "action": "speak", "content": "Hello?",
+                }
                 assert "interruption" not in body["agent"]
                 assert body["agent"]["pipeline"]["turn_detection"] == {
                     "interruption": {"mode": "keywords", "keywords": ["stop", "wait"]},
@@ -806,7 +822,9 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
         cls = AsyncSavedAgent if async_ else SavedAgent
         owner = cls(client, RawResponse(data={"agent_id": "stored-id", "agent_name": "Support"}, headers=httpx.Headers(), status_code=200, response=httpx.Response(200)))
     else:
-        owner = configured(client).with_variable("customer", type="str").with_turn_detection({
+        owner = configured(client).with_variable("customer", type="str").with_silence({
+            "timeout_ms": 60000, "action": "speak", "content": "Hello?",
+        }).with_turn_detection({
             "interruption": {"mode": "keywords", "keywords": ["stop", "wait"]},
         })
     remote = ["2"]

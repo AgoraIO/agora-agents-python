@@ -22,7 +22,7 @@ Set MCP servers on `OpenAIGPTLive`; they serialize as `mllm.mcp_servers`. Enable
 
 ## Request placement
 
-GPT Live places MCP at `properties.mllm.mcp_servers`, the tool gate at `properties.advanced_features.enable_tools`, and silence settings at `properties.parameters.silence_config`. MCP and MAIN settings are outside `properties.mllm.params`.
+GPT Live places MCP at `properties.mllm.mcp_servers` and the tool gate at `properties.advanced_features.enable_tools`.
 
 ```json
 {
@@ -54,7 +54,7 @@ The SDK omits `alpha_selector` by default. Set it only when a future preview con
 
 ## Silence and backend rollout
 
-Keep silence settings in the existing agent parameters builder, never in vendor params. The public API spelling is `silence_config`, with `{timeout_ms, action, content}`. The supplied extension contract describes internal `parameters.main.silence` and supports `action: "think"`; the public documentation currently says `silence_config` does not apply to MLLM. Serialization is covered by tests, but the public documentation does not establish that the allocator maps it to GPT Live's internal MAIN setting. Confirm that backend mapping before relying on silence nudges. The SDK does not invent a new public `main` field.
+Use `with_silence` for cascaded agents. The SDK does not currently support starting GPT Live realtime pipelines through the v3 API.
 
 ## Compatibility options
 

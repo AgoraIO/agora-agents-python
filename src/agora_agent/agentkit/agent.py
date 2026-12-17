@@ -72,12 +72,6 @@ from ..agents.types.start_agents_request_properties_parameters_data_channel impo
 from ..agents.types.start_agents_request_properties_parameters_farewell_config import (
     StartAgentsRequestPropertiesParametersFarewellConfig,
 )
-from ..agents.types.start_agents_request_properties_parameters_silence_config import (
-    StartAgentsRequestPropertiesParametersSilenceConfig,
-)
-from ..agents.types.start_agents_request_properties_parameters_silence_config_action import (
-    StartAgentsRequestPropertiesParametersSilenceConfigAction,
-)
 from ..agents.types.start_agents_request_properties_rtc import StartAgentsRequestPropertiesRtc
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
@@ -115,11 +109,17 @@ AvatarVendor = StartAgentsRequestPropertiesAvatarVendor
 SalConfig = StartAgentsRequestPropertiesSal
 SalMode = StartAgentsRequestPropertiesSalSalMode
 AdvancedFeatures = StartAgentsRequestPropertiesAdvancedFeatures
-SessionParams = StartAgentsRequestPropertiesParameters
 
 # Parameters (SessionParams) sub-type aliases
-SilenceConfig = StartAgentsRequestPropertiesParametersSilenceConfig
-SilenceAction = StartAgentsRequestPropertiesParametersSilenceConfigAction
+SilenceAction = typing.Literal["speak", "think"]
+
+
+class SilenceConfig(typing_extensions.TypedDict):
+    timeout_ms: int
+    action: SilenceAction
+    content: str
+
+
 FarewellConfig = StartAgentsRequestPropertiesParametersFarewellConfig
 ParametersDataChannel = StartAgentsRequestPropertiesParametersDataChannel
 ParametersAudioScenario = StartAgentsRequestPropertiesParametersAudioScenario
@@ -144,12 +144,15 @@ Labels = typing.Dict[str, str]
 
 class SessionParamsInput(typing_extensions.TypedDict, total=False):
     speak: StartAgentsRequestPropertiesParametersSpeak
-    silence_config: StartAgentsRequestPropertiesParametersSilenceConfig
+    opt_out: bool
     farewell_config: StartAgentsRequestPropertiesParametersFarewellConfig
     data_channel: StartAgentsRequestPropertiesParametersDataChannel
     enable_metrics: bool
     enable_error_message: bool
     audio_scenario: ParametersAudioScenario
+
+
+SessionParams = SessionParamsInput
 
 
 class ThinkOptions(typing_extensions.TypedDict, total=False):
@@ -472,7 +475,7 @@ class Agent:
         *,
         sal: typing.Optional[SalConfig] = None,
         advanced_features: typing.Optional[AdvancedFeatures] = None,
-        parameters: typing.Optional[typing.Union[SessionParams, SessionParamsInput]] = None,
+        parameters: typing.Optional[SessionParamsInput] = None,
         greeting: typing.Optional[str] = None,
         geofence: typing.Optional[GeofenceConfig] = None,
         labels: typing.Optional[typing.Dict[str, str]] = None,
@@ -496,6 +499,7 @@ class Agent:
         self._tts_sample_rate: typing.Optional[int] = None
         self._avatar: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._avatar_required_sample_rate: typing.Optional[int] = None
+        self._silence: typing.Optional[SilenceConfig] = None
         self._turn_detection = turn_detection
         self._sal = sal
         self._advanced_features = advanced_features
@@ -583,6 +587,12 @@ class Agent:
         new_agent._avatar_required_sample_rate = required_sample_rate
         return new_agent
 
+    def with_silence(self, config: SilenceConfig) -> "Agent":
+        """Prompt the participant after 0–60000 ms of silence."""
+        new_agent = self._clone()
+        new_agent._silence = config.copy()
+        return new_agent
+
     def with_turn_detection(self, config: TurnDetectionInput) -> "Agent":
         new_agent = self._clone()
         new_agent._turn_detection = config
@@ -651,10 +661,10 @@ class Agent:
             )
         return new_agent
 
-    def with_parameters(self, parameters: typing.Union[SessionParams, SessionParamsInput]) -> "Agent":
+    def with_parameters(self, parameters: SessionParamsInput) -> "Agent":
         """Returns a new Agent with the specified session parameters.
 
-        Use this to configure silence behaviour, graceful hang-up, data channel, and more.
+        Use this to configure graceful hang-up, data channel, and more.
         """
         new_agent = self._clone()
         new_agent._parameters = parameters
@@ -664,7 +674,7 @@ class Agent:
         """Returns a new Agent with the specified RTC audio scenario."""
         new_agent = self._clone()
         if new_agent._parameters is None:
-            new_agent._parameters = StartAgentsRequestPropertiesParameters(audio_scenario=audio_scenario)
+            new_agent._parameters = SessionParamsInput(audio_scenario=audio_scenario)
         elif isinstance(new_agent._parameters, dict):
             new_agent._parameters = typing.cast(
                 SessionParamsInput,
@@ -726,7 +736,7 @@ class Agent:
             return value.copy(update=update)
         raise TypeError(f"Object of type {type(value).__name__} does not support model copying")
 
-    def _resolved_parameters(self) -> typing.Optional[typing.Union[SessionParams, SessionParamsInput]]:
+    def _resolved_parameters(self) -> typing.Optional[SessionParamsInput]:
         parameters = self._parameters
         updates: typing.Dict[str, typing.Any] = {}
 
@@ -739,7 +749,7 @@ class Agent:
         if not updates:
             return parameters
         if parameters is None:
-            return StartAgentsRequestPropertiesParameters(**updates)
+            return typing.cast(SessionParamsInput, updates)
         if isinstance(parameters, dict):
             return typing.cast(SessionParamsInput, {**parameters, **updates})
         return self._copy_model_update(parameters, updates)
@@ -794,7 +804,7 @@ class Agent:
         return self._advanced_features
 
     @property
-    def parameters(self) -> typing.Optional[typing.Union[SessionParams, SessionParamsInput]]:
+    def parameters(self) -> typing.Optional[SessionParamsInput]:
         return self._parameters
 
     @property
@@ -830,6 +840,7 @@ class Agent:
             "stt": self._stt,
             "mllm": self._mllm,
             "turn_detection": self._turn_detection,
+            "silence": self._silence.copy() if self._silence is not None else None,
             "sal": self._sal,
             "avatar": self._avatar,
             "advanced_features": self._advanced_features,
@@ -1131,6 +1142,7 @@ class Agent:
         new_agent._tts_sample_rate = self._tts_sample_rate
         new_agent._avatar = self._avatar
         new_agent._avatar_required_sample_rate = self._avatar_required_sample_rate
+        new_agent._silence = self._silence
         new_agent._turn_detection = self._turn_detection
         new_agent._sal = self._sal
         new_agent._advanced_features = self._advanced_features

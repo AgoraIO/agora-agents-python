@@ -19,7 +19,6 @@ class AudioScenario:
 
 
 # Silence action when timeout elapses: "speak" | "think"
-# (Use for parameters.silence_config.action — avoids shadowing SilenceAction type)
 class SilenceActionValues:
     SPEAK = "speak"
     THINK = "think"

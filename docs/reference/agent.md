@@ -123,6 +123,10 @@ agent = agent.with_avatar(HeyGenAvatar(api_key='your-key', quality='medium', ago
 
 **Raises:** `ValueError` — `"Avatar requires TTS sample rate of {required} Hz, but TTS is configured with {actual} Hz. Please update your TTS sample_rate to {required}."`
 
+### `with_silence(config: SilenceConfig)`
+
+Return a new agent that prompts the participant after 0–60,000 ms of silence. Use `speak` for fixed text or `think` for an instruction to the model.
+
 ### `with_turn_detection(config: TurnDetectionConfig) -> Agent`
 
 Override cascading-flow turn detection settings. Use `language` for the Agora interaction language, `start_of_speech` and `end_of_speech` for SOS/EOS detection, the nested `interruption` field for interruption behavior, and MLLM vendor `turn_detection` for MLLM turn detection.
@@ -165,7 +169,7 @@ Enable or disable MCP and inline REST tool invocation by setting `advanced_featu
 
 ### `with_parameters(parameters: SessionParams) -> Agent`
 
-Set session parameters (silence config, farewell config, data channel, audio scenario, etc.).
+Set session parameters (farewell config, data channel, audio scenario, etc.).
 Use `SpeakConfig(batch=False)` in the `speak` field to control sentence segmentation for speak requests.
 
 ### `with_audio_scenario(audio_scenario: ParametersAudioScenario) -> Agent`

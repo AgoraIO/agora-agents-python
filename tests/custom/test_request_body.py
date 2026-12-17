@@ -1544,13 +1544,11 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
         httpx_client=httpx.Client(transport=httpx.MockTransport(record)),
     )
     servers = [{"name": "lookup", "endpoint": "https://tools.example/mcp", "transport": "streamable_http"}]
-    silence = {"timeout_ms": 15000, "action": "think", "content": "Offer assistance"}
     agent = (Agent(client)
         .with_instructions("Be brief")
         .with_mllm(OpenAIGPTLive(api_key="test", tool_enabled=True, mcp_servers=servers))
         .with_turn_detection({"language": "en-US"})
-        .with_tools()
-        .with_parameters({"silence_config": silence}))
+        .with_tools())
     with pytest.warns(UserWarning, match="ignores agent-level turn_detection"):
         agent.create_session(channel="test", agent_uid="1", remote_uids=["2"], token="token").start()
     request = requests[0]
@@ -1560,7 +1558,6 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
     assert props["mllm"]["mcp_servers"] == servers
     assert props["llm"] is None
     assert props["advanced_features"]["enable_tools"] is True
-    assert props["parameters"]["silence_config"] == silence
     assert "prompt" not in props["mllm"]["params"]
     assert "alpha_selector" not in props["mllm"]["params"]
     assert props["mllm"]["enable"] is True

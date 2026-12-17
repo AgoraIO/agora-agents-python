@@ -73,6 +73,20 @@ push_to_talk = agent.with_turn_detection({
 
 The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
 
+## Prompt after silence
+
+Move `parameters.silence_config` to `with_silence`. This sets `pipeline.silence_config.enabled` to `true` for both saved and ephemeral agents. Omit the call to inherit the platform default.
+
+```python
+support = agent.with_silence({
+    "timeout_ms": 5000,
+    "action": "speak",
+    "content": "Are you still there?",
+})
+```
+
+Choose an integer timeout from 0 to 60,000 milliseconds. Use `speak` to read the text aloud or `think` to give the model an instruction. To end a phone call after silence, set `call_policy.max_silence_duration_ms` separately.
+
 ## Configure interruptions
 
 Move the policy from `with_interruption()` into the same turn detection configuration as the speech boundaries. Each builder call replaces the whole turn detection configuration. Pass `Agent` constructor arguments after `turn_detection` by keyword. This prevents a positional interruption policy from being mistaken for `sal`.
@@ -329,7 +343,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 
 | Constraint | Current behavior |
 |---|---|
-| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, labels, RTC, pipeline IDs, parameters other than `silence_config` |
+| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, labels, RTC, pipeline IDs, parameters |
 | Value-valued `template_variables` | Rejected; use `with_variable` definitions |
 | Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
 | Tools/MCP/custom provider destinations | Deferred backend support; the server may reject otherwise typed fields |
