@@ -15,6 +15,9 @@ endpoint, except the [Gemini Live preview models](#gemini-live-preview-models). 
 
 Select a supported model to use Gemini ASR on the preview endpoint. [Gemini ASR preview models](#gemini-asr-preview-models)
 
+The preview endpoint also serves [Fish Audio Realtime](#fish-audio-realtime-preview), [Rime Prism](#rime-prism),
+[Gradium two-voice TTS](#gradium-two-voice-tts), [Soniox Omnio](#soniox-omnio), and [Gemini Live Duplex 1](#gemini-live-duplex-1).
+
 ```python
 from agora_agent import Agent, OpenAIGPTLive
 
@@ -95,6 +98,8 @@ Only `api_key` is required.
 (`PreviewFeatures.RIME_PRISM`) whenever the resolved `mllm.vendor` is `rime`. `RimePrism` and hand-written configs route
 the same way, for start, stop, say, interrupt, and history. A `RimeTTS` session (`tts.vendor: "rime"`) is a
 production provider and does not use the preview route.
+
+Each Rime API key supports one concurrent Prism session. Stop a session before you start another with the same key, or use a separate key for each concurrent session.
 
 <!-- snippet: fragment -->
 ```python

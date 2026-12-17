@@ -46,7 +46,6 @@ class PreviewFeatures:
     #: Rime Prism speech-to-speech MLLM (any ``mllm.vendor: "rime"``).
     RIME_PRISM = "avatar-actions"
     #: Gradium two-voice TTS (``tts.vendor: "gradium"`` with ``tts.params.speakers``).
-    #: The header value is provisional and needs confirming with Agora.
     GRADIUM_SPEAKERS = "avatar-actions"
     #: Gemini Live preview models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
     #: Also used by Gemini ASR preview models.

@@ -177,7 +177,7 @@ If you want to bring your own vendor credentials instead of using Agora-managed 
 
 ## MLLM (Realtime / Multimodal)
 
-Use `with_mllm()` for OpenAI Realtime, Gemini Live, Vertex AI, or xAI Grok. No STT, LLM, or TTS vendor is needed when MLLM mode is enabled.
+Use `with_mllm()` for OpenAI Realtime, Gemini Live, Vertex AI, xAI Grok, or a preview speech-to-speech model such as Rime Prism, Soniox Omnio, Fish Audio Realtime, or Gemini Live Duplex (see [Preview providers](#preview-providers)). No STT, LLM, or TTS vendor is needed when MLLM mode is enabled.
 
 ```python
 from agora_agent import Agent, Agora, Area, OpenAIRealtime
@@ -208,6 +208,54 @@ session.start()
 ```
 
 See the [MLLM Flow guide](./docs/guides/mllm-flow.md) for full examples with Gemini Live and Vertex AI.
+
+## Preview providers
+
+Some providers are served through Agora's preview endpoint. `AgentSession` and `AsyncAgentSession` detect them from the resolved start request and route the whole session lifecycle there with the matching `agora-feature` header, so no extra setup is needed. All other vendors use the production endpoint.
+
+| Provider | AgentKit API | Routed to preview when | `agora-feature` |
+|---|---|---|---|
+| Gemini Live preview models | `GeminiLive` with `gemini-4-live`, `gemini-4-live-translate`, or `models/gemini-live-1` | `mllm.params.model` is a preview model | `gemini` |
+| Gemini Live Duplex 1 | `GeminiLiveDuplex` | `mllm.vendor` is `gemini_duplex` | `gemini` |
+| Gemini ASR preview models | `GeminiSTT` with `gemini-transcribe-live-1` or `gemini-transcribe-1` | the ASR model is a preview model | `gemini` |
+| Fish Audio Realtime-1 Mini | `FishAudioRealtime` | `mllm.url` is `wss://api.fish.audio/v1/realtime` and the model is `realtime-1-mini` | `fish-audio` |
+| Soniox Omnio | `SonioxOmnio` | `mllm.vendor` is `soniox` | `avatar-actions` |
+| Rime Prism | `RimePrism` | `mllm.vendor` is `rime` | `avatar-actions` |
+| Gradium two-voice TTS | `GradiumTTS` with `speakers` | `tts.vendor` is `gradium` and `tts.params.speakers` is non-empty | `avatar-actions` |
+
+Rime Prism is a speech-to-speech MLLM. The session parameter `mllm_direct_audio` streams caller audio straight to the model for lower latency. Each Rime API key supports one concurrent session.
+
+```python
+from agora_agent import Agent, RimePrism
+
+agent = (
+    Agent(client=client)
+    .with_mllm(
+        RimePrism(
+            api_key=os.environ["RIME_API_KEY"],
+            instructions="You are a friendly voice assistant.",
+            greeting_message="Hi! How can I help?",
+        )
+    )
+    .with_parameters({"mllm_direct_audio": True})
+)
+```
+
+Gradium two-voice TTS speaks two voices in one reply. Prompt the LLM to write the speaker's name in braces before each speaker's words, such as `{Harper} Hi! {Nolan} Hello.` Single-voice Gradium stays on the production endpoint.
+
+```python
+from agora_agent import GradiumSpeaker, GradiumTTS
+
+tts = GradiumTTS(
+    api_key=os.environ["GRADIUM_API_KEY"],
+    speakers=[
+        GradiumSpeaker(name="Harper", voice_id="<harper-voice-id>"),
+        GradiumSpeaker(name="Nolan", voice_id="<nolan-voice-id>"),
+    ],
+)
+```
+
+See the [Preview Endpoint guide](./docs/guides/preview-endpoint.md) for the full request bodies, validation rules, and how to stop a preview agent by ID.
 
 ## Documentation
 
