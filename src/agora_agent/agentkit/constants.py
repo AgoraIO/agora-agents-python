@@ -57,24 +57,6 @@ class FillerWordsSelectionRule:
     ROUND_ROBIN = "round_robin"
 
 
-class InterruptionMode:
-    START_OF_SPEECH = "start_of_speech"
-    KEYWORDS = "keywords"
-
-
-InterruptionModeStartOfSpeech = InterruptionMode.START_OF_SPEECH
-InterruptionModeKeywords = InterruptionMode.KEYWORDS
-
-
-class InterruptionDisabledStrategy:
-    APPEND = "append"
-    IGNORE = "ignore"
-
-
-InterruptionDisabledStrategyAppend = InterruptionDisabledStrategy.APPEND
-InterruptionDisabledStrategyIgnore = InterruptionDisabledStrategy.IGNORE
-
-
 class SpeakPriority:
     INTERRUPT = "INTERRUPT"
     APPEND = "APPEND"

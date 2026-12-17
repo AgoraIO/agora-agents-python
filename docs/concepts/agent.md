@@ -66,7 +66,7 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 |---|---|---|
 | `with_instructions(text)` | `str` | Set the agent’s behavioral instructions. |
 | `with_greeting(text)` | `str` | Text spoken when a participant joins. |
-| `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use `with_interruption()` for interruption behavior |
+| `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use the nested `interruption` field for interruption behavior |
 | `with_sal(config)` | `SalConfig` | Set SAL configuration |
 | `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |
 | `with_parameters(parameters)` | `SessionParams` | Set session parameters |

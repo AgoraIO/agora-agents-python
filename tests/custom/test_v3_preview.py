@@ -318,13 +318,21 @@ def test_end_of_speech_max_wait_accepts_no_timeout_sentinel():
         turn(499)
 
 
+def test_standalone_interruption_is_rejected():
+    client = make_client(lambda _: pytest.fail("no transport"))
+    with pytest.raises(TypeError):
+        Agent(client, interruption={"enable": False})
+    with pytest.raises(TypeError):
+        Agent(client, None, None, {"enable": False})
+
+
 def test_real_turn_interruption_greeting_and_silence_mapping():
     client = make_client(lambda _: pytest.fail("pure mapping"))
     agent = (configured(client)
         .with_turn_detection({"language": "en-US", "speech_threshold": .7,
             "start_of_speech": {"type": "vad", "interrupt_duration_ms": 180, "prefix_padding_ms": 500},
-            "end_of_speech": {"type": "semantic", "max_wait_ms": 2000, "silence_duration_ms": 320}})
-        .with_interruption({"enable": True, "mode": "keywords", "keywords_config": {"trigger_keywords": ["stop"]}})
+            "end_of_speech": {"type": "semantic", "max_wait_ms": 2000, "silence_duration_ms": 320},
+            "interruption": {"mode": "keywords", "keywords": ["stop"]}})
         .with_parameters({"silence_config": {"timeout_ms": 5000, "action": "speak", "content": "Hello?"}}))
     body = build_body(agent)
     turn = body["pipeline"]["turn_detection"]
@@ -334,7 +342,7 @@ def test_real_turn_interruption_greeting_and_silence_mapping():
     assert turn["interruption"] == {"mode": "keywords", "keywords": ["stop"]}
     assert body["pipeline"]["asr"]["language"] == "en-US"
     assert body["pipeline"]["silence_config"]["enabled"] is True
-    disabled = build_body(agent.with_interruption({"enable": False, "disabled_config": {"strategy": "ignore"}}))
+    disabled = build_body(agent.with_turn_detection({"interruption": {"mode": "off", "when_off": "ignore"}}))
     assert disabled["pipeline"]["turn_detection"]["interruption"] == {"mode": "off", "when_off": "ignore"}
 
 
@@ -507,11 +515,13 @@ def test_manual_speech_boundaries_without_rtm_flags():
 
     base = configured(make_client(handler))
     agent = base.with_turn_detection({
-        "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"}})
+        "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"},
+        "interruption": {"mode": "start_of_speech"}})
     agent.with_instructions("").save(name="Manual")
     assert body["instructions"] == ""
     assert body["pipeline"]["turn_detection"] == {
-        "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"}}
+        "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"},
+        "interruption": {"mode": "start_of_speech"}}
     assert "advanced_features" not in body and "parameters" not in body
 
 
@@ -772,6 +782,10 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
                 assert path.endswith("/sessions")
             else:
                 assert path.endswith("/sessions/ephemeral")
+                assert "interruption" not in body["agent"]
+                assert body["agent"]["pipeline"]["turn_detection"] == {
+                    "interruption": {"mode": "keywords", "keywords": ["stop", "wait"]},
+                }
                 assert "agent_name" not in body["agent"]
                 assert body["agent"]["messages"] == [{"role": "user", "content": "Hello"}]
                 assert "messages" not in body["agent"]["pipeline"]["llm"]
@@ -792,7 +806,9 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
         cls = AsyncSavedAgent if async_ else SavedAgent
         owner = cls(client, RawResponse(data={"agent_id": "stored-id", "agent_name": "Support"}, headers=httpx.Headers(), status_code=200, response=httpx.Response(200)))
     else:
-        owner = configured(client).with_variable("customer", type="str")
+        owner = configured(client).with_variable("customer", type="str").with_turn_detection({
+            "interruption": {"mode": "keywords", "keywords": ["stop", "wait"]},
+        })
     remote = ["2"]
     kwargs = dict(channel="room", agent_uid="1", remote_uids=remote, name="reference", idle_timeout=1.5, max_duration=120)
     if stored:

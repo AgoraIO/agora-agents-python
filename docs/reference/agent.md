@@ -29,7 +29,7 @@ Agent(
     client: Agora | AsyncAgora,
     instructions: Optional[str] = None,
     turn_detection: Optional[TurnDetectionConfig] = None,
-    interruption: Optional[InterruptionConfig] = None,
+    *,
     sal: Optional[SalConfig] = None,
     advanced_features: Optional[Dict[str, Any]] = None,
     parameters: Optional[SessionParams] = None,
@@ -47,7 +47,6 @@ Agent(
 | `client` | `Agora` / `AsyncAgora` | — | **Required.** Authenticated client used by `create_session()` and `create_async_session()` |
 | `instructions` | `Optional[str]` | `None` | Set the agent’s behavioral instructions. |
 | `turn_detection` | `Optional[TurnDetectionConfig]` | `None` | Interaction language and turn detection configuration |
-| `interruption` | `Optional[InterruptionConfig]` | `None` | Unified interruption control configuration |
 | `sal` | `Optional[SalConfig]` | `None` | Speech Activity Level configuration |
 | `advanced_features` | `Optional[Dict[str, Any]]` | `None` | Advanced features dict (e.g., `{'enable_rtm': True}`) |
 | `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
@@ -126,7 +125,7 @@ agent = agent.with_avatar(HeyGenAvatar(api_key='your-key', quality='medium', ago
 
 ### `with_turn_detection(config: TurnDetectionConfig) -> Agent`
 
-Override cascading-flow turn detection settings. Use `language` for the Agora interaction language, `start_of_speech` and `end_of_speech` for SOS/EOS detection, `with_interruption()` for interruption behavior, and MLLM vendor `turn_detection` for MLLM turn detection.
+Override cascading-flow turn detection settings. Use `language` for the Agora interaction language, `start_of_speech` and `end_of_speech` for SOS/EOS detection, the nested `interruption` field for interruption behavior, and MLLM vendor `turn_detection` for MLLM turn detection.
 
 Pause-state detection is configured under semantic end-of-speech:
 
@@ -135,10 +134,6 @@ agent = agent.with_turn_detection({
     "end_of_speech": {"type": "semantic", "pause_state_enabled": True},
 })
 ```
-
-### `with_interruption(config: InterruptionConfig) -> Agent`
-
-Configure unified interruption behavior using the top-level `interruption` object. Use this for `start_of_speech` and `keywords` interruption modes.
 
 ### `with_instructions(instructions: str) -> Agent`
 

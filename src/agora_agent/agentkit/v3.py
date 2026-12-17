@@ -197,7 +197,7 @@ def module(config, category, errors):
     return result
 
 
-def _turn(config, interruption, errors):
+def _turn(config, errors):
     result = dump(config or {})
     result.pop("language", None)
     errors.extend("turn_detection." + key for key in result
@@ -206,22 +206,6 @@ def _turn(config, interruption, errors):
     wait = end.get("max_wait_ms") if isinstance(end, dict) else None
     if isinstance(wait, (int, float)) and wait != -1 and wait < 500:
         errors.append("turn_detection.end_of_speech.max_wait_ms")
-    if interruption is not None:
-        if "interruption" in result:
-            errors.append("turn_detection.interruption (already configured)")
-        incoming = dump(interruption)
-        enabled = incoming.pop("enable", True)
-        mode = incoming.pop("mode", "start_of_speech")
-        disabled = incoming.pop("disabled_config", {})
-        keywords = incoming.pop("keywords_config", {})
-        if enabled is False or mode in ("disabled", "off"):
-            converted = {"mode": "off", "when_off": disabled.get("strategy", incoming.pop("strategy", incoming.pop("when_off", "append")))}
-        elif mode == "keywords":
-            converted = {"mode": "keywords", "keywords": keywords.get("trigger_keywords", keywords.get("triggered_keywords", incoming.pop("keywords", [])))}
-        else:
-            converted = {"mode": mode}
-        errors.extend("interruption." + k for k in incoming)
-        result["interruption"] = converted
     return result
 
 
@@ -247,7 +231,7 @@ def build_body(agent, name=None):
         result["greeting"] = {"mode": "text", "text": agent._greeting, **agent._greeting_options}
     if conversational.pop("template_variables", None):
         errors.append("llm.template_variables (use with_variable)")
-    td = _turn(agent._turn_detection, agent._interruption, errors)
+    td = _turn(agent._turn_detection, errors)
     if td:
         pipeline["turn_detection"] = td
     if conversational:

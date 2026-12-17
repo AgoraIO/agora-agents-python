@@ -62,10 +62,6 @@ from ..agents.types.start_agents_request_properties_filler_words_trigger_fixed_t
     StartAgentsRequestPropertiesFillerWordsTriggerFixedTimeConfig,
 )
 from ..agents.types.start_agents_request_properties_geofence import StartAgentsRequestPropertiesGeofence
-from ..agents.types.start_agents_request_properties_interruption import StartAgentsRequestPropertiesInterruption
-from ..agents.types.start_agents_request_properties_interruption_mode import (
-    StartAgentsRequestPropertiesInterruptionMode,
-)
 from ..agents.types.start_agents_request_properties_parameters import StartAgentsRequestPropertiesParameters
 from ..agents.types.start_agents_request_properties_parameters_audio_scenario import (
     StartAgentsRequestPropertiesParametersAudioScenario,
@@ -129,8 +125,6 @@ ParametersDataChannel = StartAgentsRequestPropertiesParametersDataChannel
 ParametersAudioScenario = StartAgentsRequestPropertiesParametersAudioScenario
 SpeakConfig = StartAgentsRequestPropertiesParametersSpeak
 ParametersSpeak = SpeakConfig
-InterruptionConfig = StartAgentsRequestPropertiesInterruption
-InterruptionMode = StartAgentsRequestPropertiesInterruptionMode
 MllmTurnDetectionConfig = MllmTurnDetection
 MllmTurnDetectionMode = GeneratedMllmTurnDetectionMode
 AgentConfig = StartAgentsRequestProperties
@@ -475,7 +469,7 @@ class Agent:
         client: typing.Any,
         instructions: typing.Optional[str] = None,
         turn_detection: typing.Optional[TurnDetectionInput] = None,
-        interruption: typing.Optional[InterruptionConfig] = None,
+        *,
         sal: typing.Optional[SalConfig] = None,
         advanced_features: typing.Optional[AdvancedFeatures] = None,
         parameters: typing.Optional[typing.Union[SessionParams, SessionParamsInput]] = None,
@@ -485,7 +479,6 @@ class Agent:
         rtc: typing.Optional[RtcConfig] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
         pipeline_id: typing.Optional[str] = None,
-        *,
         messages: typing.Optional[typing.List[AgentMessage]] = None,
     ):
         if client is None:
@@ -504,7 +497,6 @@ class Agent:
         self._avatar: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._avatar_required_sample_rate: typing.Optional[int] = None
         self._turn_detection = turn_detection
-        self._interruption = interruption
         self._sal = sal
         self._advanced_features = advanced_features
         self._parameters = parameters
@@ -594,12 +586,6 @@ class Agent:
     def with_turn_detection(self, config: TurnDetectionInput) -> "Agent":
         new_agent = self._clone()
         new_agent._turn_detection = config
-        return new_agent
-
-    def with_interruption(self, config: InterruptionConfig) -> "Agent":
-        """Returns a new Agent with unified interruption control configured."""
-        new_agent = self._clone()
-        new_agent._interruption = config
         return new_agent
 
     def with_instructions(self, instructions: str) -> "Agent":
@@ -788,10 +774,6 @@ class Agent:
         return self._turn_detection
 
     @property
-    def interruption(self) -> typing.Optional[InterruptionConfig]:
-        return self._interruption
-
-    @property
     def instructions(self) -> typing.Optional[str]:
         return self._instructions
 
@@ -848,7 +830,6 @@ class Agent:
             "stt": self._stt,
             "mllm": self._mllm,
             "turn_detection": self._turn_detection,
-            "interruption": self._interruption,
             "sal": self._sal,
             "avatar": self._avatar,
             "advanced_features": self._advanced_features,
@@ -1022,8 +1003,6 @@ class Agent:
             base_kwargs["mllm"] = self._mllm
         if self._turn_detection is not None:
             base_kwargs["turn_detection"] = self._turn_detection
-        if self._interruption is not None:
-            base_kwargs["interruption"] = self._interruption
         if self._sal is not None:
             base_kwargs["sal"] = self._sal
         if self._avatar is not None:
@@ -1153,7 +1132,6 @@ class Agent:
         new_agent._avatar = self._avatar
         new_agent._avatar_required_sample_rate = self._avatar_required_sample_rate
         new_agent._turn_detection = self._turn_detection
-        new_agent._interruption = self._interruption
         new_agent._sal = self._sal
         new_agent._advanced_features = self._advanced_features
         new_agent._parameters = self._parameters
