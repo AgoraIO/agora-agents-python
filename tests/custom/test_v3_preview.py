@@ -506,6 +506,35 @@ def test_default_auth_token_is_refreshed_per_v3_call(monkeypatch):
     assert generated[0]["app_id"] == "0" * 32
 
 
+@pytest.mark.parametrize("filler", [
+    {"trigger": {"response_wait_ms": 99}}, {"trigger": {"response_wait_ms": 10001}},
+    {"trigger": {}}, {"trigger": {"mode": "unknown", "response_wait_ms": 500}},
+    {"content": {"mode": "generated", "instructions": "  "}},
+    {"content": {"mode": "static", "phrases": []}}, {"enable": True},
+    {"content": {"mode": "generated", "generated_config": {"prompt": "old"}}},
+])
+def test_invalid_filler_words(filler):
+    from agora_agent.v3.errors import V3ValidationError
+    agent = configured(make_client(lambda _: pytest.fail("unexpected HTTP"))).with_filler_words(filler)
+    with pytest.raises(V3ValidationError):
+        agent.save(name="Invalid")
+
+
+def test_switch_filler_mode_clears_static_fields_and_preserves_false():
+    from agora_agent.agentkit.v3 import replacement_patch
+    old = {"filler_words": {"enabled": True, "content": {
+        "mode": "static", "phrases": ["Wait"], "selection_rule": "round_robin",
+    }}}
+    agent = configured(make_client(lambda _: pytest.fail("unexpected HTTP"))).with_filler_words({
+        "enabled": False, "content": {"mode": "generated", "instructions": "Be brief."},
+    })
+    patch = replacement_patch(old, build_body(agent))
+    assert patch["filler_words"] == {"enabled": False, "content": {
+        "mode": "generated", "instructions": "Be brief.", "phrases": None, "selection_rule": None,
+    }}
+    validate_write("PATCH", "/conversational-ai/v1/projects/p/agents/a", patch)
+
+
 def test_silence_defaults_and_limits():
     from agora_agent.v3.errors import V3ValidationError
     base = configured(make_client(lambda _: pytest.fail("no transport")))
@@ -529,8 +558,16 @@ def test_manual_speech_boundaries_without_rtm_flags():
     agent = base.with_turn_detection({
         "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"},
         "interruption": {"mode": "start_of_speech"}})
+    agent = agent.with_filler_words({
+        "trigger": {"response_wait_ms": 100},
+        "content": {"mode": "static", "phrases": ["One moment."]},
+    })
     agent.with_silence({"timeout_ms": 0, "action": "think", "content": "Help"}).with_instructions("").save(name="Manual")
     assert body["pipeline"]["silence_config"] == {"enabled": True, "timeout_ms": 0, "action": "think", "content": "Help"}
+    assert body["filler_words"] == {
+        "enabled": True, "trigger": {"mode": "fixed_time", "response_wait_ms": 100},
+        "content": {"mode": "static", "phrases": ["One moment."], "selection_rule": "shuffle"},
+    }
     assert body["instructions"] == ""
     assert body["pipeline"]["turn_detection"] == {
         "start_of_speech": {"type": "manual"}, "end_of_speech": {"type": "manual"},
@@ -795,6 +832,10 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
                 assert path.endswith("/sessions")
             else:
                 assert path.endswith("/sessions/ephemeral")
+                assert body["agent"]["filler_words"] == {
+                    "enabled": False, "trigger": {"mode": "fixed_time", "response_wait_ms": 10000},
+                    "content": {"mode": "generated", "instructions": "Be brief.", "fallback_strategy": "static"},
+                }
                 assert body["agent"]["pipeline"]["silence_config"] == {
                     "enabled": True, "timeout_ms": 60000, "action": "speak", "content": "Hello?",
                 }
@@ -822,7 +863,10 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
         cls = AsyncSavedAgent if async_ else SavedAgent
         owner = cls(client, RawResponse(data={"agent_id": "stored-id", "agent_name": "Support"}, headers=httpx.Headers(), status_code=200, response=httpx.Response(200)))
     else:
-        owner = configured(client).with_variable("customer", type="str").with_silence({
+        owner = configured(client).with_variable("customer", type="str").with_filler_words({
+            "enabled": False, "trigger": {"mode": "fixed_time", "response_wait_ms": 10000},
+            "content": {"mode": "generated", "instructions": "Be brief.", "fallback_strategy": "static"},
+        }).with_silence({
             "timeout_ms": 60000, "action": "speak", "content": "Hello?",
         }).with_turn_detection({
             "interruption": {"mode": "keywords", "keywords": ["stop", "wait"]},

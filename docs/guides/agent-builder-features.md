@@ -205,42 +205,20 @@ agent = (
 )
 ```
 
-## Filler Words
+## Filler words
 
-Play filler words while waiting for the LLM response:
+While the agent waits for the LLM, it can play a short phrase. This example waits 1.5 seconds and shuffles the phrases.
 
 ```python
-from agora_agent import (
-    Agent,
-    FillerWordsConfig,
-    FillerWordsTrigger,
-    FillerWordsTriggerFixedTimeConfig,
-    FillerWordsContent,
-    FillerWordsContentStaticConfig,
-    FillerWordsSelectionRule,
-)
-
-agent = (
-    Agent(client=client)
-    .with_filler_words(FillerWordsConfig(
-        enable=True,
-        trigger=FillerWordsTrigger(
-            mode='fixed_time',
-            fixed_time_config=FillerWordsTriggerFixedTimeConfig(response_wait_ms=2000),
-        ),
-        content=FillerWordsContent(
-            mode='static',
-            static_config=FillerWordsContentStaticConfig(
-                phrases=['Let me think...', 'One moment...', 'Hmm...'],
-                selection_rule=FillerWordsSelectionRule.SHUFFLE,
-            ),
-        ),
-    ))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
+support = agent.with_filler_words({
+    "trigger": {"response_wait_ms": 1500},
+    "content": {"mode": "static", "phrases": ["Let me check.", "One moment."]},
+})
 ```
+
+AgentKit enables filler words when configured. Set `"enabled": False` alongside the trigger and content to disable playback while keeping those settings. If you supply a trigger, its mode defaults to `fixed_time` and `response_wait_ms` must be an integer from 100 to 10,000. Omit the whole configuration to leave filler words off on a new agent.
+
+Use `static` with 1–100 phrases and a selection rule of `shuffle` (default) or `round_robin`. For `generated` content, supply nonblank instructions directly on the content object. The agent uses its own BYOK OpenAI, Groq, or xAI LLM with OpenAI style, a model, and no custom headers.
 
 ## Properties (Getters)
 
@@ -278,14 +256,8 @@ from agora_agent import (
     FarewellConfig,
     GeofenceConfig,
     GeofenceArea,
-    FillerWordsConfig,
-    FillerWordsTrigger,
-    FillerWordsTriggerFixedTimeConfig,
-    FillerWordsContent,
-    FillerWordsContentStaticConfig,
     SilenceActionValues,
     DataChannel,
-    FillerWordsSelectionRule,
 )
 from agora_agent import OpenAI, ElevenLabsTTS, DeepgramSTT
 
@@ -320,20 +292,10 @@ agent = (
     ))
     .with_geofence(GeofenceConfig(area=GeofenceArea.NORTH_AMERICA))
     .with_labels({'app': 'voice-assistant', 'version': '2.0'})
-    .with_filler_words(FillerWordsConfig(
-        enable=True,
-        trigger=FillerWordsTrigger(
-            mode='fixed_time',
-            fixed_time_config=FillerWordsTriggerFixedTimeConfig(response_wait_ms=1500),
-        ),
-        content=FillerWordsContent(
-            mode='static',
-            static_config=FillerWordsContentStaticConfig(
-                phrases=['Let me think...', 'One moment please.'],
-                selection_rule=FillerWordsSelectionRule.SHUFFLE,
-            ),
-        ),
-    ))
+    .with_filler_words({
+        "trigger": {"response_wait_ms": 1500},
+        "content": {"mode": "static", "phrases": ["Let me check.", "One moment."]},
+    })
 )
 
 session = agent.create_session(

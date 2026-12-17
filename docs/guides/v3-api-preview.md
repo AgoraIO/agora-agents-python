@@ -73,6 +73,23 @@ push_to_talk = agent.with_turn_detection({
 
 The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
 
+## Filler words
+
+While the agent waits for the LLM, it can play a short phrase. This example waits 1.5 seconds and shuffles the phrases.
+
+```python
+support = agent.with_filler_words({
+    "trigger": {"response_wait_ms": 1500},
+    "content": {"mode": "static", "phrases": ["Let me check.", "One moment."]},
+})
+```
+
+AgentKit enables filler words when configured. Set `"enabled": False` alongside the trigger and content to disable playback while keeping those settings. If you supply a trigger, its mode defaults to `fixed_time` and `response_wait_ms` must be an integer from 100 to 10,000. Omit the whole configuration to leave filler words off on a new agent.
+
+Use `static` with 1–100 phrases and a selection rule of `shuffle` (default) or `round_robin`. For `generated` content, supply nonblank instructions directly on the content object. The agent uses its own BYOK OpenAI, Groq, or xAI LLM with OpenAI style, a model, and no custom headers.
+
+The REST field is `filler_words.enabled`. Move timing out of `fixed_time_config` and place phrases or instructions directly under `content`.
+
 ## Prompt after silence
 
 Move `parameters.silence_config` to `with_silence`. This sets `pipeline.silence_config.enabled` to `true` for both saved and ephemeral agents. Omit the call to inherit the platform default.

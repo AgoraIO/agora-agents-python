@@ -252,16 +252,12 @@ def build_body(agent, name=None):
         pipeline["silence_config"] = {**agent._silence, "enabled": True}
     if agent._filler_words is not None:
         filler = dump(agent._filler_words)
-        for key, nested in (("trigger", "fixed_time_config"), ("content", "static_config")):
-            if key in filler:
-                part = filler[key]
-                sub = part.pop(nested, {})
-                generated = part.pop("generated_config", {})
-                if "prompt" in generated:
-                    generated["instructions"] = generated.pop("prompt")
-                generated.pop("llm_provider", None)
-                part.update(sub)
-                part.update(generated)
+        filler.setdefault("enabled", True)
+        if isinstance(filler.get("trigger"), dict):
+            filler["trigger"].setdefault("mode", "fixed_time")
+        content = filler.get("content")
+        if isinstance(content, dict) and content.get("mode") == "static":
+            content.setdefault("selection_rule", "shuffle")
         result["filler_words"] = filler
     variables = getattr(agent, "_v3_variables", {})
     if variables:

@@ -175,7 +175,7 @@ class FillerTrigger(TypedDict, total=False):
     response_wait_ms: Required[int]
 
 class FillerWords(TypedDict, total=False):
-    enable: Union[bool, None]
+    enabled: Union[bool, None]
     trigger: Union[FillerTrigger, None]
     content: Union[Union[StaticFillerContent, GeneratedFillerContent], None]
 
@@ -680,12 +680,12 @@ class AgentRequest_FillerTriggerPatch(TypedDict, total=False):
     response_wait_ms: Union[int, None]
 
 class AgentRequest_FillerWords(TypedDict, total=False):
-    enable: Union[bool, None]
+    enabled: Union[bool, None]
     trigger: Union[AgentRequest_FillerTrigger, None]
     content: Union[Union[AgentRequest_StaticFillerContent, AgentRequest_GeneratedFillerContent], None]
 
 class AgentRequest_FillerWordsPatch(TypedDict, total=False):
-    enable: Union[bool, None]
+    enabled: Union[bool, None]
     trigger: Union[AgentRequest_FillerTriggerPatch, None]
     content: Union[AgentRequest_FillerContentPatch, None]
 

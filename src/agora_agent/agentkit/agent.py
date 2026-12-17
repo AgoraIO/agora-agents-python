@@ -39,28 +39,6 @@ from ..agents.types.start_agents_request_properties_advanced_features import (
 )
 from ..agents.types.start_agents_request_properties_avatar import StartAgentsRequestPropertiesAvatar
 from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
-from ..agents.types.start_agents_request_properties_filler_words import StartAgentsRequestPropertiesFillerWords
-from ..agents.types.start_agents_request_properties_filler_words_content import (
-    StartAgentsRequestPropertiesFillerWordsContent,
-)
-from ..agents.types.start_agents_request_properties_filler_words_content_generated_config import (
-    StartAgentsRequestPropertiesFillerWordsContentGeneratedConfig,
-)
-from ..agents.types.start_agents_request_properties_filler_words_content_generated_config_llm_provider import (
-    StartAgentsRequestPropertiesFillerWordsContentGeneratedConfigLlmProvider,
-)
-from ..agents.types.start_agents_request_properties_filler_words_content_static_config import (
-    StartAgentsRequestPropertiesFillerWordsContentStaticConfig,
-)
-from ..agents.types.start_agents_request_properties_filler_words_content_static_config_selection_rule import (
-    StartAgentsRequestPropertiesFillerWordsContentStaticConfigSelectionRule,
-)
-from ..agents.types.start_agents_request_properties_filler_words_trigger import (
-    StartAgentsRequestPropertiesFillerWordsTrigger,
-)
-from ..agents.types.start_agents_request_properties_filler_words_trigger_fixed_time_config import (
-    StartAgentsRequestPropertiesFillerWordsTriggerFixedTimeConfig,
-)
 from ..agents.types.start_agents_request_properties_geofence import StartAgentsRequestPropertiesGeofence
 from ..agents.types.start_agents_request_properties_parameters import StartAgentsRequestPropertiesParameters
 from ..agents.types.start_agents_request_properties_parameters_audio_scenario import (
@@ -221,15 +199,27 @@ McpServersItem = typing.Union[typing.Dict[str, typing.Any], McpServer]
 # Additional top-level config aliases
 GeofenceConfig = StartAgentsRequestPropertiesGeofence
 RtcConfig = StartAgentsRequestPropertiesRtc
-FillerWordsConfig = StartAgentsRequestPropertiesFillerWords
-FillerWordsTrigger = StartAgentsRequestPropertiesFillerWordsTrigger
-FillerWordsTriggerFixedTimeConfig = StartAgentsRequestPropertiesFillerWordsTriggerFixedTimeConfig
-FillerWordsContent = StartAgentsRequestPropertiesFillerWordsContent
-FillerWordsContentStaticConfig = StartAgentsRequestPropertiesFillerWordsContentStaticConfig
-FillerWordsContentSelectionRule = StartAgentsRequestPropertiesFillerWordsContentStaticConfigSelectionRule
-FillerWordsContentGeneratedConfig = StartAgentsRequestPropertiesFillerWordsContentGeneratedConfig
-FillerWordsContentGeneratedConfigLlmProvider = StartAgentsRequestPropertiesFillerWordsContentGeneratedConfigLlmProvider
-FillerWordsGeneratedLlmProvider = StartAgentsRequestPropertiesFillerWordsContentGeneratedConfigLlmProvider
+
+
+class FillerWordsTrigger(typing_extensions.TypedDict):
+    response_wait_ms: int
+    mode: typing_extensions.NotRequired[typing.Literal["fixed_time"]]
+
+
+FillerWordsContentStaticConfig = platform_types.AgentRequest_StaticFillerContent
+FillerWordsContentGeneratedConfig = platform_types.AgentRequest_GeneratedFillerContent
+FillerWordsContentSelectionRule = typing.Literal["shuffle", "round_robin"]
+FillerWordsContent = typing.Union[FillerWordsContentStaticConfig, FillerWordsContentGeneratedConfig]
+
+
+class FillerWordsConfig(typing_extensions.TypedDict, total=False):
+    """Enable filler words by default when configured."""
+
+    enabled: bool
+    trigger: FillerWordsTrigger
+    content: FillerWordsContent
+
+
 LlmToolConfig = LlmTool
 LlmToolExecutionConfig = LlmToolExecution
 LlmToolFunctionConfig = LlmToolFunction
@@ -1032,8 +1022,6 @@ class Agent:
             base_kwargs["labels"] = self._labels
         if self._rtc is not None:
             base_kwargs["rtc"] = self._rtc
-        if self._filler_words is not None:
-            base_kwargs["filler_words"] = self._filler_words
 
         if is_mllm_mode:
             if self._mllm is not None:

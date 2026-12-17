@@ -190,30 +190,7 @@ Set RTC configuration.
 
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`
 
-Set filler words configuration (played while waiting for LLM response).
-
-Generated filler words can use the service defaults, or accept an optional prompt and OpenAI-compatible provider:
-
-```python
-from agora_agent import (
-    FillerWordsConfig,
-    FillerWordsContent,
-    FillerWordsContentGeneratedConfig,
-)
-
-filler_words = FillerWordsConfig(
-    enable=True,
-    content=FillerWordsContent(
-        mode="generated",
-        generated_config=FillerWordsContentGeneratedConfig(
-            prompt="Respond with a brief conversational acknowledgment.",
-        ),
-    ),
-)
-agent = agent.with_filler_words(filler_words)
-```
-
-`generated_config` is optional. Its `llm_provider`, `prompt`, and `fallback_strategy` fields are optional as well; when omitted, the service uses its defaults. Set `context_message_limit` to cap the number of recent messages and `history_character_limit` to cap the number of conversation-history characters passed to the filler-word model.
+Configure [filler words](../guides/agent-builder-features.md#filler-words) to play while waiting for the LLM. A supplied trigger defaults to `fixed_time`. Generated content uses the agent’s LLM and requires instructions.
 
 ## Save configurations (preview checkout)
 

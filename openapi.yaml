@@ -2493,7 +2493,7 @@ components:
         Short phrases the agent says while it waits for the LLM to respond, such as when it waits
         for a tool call.
       properties:
-        enable:
+        enabled:
           type: boolean
           default: false
           description: Whether to play filler words.
@@ -2547,7 +2547,9 @@ components:
           items:
             type: string
             minLength: 1
-          description: The filler phrases, 1 to 100 non-empty strings.
+          description: >-
+            Provide 1 to 100 non-empty phrases. Limit each phrase to 20 words or, for
+            scripts without word spaces such as CJK, 20 characters.
         selection_rule:
           type: string
           enum:
