@@ -66,6 +66,7 @@ from .vendors.mllm import (
     OpenAIGPTLive,
     OpenAIRealtime,
     SonioxOmnio,
+    RimePrism,
     VertexAI,
     XaiGrok,
 )
@@ -153,7 +154,7 @@ GlobalLLM = typing.Union[
     CustomLLM,
     SpekoLLM,
 ]
-GlobalMLLM = typing.Union[OpenAIRealtime, FishAudioRealtime, SonioxOmnio, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, GeminiLiveDuplex, VertexAI, XaiGrok]
+GlobalMLLM = typing.Union[OpenAIRealtime, FishAudioRealtime, SonioxOmnio, RimePrism, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, GeminiLiveDuplex, VertexAI, XaiGrok]
 GlobalAvatar = typing.Union[AkoolAvatar, LiveAvatarAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar]
 
 

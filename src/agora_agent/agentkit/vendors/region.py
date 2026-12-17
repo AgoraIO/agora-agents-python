@@ -81,6 +81,7 @@ GLOBAL_MLLM_VENDORS: typing.Tuple[str, ...] = (
     "vertexai",
     "xai",
     "soniox",
+    "rime",
     "gemini_duplex",
 )
 
