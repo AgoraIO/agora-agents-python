@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 import typing
 import warnings
 
@@ -996,54 +995,16 @@ class Agent:
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
         geofence: typing.Optional[typing.Dict[str, str]] = None,
     ) -> "AgentSession":
-        """Create a synchronous session bound to this agent configuration.
-
-        Parameters
-        ----------
-        channel, agent_uid, remote_uids
-            Required RTC join settings.
-        name
-            Agent instance name sent to the Start Agent API. When omitted, the SDK
-            generates ``agent-{timestamp}``.
-        token, idle_timeout, enable_string_uid, preset, pipeline_id, expires_in, debug, warn
-            Optional session overrides documented on :class:`AgentSession`.
-        """
-        from .agent_session import AgentSession
-        from .session_backend import create_session, needs_session_backend
-        if remote_uids is None:
-            raise ValueError("remote_uids is required")
-        if agent_uid is None or needs_session_backend(self) or max_duration is not None or client_reference is not None or any(value is not None for value in (labels, values, idempotency_key, encryption, audio_scenario, graceful_stop, data_policy, geofence)):
-            return create_session(self, asynchronous=False, channel=channel,
-                agent_uid=agent_uid, remote_uids=remote_uids, name=name,
-                client_reference=client_reference, idle_timeout=idle_timeout,
-                max_duration=max_duration, labels=labels, token=token, values=values,
-                idempotency_key=idempotency_key, encryption=encryption, audio_scenario=audio_scenario,
-                graceful_stop=graceful_stop, data_policy=data_policy, geofence=geofence,
-                enable_string_uid=enable_string_uid, preset=preset,
-                pipeline_id=pipeline_id, expires_in=expires_in, debug=debug, warn=warn)
-        resolved_client = self._client
-        if resolved_client is None:
-            raise ValueError("client is required. Pass client=... to Agent(...).")
-
-        session_name = name or f"agent-{time.time_ns()}"
-        return AgentSession(
-            client=resolved_client,
-            agent=self,
-            app_id=resolved_client.app_id if hasattr(resolved_client, "app_id") else "",
-            app_certificate=resolved_client.app_certificate if hasattr(resolved_client, "app_certificate") else None,
-            name=session_name,
-            channel=channel,
-            token=token,
-            agent_uid=agent_uid,
-            remote_uids=remote_uids,
-            idle_timeout=idle_timeout,
-            enable_string_uid=enable_string_uid,
-            preset=preset,
-            pipeline_id=pipeline_id,
-            expires_in=expires_in,
-            debug=debug,
-            warn=warn,
-        )
+        """Configure an ephemeral Platform session. Call start() to run it."""
+        from .session_backend import create_session
+        return create_session(self, asynchronous=False, channel=channel,
+            agent_uid=agent_uid, remote_uids=remote_uids, name=name,
+            client_reference=client_reference, idle_timeout=idle_timeout,
+            max_duration=max_duration, labels=labels, token=token, values=values,
+            idempotency_key=idempotency_key, encryption=encryption, audio_scenario=audio_scenario,
+            graceful_stop=graceful_stop, data_policy=data_policy, geofence=geofence,
+            enable_string_uid=enable_string_uid, preset=preset,
+            pipeline_id=pipeline_id, expires_in=expires_in, debug=debug, warn=warn)
 
     def create_async_session(
         self,
@@ -1070,48 +1031,16 @@ class Agent:
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
         geofence: typing.Optional[typing.Dict[str, str]] = None,
     ) -> "AsyncAgentSession":
-        """Create an async session for use with :class:`~agora_agent.AsyncAgora`.
-
-        Equivalent to :meth:`create_session` but returns an
-        :class:`~agora_agent.agentkit.AsyncAgentSession`. Pass the agent instance
-        name via ``name=...``; when omitted, the SDK generates ``agent-{timestamp}``.
-        """
-        from .agent_session import AsyncAgentSession
-        from .session_backend import create_session, needs_session_backend
-        if remote_uids is None:
-            raise ValueError("remote_uids is required")
-        if agent_uid is None or needs_session_backend(self) or max_duration is not None or client_reference is not None or any(value is not None for value in (labels, values, idempotency_key, encryption, audio_scenario, graceful_stop, data_policy, geofence)):
-            return create_session(self, asynchronous=True, channel=channel,
-                agent_uid=agent_uid, remote_uids=remote_uids, name=name,
-                client_reference=client_reference, idle_timeout=idle_timeout,
-                max_duration=max_duration, labels=labels, token=token, values=values,
-                idempotency_key=idempotency_key, encryption=encryption, audio_scenario=audio_scenario,
-                graceful_stop=graceful_stop, data_policy=data_policy, geofence=geofence,
-                enable_string_uid=enable_string_uid, preset=preset,
-                pipeline_id=pipeline_id, expires_in=expires_in, debug=debug, warn=warn)
-        resolved_client = self._client
-        if resolved_client is None:
-            raise ValueError("client is required. Pass client=... to Agent(...).")
-
-        session_name = name or f"agent-{time.time_ns()}"
-        return AsyncAgentSession(
-            client=resolved_client,
-            agent=self,
-            app_id=resolved_client.app_id if hasattr(resolved_client, "app_id") else "",
-            app_certificate=resolved_client.app_certificate if hasattr(resolved_client, "app_certificate") else None,
-            name=session_name,
-            channel=channel,
-            token=token,
-            agent_uid=agent_uid,
-            remote_uids=remote_uids,
-            idle_timeout=idle_timeout,
-            enable_string_uid=enable_string_uid,
-            preset=preset,
-            pipeline_id=pipeline_id,
-            expires_in=expires_in,
-            debug=debug,
-            warn=warn,
-        )
+        """Configure an async ephemeral Platform session. Call start() to run it."""
+        from .session_backend import create_session
+        return create_session(self, asynchronous=True, channel=channel,
+            agent_uid=agent_uid, remote_uids=remote_uids, name=name,
+            client_reference=client_reference, idle_timeout=idle_timeout,
+            max_duration=max_duration, labels=labels, token=token, values=values,
+            idempotency_key=idempotency_key, encryption=encryption, audio_scenario=audio_scenario,
+            graceful_stop=graceful_stop, data_policy=data_policy, geofence=geofence,
+            enable_string_uid=enable_string_uid, preset=preset,
+            pipeline_id=pipeline_id, expires_in=expires_in, debug=debug, warn=warn)
 
     def to_properties(
         self,

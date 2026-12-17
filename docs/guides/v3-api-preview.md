@@ -1,5 +1,25 @@
 # Saving agent configurations (preview transport guide)
 
+## Migrating from v2
+
+Calling `create_session` on an inline agent now creates an ephemeral session. The same method on a saved agent starts a session by agent ID. Neither path falls back to v2. Choose one explicit RTC subscriber. Wildcards and multiple subscribers are unsupported.
+
+For low-level clients, replace the join request with one of the following project endpoints.
+
+| Endpoint | Request |
+| --- | --- |
+| POST /sessions/ephemeral | Inline `agent` plus `transport` |
+| POST /sessions | Saved `agent_id` plus `transport` |
+
+Move channel, token, agent UID and remote UIDs into RTC transport as `channel`, `token`, `uid` and `subscribe_uids`. Move provider settings into `agent.pipeline` and use milliseconds for `lifecycle.idle_timeout_ms`. Saved BYOK credentials require secret references. Inline agents can supply provider credentials directly.
+
+Persist the returned `agent_session_id` separately from the saved agent ID. Read status after a restart with `client.v3.sessions.get(agent_session_id=session_id)`. Session updates replace the full messages or LLM parameters supplied. Include the initial system message to retain instructions.
+
+RTC sessions support token authentication. For phone calls, numbers and campaigns configure Basic authentication with `app_id, customer_id, customer_secret` from the project and Agora Console RESTful API keys. The SDK enforces this policy before HTTP. Use a registered number ID for `from` and an E.164 destination for `to`. Omit RTC settings. Campaigns require a saved agent.
+
+The provisional contract supports cascaded pipelines. Realtime and MLLM builders and conversation controls remain pending confirmation. They cannot currently run on Platform sessions. Audit preset and pipeline IDs, speech controls, history and turn retrieval before switching.
+
+
 For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The additive `client.v3` namespace covers 32 documented operations, including eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
 
 | Object or API | Meaning | Available now |
@@ -200,9 +220,7 @@ Use `await error.latest()` after an async 412. `save()` requires an `Agora` clie
 
 ## Compatibility and backend limits
 
-The preview supports cascaded ASR/LLM/TTS pipelines only. MLLM configurations cannot be saved or used with preview ephemeral-session options, and preview session updates reject MLLM parameters before network access. Existing inline MLLM sessions remain supported with an explicit `agent_uid` and the established session options.
 
-Existing resources and ordinary inline `Agent.create_session()` behavior remain available. Secret references and variable definitions select ephemeral session start automatically; a saved handle selects start by stored ID. `to_properties()` still refuses secret references because it explicitly serializes the older session contract. Session starts accept `values` overrides; session info exposes optional typed `analysis` for extraction results during rollout. See the [daily workflow](./agent-workflow.md) for session options and unsupported controls.
 
 `with_variable` returns a new builder. Names match `^[a-z][a-z0-9_]{0,63}$`; supported types are `str`, `int`, `float`, `bool`, `date`, `datetime`; `extract=True` requires a nonempty description (at most 2,000 characters). `options`, when supplied, contains 1–100 unique primitive values: equivalent numbers such as `1` and `1.0` count as duplicates, while `True`, `1`, and `"1"` remain distinct JSON types. `secret_ref(set_name, key)` validates 1–64 letters, digits, underscores per component and returns `$secrets.<set>.<key>`. It creates a reference, not a secret value.
 
@@ -249,6 +267,6 @@ See [the v3 source](../../src/agora_agent/v3/client.py), [wire schemas](../../sr
 
 ## Session idempotency
 
-Session start and ephemeral start accept `idempotency_key`, sent only as `Idempotency-Key`. The server retains keys for 24 hours and marks replays `Idempotent-Replayed: true`. Same-key/different-body or in-flight reuse returns `409 IdempotencyKeyConflict`. After an accepted or uncertain outcome, keep the same key; a new key may create a second session. The SDK performs no automatic write retries. Agent, secret and number creation reject idempotency keys. Campaign create/pause/resume/cancel accept them.
+Session starts accept a 1–256 character visible ASCII `Idempotency-Key`. After an uncertain outcome, list sessions before retrying with the same key. A duplicate returns `409 IdempotencyKeyConflict` without the original response. The Preview contract does not guarantee campaign idempotency. Check campaign state before retrying a write.
 
-After an idempotent start succeeds, use a new session handle and a new key for a genuinely new session. Restarting the same successful handle with its old explicit key is rejected locally because it would replay the ended session. An initial failed/unknown request without a returned ID may retry on the same handle with the original key.
+After an idempotent start succeeds, use a new session handle and a new key for a genuinely new session. Restarting the same successful handle with its old explicit key is rejected locally because the key already identifies a session. An initial failed/unknown request without a returned ID may retry on the same handle with the original key.

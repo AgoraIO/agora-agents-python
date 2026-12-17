@@ -11,6 +11,9 @@ from .vendors.cn import (
     CosyVoiceTTS,
     DeepSeekLLM,
     FengmingSTT,
+    QwenSTT,
+    StepFunSTT,
+    MiniMaxDuplexTTS,
     MiniMaxTTS as MiniMaxCNTTS,
     MicrosoftSTT as MicrosoftCNSTT,
     MicrosoftTTS as MicrosoftCNTTS,
@@ -26,6 +29,8 @@ from .vendors.cn import (
     XfyunSTT,
 )
 from .vendors.stt import (
+    ElevenLabsSTT,
+    FishAudioSTT,
     AmazonSTT,
     AresSTT,
     AssemblyAISTT,
@@ -37,6 +42,7 @@ from .vendors.stt import (
     RtzrSTT,
     SarvamSTT,
     SmallestAISTT,
+    SpekoSTT,
     SpeechmaticsSTT,
     XaiSTT,
 )
@@ -49,6 +55,7 @@ from .vendors.llm import (
     Gemini,
     Groq,
     OpenAI,
+    SpekoLLM,
     VertexAILLM,
 )
 from .vendors.mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
@@ -61,7 +68,6 @@ from .vendors.tts import (
     GeminiTTS,
     GoogleTTS,
     GradiumTTS,
-    HumeAITTS,
     MicrosoftTTS,
     MiniMaxTTS,
     MistralTTS,
@@ -70,19 +76,24 @@ from .vendors.tts import (
     GenericTTS,
     RimeTTS,
     SarvamTTS,
+    SonioxTTS,
     SmallestAITTS,
+    SpekoTTS,
     TypecastTTS,
     XaiTTS,
 )
 from .vendors.avatar import AkoolAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar, LiveAvatarAvatar
 
-CNSTT = typing.Union[TencentSTT, FengmingSTT, MicrosoftCNSTT, XfyunSTT, XfyunBigModelSTT, XfyunDialectSTT]
-CNTTS = typing.Union[MiniMaxCNTTS, TencentTTS, BytedanceTTS, MicrosoftCNTTS, CosyVoiceTTS, BytedanceDuplexTTS, StepFunTTS, GenericTTS]
+CNSTT = typing.Union[QwenSTT, StepFunSTT, TencentSTT, FengmingSTT, MicrosoftCNSTT, XfyunSTT, XfyunBigModelSTT, XfyunDialectSTT]
+CNTTS = typing.Union[MiniMaxDuplexTTS, MiniMaxCNTTS, TencentTTS, BytedanceTTS, MicrosoftCNTTS, CosyVoiceTTS, BytedanceDuplexTTS, StepFunTTS, GenericTTS]
 CNLLM = typing.Union[AliyunLLM, BytedanceLLM, DeepSeekLLM, TencentLLM]
 CNMLLM = QwenOmni
 CNAvatar = typing.Union[SenseTimeAvatar, SpatiusAvatar]
 
 GlobalSTT = typing.Union[
+    ElevenLabsSTT,
+    FishAudioSTT,
+    SpekoSTT,
     AresSTT,
     DeepgramSTT,
     MicrosoftSTT,
@@ -98,6 +109,8 @@ GlobalSTT = typing.Union[
     XaiSTT,
 ]
 GlobalTTS = typing.Union[
+    SonioxTTS,
+    SpekoTTS,
     GeminiTTS,
     MicrosoftTTS,
     ElevenLabsTTS,
@@ -105,7 +118,6 @@ GlobalTTS = typing.Union[
     MurfTTS,
     CartesiaTTS,
     OpenAITTS,
-    HumeAITTS,
     RimeTTS,
     FishAudioTTS,
     GoogleTTS,
@@ -129,6 +141,7 @@ GlobalLLM = typing.Union[
     AmazonBedrock,
     Dify,
     CustomLLM,
+    SpekoLLM,
 ]
 GlobalMLLM = typing.Union[OpenAIRealtime, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, VertexAI, XaiGrok]
 GlobalAvatar = typing.Union[AkoolAvatar, LiveAvatarAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar]

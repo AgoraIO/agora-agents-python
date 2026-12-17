@@ -14,13 +14,27 @@ from agora_agent import AzureOpenAIRealtime, DeepgramSTT, OpenAI, TypecastTTS
 from agora_agent.cn import QwenOmni
 ```
 
+## Platform Preview providers
+
+The cascaded pipeline supports separate speech recognition, language model and speech synthesis stages. The SDK exposes the following v2.20 helpers. Provider availability depends on the project and region.
+
+| Stage | Global | Mainland China |
+| --- | --- | --- |
+| ASR | `ElevenLabsSTT`, `FishAudioSTT`, `SpekoSTT` | `QwenSTT`, `StepFunSTT` |
+| LLM | `SpekoLLM` through the OpenAI-compatible custom endpoint | |
+| TTS | `SonioxTTS`, `SpekoTTS` | `MiniMaxDuplexTTS` |
+
+Gemini ASR also accepts `gemini-transcribe-live-1` and `gemini-transcribe-1`. These are transcription models. The Preview does not support MLLM or realtime pipelines.
+
+Use a secret reference for each saved provider key. Speko LLM defaults to model `auto` and reasoning effort `none`. Speko TTS requires a positive sample rate. Soniox accepts speed from 0.7 through 1.3.
+
 ## Recommended vendors by area
 
 Construct vendors directly from `agora_agent`, then bind a client with `Agent(client=client, ...)`. The bound client selects `CNAgent` or `GlobalAgent` for IDE hints based on `area`, but does not restrict which vendor classes you can configure.
 
 | Area | STT classes | LLM classes | MLLM classes | TTS classes | Avatar classes |
 |---|---|---|---|---|---|
-| `Area.US`, `Area.EU`, `Area.AP` | `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `HumeAITTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
+| `Area.US`, `Area.EU`, `Area.AP` | `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
 | `Area.CN` | `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
 
 Global example:
@@ -338,19 +352,6 @@ option is exposed.
 | `voice_id` | `str` | No | `None` | Gradium voice identifier |
 | `sample_rate` | `int` | No | `None` | Audio sample rate in Hz |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional Gradium TTS parameters, flattened into `params` |
-| `skip_patterns` | `List[int]` | No | `None` | Skip patterns |
-
-### `HumeAITTS`
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `str` | Yes | — | Hume AI API key |
-| `voice_id` | `str` | Yes | — | Hume AI voice ID |
-| `provider` | `str` | Yes | — | Voice provider type, such as `CUSTOM_VOICE` or `HUME_AI` |
-| `config_id` | `str` | No | `None` | Configuration ID |
-| `base_url` | `str` | No | `None` | Base URL |
-| `speed` | `float` | No | `None` | Playback speed |
-| `trailing_silence` | `float` | No | `None` | Trailing silence in seconds |
 | `skip_patterns` | `List[int]` | No | `None` | Skip patterns |
 
 ### `RimeTTS`

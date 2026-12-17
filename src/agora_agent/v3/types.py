@@ -62,10 +62,8 @@ class AvatarInput(TypedDict, total=False):
 class CallPolicy(TypedDict, total=False):
     max_ring_duration_ms: Union[int, None]
     max_call_duration_seconds: Union[int, None]
-    voicemail: Union[VoicemailPolicy, None]
     max_silence_duration_ms: Union[int, None]
     end_call: Union[SessionEndCallPolicy, None]
-    transfer: Union[TransferPolicy, None]
 
 class CallingDay(TypedDict, total=False):
     weekday: Required[Literal['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']]
@@ -74,18 +72,16 @@ class CallingDay(TypedDict, total=False):
 class CampaignCallPolicy(TypedDict, total=False):
     max_ring_duration_ms: Union[int, None]
     max_call_duration_seconds: Union[int, None]
-    voicemail: Union[CampaignVoicemailPolicy, None]
     max_silence_duration_ms: Union[int, None]
     end_call: Union[CampaignEndCallPolicy, None]
-    transfer: Union[CampaignTransferPolicy, None]
 
 class CampaignCounts(TypedDict, total=False):
-    contacts: Required[int]
-    pending: Required[int]
-    calling: Required[int]
-    completed: Required[int]
-    failed: Required[int]
-    canceled: Required[int]
+    contacts: int
+    pending: int
+    calling: int
+    completed: int
+    failed: int
+    canceled: int
 
 class CampaignCreate(TypedDict, total=False):
     name: Required[str]
@@ -98,12 +94,10 @@ class CampaignCreate(TypedDict, total=False):
     data_policy: DataPolicy
 
 class CampaignDeleteResponse(TypedDict, total=False):
-    deleted: Literal[True]
+    deleted: Required[Literal[True]]
 
 class CampaignEndCallPolicy(TypedDict, total=False):
-    on_conversation_complete: bool
     on_user_request: bool
-    on_fax: bool
     on_ai_assistant: bool
     on_voicemail: bool
 
@@ -134,18 +128,18 @@ class CampaignPatch(TypedDict, total=False):
     transport: Union[CampaignTransportPatch, None]
 
 class CampaignResponse(TypedDict, total=False):
-    campaign_id: Required[str]
-    name: Required[str]
-    status: Required[Literal['scheduled', 'running', 'paused', 'completed', 'canceled', 'failed']]
-    agent_id: Required[str]
-    transport: Required[CampaignTransportResponse]
-    lifecycle: Required[CampaignLifecycle]
-    schedule: Required[Union[ImmediateSchedule, ScheduledSchedule]]
-    counts: Required[CampaignCounts]
-    create_ts: Required[int]
-    start_ts: Required[Union[int, None]]
-    complete_ts: Required[Union[int, None]]
-    failure: Required[Union[CampaignFailure, None]]
+    campaign_id: str
+    name: str
+    status: Literal['scheduled', 'running', 'paused', 'completed', 'canceled', 'failed']
+    agent_id: str
+    transport: CampaignTransportResponse
+    lifecycle: CampaignLifecycle
+    schedule: Union[ImmediateSchedule, ScheduledSchedule]
+    counts: CampaignCounts
+    create_ts: int
+    start_ts: Union[int, None]
+    complete_ts: Union[int, None]
+    failure: Union[CampaignFailure, None]
 
 class CampaignTransferPolicy(TypedDict, total=False):
     phone_number: Required[str]
@@ -156,7 +150,7 @@ CampaignTransport = TypedDict('CampaignTransport', {'type': Required["Literal['t
 class CampaignTransportPatch(TypedDict, total=False):
     call_policy: Union[CampaignCallPolicy, None]
 
-CampaignTransportResponse = TypedDict('CampaignTransportResponse', {'type': Required["Literal['telephony']"], 'from': Required['List[str]'], 'call_policy': 'Union[CampaignCallPolicy, None]'}, total=False)
+CampaignTransportResponse = TypedDict('CampaignTransportResponse', {'type': "Literal['telephony']", 'from': 'List[str]', 'call_policy': 'Union[CampaignCallPolicy, None]'}, total=False)
 
 class CampaignVoicemailPolicy(TypedDict, total=False):
     mode: Required[Literal['continue', 'hangup']]
@@ -220,7 +214,6 @@ class InboundCallPolicy(TypedDict, total=False):
     max_call_duration_seconds: Union[int, None]
     max_silence_duration_ms: Union[int, None]
     end_call: Union[InboundEndCallPolicy, None]
-    transfer: Union[TransferPolicy, None]
 
 class InboundInput(TypedDict, total=False):
     agent: Required[Union[str, None]]
@@ -279,7 +272,7 @@ class NumberCreate(TypedDict, total=False):
     inbound: Union[InboundInput, None]
 
 class NumberDeleteResponse(TypedDict, total=False):
-    deleted: Literal[True]
+    deleted: Required[Literal[True]]
 
 class NumberListData(TypedDict, total=False):
     count: Required[int]
@@ -297,12 +290,12 @@ class NumberPatch(TypedDict, total=False):
     inbound: Union[InboundInput, None]
 
 class NumberResponse(TypedDict, total=False):
-    number_id: Required[str]
-    number: Required[str]
+    number_id: str
+    number: str
     description: Union[str, None]
     sip_trunk: Union[SipTrunkOutput, None]
     inbound: Union[InboundOutput, None]
-    create_ts: Required[int]
+    create_ts: int
 
 class Pacing(TypedDict, total=False):
     max_concurrent: int
@@ -322,7 +315,7 @@ class PublicAgentInput(TypedDict, total=False):
 
 class PublicByokCredential(TypedDict, total=False):
     mode: Required[Literal['byok']]
-    fields: Required[Dict[str, str]]
+    fields: Dict[str, str]
 
 class PublicEphemeralSessionCreate(TypedDict, total=False):
     agent: Required[PublicAgentInput]
@@ -389,8 +382,8 @@ class RtcTransport(TypedDict, total=False):
     type: Required[Literal['rtc']]
     channel: Required[str]
     token: Union[str, None]
-    uid: str
-    subscribe_uids: Required[List[str]]
+    uid: Union[str, int]
+    subscribe_uids: Required[List[Union[str, int]]]
     encryption: Union[RtcEncryption, None]
     audio_scenario: Literal['aiserver', 'chorus']
 
@@ -484,10 +477,10 @@ class SessionPipelinePatch(TypedDict, total=False):
     llm: SessionModulePatch
 
 class SessionResponse(TypedDict, total=False):
-    agent_session_id: Required[str]
+    agent_session_id: str
     agent_name: str
-    start_ts: Required[int]
-    status: Required[Literal['IDLE', 'STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED']]
+    start_ts: int
+    status: Literal['IDLE', 'STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED']
     stop_ts: Union[int, None]
     message: Union[str, None]
     analysis: Union[SessionAnalysis, None]
@@ -501,9 +494,9 @@ class SessionStopResponse(TypedDict, total=False):
     pass
 
 class SessionSummary(TypedDict, total=False):
-    agent_session_id: Required[str]
-    start_ts: Required[int]
-    status: Required[Literal['IDLE', 'STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED']]
+    agent_session_id: str
+    start_ts: int
+    status: Literal['IDLE', 'STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED']
 
 class SessionTransportPatch(TypedDict, total=False):
     token: Required[str]
@@ -533,9 +526,9 @@ class SipTrunkInput(TypedDict, total=False):
 
 class SipTrunkOutput(TypedDict, total=False):
     name: Union[str, None]
-    hostname: Required[str]
-    port: Required[int]
-    transport: Required[Literal['udp', 'tcp', 'tls']]
+    hostname: str
+    port: int
+    transport: Literal['udp', 'tcp', 'tls']
     allowed_ips: Union[List[str], None]
 
 class SpeechInterruption(TypedDict, total=False):
@@ -905,18 +898,14 @@ class AgentRequest_VariableDefinitionPatch(TypedDict, total=False):
     description: Union[str, None]
 
 class SessionEndCallPolicy(TypedDict, total=False):
-    on_conversation_complete: bool
     on_user_request: bool
-    on_fax: bool
     on_ai_assistant: bool
     on_voicemail: bool
 
 class InboundEndCallPolicy(TypedDict, total=False):
-    on_conversation_complete: bool
     on_user_request: bool
     on_voicemail: bool
     on_ai_assistant: bool
-    on_fax: bool
 
 class SessionAnalysis(TypedDict, total=False):
     status: Required[Literal['pending', 'completed', 'failed', 'skipped']]

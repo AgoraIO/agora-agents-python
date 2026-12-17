@@ -44,6 +44,8 @@ def validate_session(body):
         for field, minimum in (("idle_timeout_ms", 0), ("max_duration_ms", 1000)):
             if field in life:
                 _integer(life[field], minimum, 3600000, field)
+        if life.get("idle_timeout_ms", 0) > life.get("max_duration_ms", 300000):
+            raise V3ValidationError("idle_timeout_ms exceeds max_duration_ms")
         if life.get("graceful_stop") is not None:
             graceful = life["graceful_stop"]
             _object(graceful, {"enabled", "timeout_ms"}, "graceful_stop")
@@ -59,12 +61,21 @@ def _validate_rtc_transport(transport):
         raise V3ValidationError("channel must contain 1-256 characters")
     uid = transport.get("uid")
     subscribers = transport.get("subscribe_uids")
-    if uid is not None and (not isinstance(uid, str) or not uid.strip() or len(uid) > 255):
-        raise V3ValidationError("uid must be a nonempty string")
-    if not isinstance(subscribers, list) or len(subscribers) != 1 or not isinstance(subscribers[0], str) or not subscribers[0].strip() or len(subscribers[0]) > 255 or (subscribers[0] == "*" or re.fullmatch(r"0+", subscribers[0])):
-        raise V3ValidationError("subscribe_uids must contain exactly one non-wildcard UID")
-    numeric = lambda value: re.fullmatch(r"[0-9]+", value) is not None
-    if uid is not None and uid != "0" and numeric(uid) != numeric(subscribers[0]):
+
+    def valid_uid(value, minimum):
+        if type(value) is int:
+            return minimum <= value <= 4294967295
+        return isinstance(value, str) and value.strip() and len(value) <= 255
+
+    if "uid" in transport and not valid_uid(uid, 0):
+        raise V3ValidationError("Invalid RTC uid")
+    if (not isinstance(subscribers, list) or len(subscribers) != 1 or not valid_uid(subscribers[0], 1)
+            or subscribers[0] == "*" or re.fullmatch(r"0+", str(subscribers[0]))):
+        raise V3ValidationError("subscribe_uids (remote_uids) must contain exactly one non-wildcard UID")
+    def numeric(value):
+        return str(value).isascii() and str(value).isdigit()
+
+    if uid is not None and str(uid) != "0" and numeric(uid) != numeric(subscribers[0]):
         raise V3ValidationError("agent and subscriber must use the same UID type")
     if transport.get("geofence") is not None:
         fence = transport["geofence"]
@@ -83,6 +94,8 @@ def _validate_rtc_transport(transport):
         _object(enc, {"mode", "key", "salt"}, "encryption")
         if enc.get("mode") not in {"aes_128_xts", "aes_128_ecb", "aes_256_xts", "sm4_128_ecb", "aes_128_gcm", "aes_256_gcm", "aes_128_gcm2", "aes_256_gcm2"} or not isinstance(enc.get("key"), str) or not enc["key"]:
             raise V3ValidationError("Invalid RTC encryption mode or key")
+        if enc["mode"].endswith("_gcm2") and not enc.get("salt"):
+            raise V3ValidationError("RTC GCM2 requires salt")
         if enc.get("salt") is not None and (not isinstance(enc["salt"], str) or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", enc["salt"])):
             raise V3ValidationError("Invalid RTC encryption salt")
 
@@ -100,23 +113,12 @@ def _validate_telephony_transport(transport):
     policy = transport.get("call_policy")
     if policy is None:
         return
-    _object(policy, {"max_ring_duration_ms", "max_call_duration_seconds", "max_silence_duration_ms", "voicemail", "end_call", "transfer"}, "call_policy")
+    _object(policy, {"max_ring_duration_ms", "max_call_duration_seconds", "max_silence_duration_ms", "end_call"}, "call_policy")
     for field in ("max_ring_duration_ms", "max_call_duration_seconds", "max_silence_duration_ms"):
         if policy.get(field) is not None:
             _integer(policy[field], 1, math.inf, field)
-    if policy.get("voicemail") is not None:
-        _object(policy["voicemail"], {"mode"}, "voicemail")
-        if policy["voicemail"].get("mode") not in {"continue", "hangup"}:
-            raise V3ValidationError("Unsupported voicemail mode")
     if policy.get("end_call") is not None:
         end = policy["end_call"]
-        _object(end, {"on_conversation_complete", "on_user_request", "on_fax", "on_ai_assistant", "on_voicemail"}, "end_call")
+        _object(end, {"on_user_request", "on_ai_assistant", "on_voicemail"}, "end_call")
         if any(not isinstance(v, bool) for v in end.values()):
             raise V3ValidationError("end_call settings must be bool")
-    if policy.get("transfer") is not None:
-        transfer = policy["transfer"]
-        _object(transfer, {"phone_number", "description"}, "transfer")
-        if not isinstance(transfer.get("phone_number"), str) or not re.fullmatch(r"\+[1-9][0-9]{1,14}", transfer["phone_number"]):
-            raise V3ValidationError("transfer phone_number must be E.164")
-        if not isinstance(transfer.get("description"), str) or not 1 <= len(transfer["description"]) <= 1000:
-            raise V3ValidationError("transfer requires a description of 1-1000 characters")

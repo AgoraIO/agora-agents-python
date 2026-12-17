@@ -132,7 +132,7 @@ async def test_explicit_ephemeral_and_calls(async_):
         if request.method == "GET":
             return httpx.Response(200, json={"agent_id": "saved", "agent_name": "support"}, headers={"ETag": '"1"'})
         return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING", "create_ts": 1})
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     agent = Agent(client).with_llm(OpenAI(model="gpt-5.6-luna"))
     create = agent.create_async_ephemeral_session if async_ else agent.create_ephemeral_session
     session = create(channel="room", agent_uid="1", remote_uids=["2"], idle_timeout=30)
@@ -151,6 +151,7 @@ async def test_explicit_ephemeral_and_calls(async_):
         if async_:
             await result
         body = json.loads(requests[-1].content)
+        assert requests[-1].headers["Authorization"] == "Basic aWQ6c2VjcmV0"
         assert body["transport"] == {"type": "telephony", "from": "12345678-1234-1234-1234-123456789abc", "to": "+12025550123", "call_policy": {"max_ring_duration_ms": 30000}}
         assert ("agent_id" in body) == saved
     with pytest.raises(ValueError, match="RTC"):
@@ -164,7 +165,7 @@ async def test_assign_full_policy_and_empty_clear(async_):
     def handler(request):
         requests.append(request)
         return httpx.Response(200, json={"agent_id": "saved", "agent_name": "support", "number_id": "n", "number": "+12025550123"}, headers={"ETag": '"1"'})
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     saved = await AsyncSavedAgent.get(client, "saved") if async_ else SavedAgent.get(client, "saved")
     for policy in ({"end_call": {"on_user_request": True}}, {}):
         result = saved.assign_number("n", call_policy=policy)
@@ -184,8 +185,8 @@ def test_rtc_token_generated_once_and_explicit_tokens_preserved(monkeypatch):
     assert prepare_start_body(session)["transport"]["token"] == "rtc-generated"
     assert signed[0]["app_certificate"] == "certificate"
     assert prepare_start_body(session)["transport"]["token"] == "rtc-generated" and len(signed) == 1
-    for uid in (None, "0", "bot"):
-        other = agent.create_ephemeral_session(channel="room", agent_uid=uid, remote_uids=["customer"] if uid == "bot" else ["2"])
+    for uid in (None, "0"):
+        other = agent.create_ephemeral_session(channel="room", agent_uid=uid, remote_uids=["2"])
         assert "token" not in prepare_start_body(other)["transport"]
     explicit = agent.create_ephemeral_session(channel="room", agent_uid="1", remote_uids=["2"], token="provided")
     assert prepare_start_body(explicit)["transport"]["token"] == "provided" and len(signed) == 1
@@ -267,3 +268,28 @@ async def test_rtc_token_refreshes_on_restart_not_failed_retry(async_, monkeypat
     if async_:
         await result
     assert bodies[-1]["transport"]["token"] == "token-2" and len(tokens) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("async_", [False, True])
+async def test_pstn_requires_customer_credentials(async_):
+    from agora_agent import Agora, AsyncAgora, Area
+    from agora_agent.v3.errors import V3ConfigurationError
+
+    transport = httpx.MockTransport(lambda _: pytest.fail("unexpected HTTP request"))
+    http = (httpx.AsyncClient if async_ else httpx.Client)(transport=transport)
+    client = (AsyncAgora if async_ else Agora)(
+        area=Area.US, app_id="a"*32, app_certificate="b"*32, httpx_client=http,
+    )
+    agent = Agent(client)
+    call = agent.call_async if async_ else agent.call
+    phone = {"type": "telephony", "from": "12345678-1234-1234-1234-123456789abc", "to": "+12025550123"}
+    for operation in (
+        lambda: call(from_number=phone["from"], to=phone["to"]).start(),
+        lambda: client.v3.sessions.start(agent_id="saved", transport=phone),
+        client.numbers.list, client.campaigns.list,
+    ):
+        with pytest.raises(V3ConfigurationError, match="customer_id and customer_secret"):
+            result = operation()
+            if async_:
+                await result

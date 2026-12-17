@@ -10,7 +10,9 @@ AreaScope = typing_extensions.Literal["cn", "global"]
 CN_AREAS = {Area.CN}
 
 CN_ASR_VENDORS: typing.Tuple[str, ...] = (
+    "qwen",
     "fengming",
+    "stepfun",
     "tencent",
     "microsoft",
     "xfyun",
@@ -18,6 +20,9 @@ CN_ASR_VENDORS: typing.Tuple[str, ...] = (
     "xfyun_dialect",
 )
 GLOBAL_ASR_VENDORS: typing.Tuple[str, ...] = (
+    "elevenlabs",
+    "fishaudio",
+    "speko",
     "ares",
     "deepgram",
     "microsoft",
@@ -35,6 +40,7 @@ GLOBAL_ASR_VENDORS: typing.Tuple[str, ...] = (
 
 CN_TTS_VENDORS: typing.Tuple[str, ...] = (
     "minimax",
+    "minimax_duplex",
     "tencent",
     "bytedance",
     "microsoft",
@@ -44,6 +50,8 @@ CN_TTS_VENDORS: typing.Tuple[str, ...] = (
     "generic",
 )
 GLOBAL_TTS_VENDORS: typing.Tuple[str, ...] = (
+    "soniox",
+    "speko",
     "gemini",
     "microsoft",
     "elevenlabs",
@@ -51,7 +59,6 @@ GLOBAL_TTS_VENDORS: typing.Tuple[str, ...] = (
     "murf",
     "cartesia",
     "openai",
-    "humeai",
     "rime",
     "fishaudio",
     "google",
@@ -91,6 +98,7 @@ GLOBAL_LLM_VENDORS: typing.Tuple[str, ...] = (
     "bedrock",
     "dify",
     "custom",
+    "speko",
 )
 
 CN_AVATAR_VENDORS: typing.Tuple[str, ...] = ("sensetime", "spatius")

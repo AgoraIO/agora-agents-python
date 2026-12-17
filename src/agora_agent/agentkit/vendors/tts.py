@@ -8,6 +8,57 @@ from .base import BaseTTS, CartesiaSampleRate, ElevenLabsSampleRate, GoogleTTSSa
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
+class SpekoTTSOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(..., min_length=1, repr=False, description="Speko API key")
+    sample_rate: int = Field(..., gt=0, description="Output sample rate in Hz")
+    additional_params: Optional[Dict[str, Any]] = None
+    skip_patterns: Optional[List[int]] = None
+
+
+class SpekoTTS(SpekoTTSOptions, BaseTTS):
+    """Speko TTS for global deployments."""
+
+    def to_config(self) -> Dict[str, Any]:
+        params = dict(self.additional_params or {})
+        params.update({"api_key": self.api_key, "sample_rate": self.sample_rate})
+        config: Dict[str, Any] = {"vendor": "speko", "params": params}
+        if self.skip_patterns is not None:
+            config["skip_patterns"] = self.skip_patterns
+        return config
+
+
+class SonioxTTSOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(..., min_length=1, repr=False)
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+    language: Optional[str] = None
+    voice: Optional[str] = None
+    sample_rate: Optional[int] = None
+    speed: Optional[float] = Field(default=None, ge=0.7, le=1.3)
+    reduce_silence: Optional[bool] = None
+    return_timestamps: Optional[bool] = None
+    client_reference_id: Optional[str] = None
+    dump: Optional[bool] = None
+    additional_params: Optional[Dict[str, Any]] = None
+    skip_patterns: Optional[List[int]] = None
+
+
+class SonioxTTS(SonioxTTSOptions, BaseTTS):
+    """Soniox streaming TTS. Only api_key is required."""
+
+    def to_config(self) -> Dict[str, Any]:
+        params = dict(self.additional_params or {})
+        params.update(self.model_dump(exclude_none=True, exclude={"additional_params", "skip_patterns"}))
+        config: Dict[str, Any] = {"vendor": "soniox", "params": params}
+        if self.skip_patterns is not None:
+            config["skip_patterns"] = self.skip_patterns
+        return config
+
+
 class GeminiTTSModels:
     """Gemini 3.8 Flash TTS model."""
 
@@ -346,46 +397,6 @@ class GradiumTTS(GradiumTTSOptions, BaseTTS):
             params["sample_rate"] = self.sample_rate
 
         result: Dict[str, Any] = {"vendor": "gradium", "params": params}
-        if self.skip_patterns is not None:
-            result["skip_patterns"] = self.skip_patterns
-        return result
-
-
-class HumeAITTSOptions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    key: str = Field(..., description="Hume AI API key")
-    config_id: Optional[str] = Field(default=None, description="Configuration ID")
-    voice_id: str = Field(..., description="Hume AI voice ID")
-    base_url: Optional[str] = Field(default=None, description="Base URL")
-    provider: str = Field(..., description="Voice provider type")
-    speed: Optional[float] = Field(default=None, description="Playback speed")
-    trailing_silence: Optional[float] = Field(default=None, description="Trailing silence in seconds")
-    skip_patterns: Optional[List[int]] = Field(default=None)
-
-
-class HumeAITTS(HumeAITTSOptions, BaseTTS):
-    @property
-    def sample_rate(self) -> Optional[int]:
-        return None
-
-    def to_config(self) -> Dict[str, Any]:
-        params: Dict[str, Any] = {
-            "key": self.key,
-            "voice_id": self.voice_id,
-            "provider": self.provider,
-        }
-
-        if self.config_id is not None:
-            params["config_id"] = self.config_id
-        if self.base_url is not None:
-            params["base_url"] = self.base_url
-        if self.speed is not None:
-            params["speed"] = self.speed
-        if self.trailing_silence is not None:
-            params["trailing_silence"] = self.trailing_silence
-
-        result: Dict[str, Any] = {"vendor": "humeai", "params": params}
         if self.skip_patterns is not None:
             result["skip_patterns"] = self.skip_patterns
         return result

@@ -12,7 +12,7 @@ from .base import (
     SampleRate,
 )
 from .avatar import AkoolAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar, LiveAvatarAvatar, LemonSlice, Protoface, Tavus
-from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, VertexAILLM
+from .llm import AmazonBedrock, Anthropic, AzureOpenAI, CustomLLM, Dify, Gemini, Groq, OpenAI, SpekoLLM, VertexAILLM
 from .mllm import (
     GEMINI_MLLM_DEFAULT_MODEL,
     GEMINI_MLLM_URL,
@@ -34,6 +34,9 @@ from .cn import (
     CosyVoiceTTS,
     DeepSeekLLM,
     FengmingSTT,
+    QwenSTT,
+    StepFunSTT,
+    MiniMaxDuplexTTS,
     MicrosoftSTT as MicrosoftCNSTT,
     MicrosoftTTS as MicrosoftCNTTS,
     MiniMaxTTS as MiniMaxCNTTS,
@@ -49,6 +52,8 @@ from .cn import (
     XfyunSTT,
 )
 from .stt import (
+    ElevenLabsSTT,
+    FishAudioSTT,
     AmazonSTT,
     AresSTT,
     AssemblyAISTT,
@@ -61,6 +66,7 @@ from .stt import (
     RtzrSTT,
     SarvamSTT,
     SmallestAISTT,
+    SpekoSTT,
     SpeechmaticsSTT,
     XaiSTT,
 )
@@ -74,7 +80,6 @@ from .tts import (
     GeminiTTSModels,
     GoogleTTS,
     GradiumTTS,
-    HumeAITTS,
     MicrosoftTTS,
     MiniMaxTTS,
     MistralTTS,
@@ -84,6 +89,8 @@ from .tts import (
     RimeTTS,
     SarvamTTS,
     SmallestAITTS,
+    SonioxTTS,
+    SpekoTTS,
     TypecastTTS,
     XaiTTS,
 )
@@ -109,6 +116,7 @@ __all__ = [
     "AmazonBedrock",
     "Dify",
     "CustomLLM",
+    "SpekoLLM",
     "ElevenLabsTTS",
     "MicrosoftTTS",
     "OpenAITTS",
@@ -119,7 +127,6 @@ __all__ = [
     "GeminiTTSModels",
     "GradiumTTS",
     "AmazonTTS",
-    "HumeAITTS",
     "RimeTTS",
     "FishAudioTTS",
     "MiniMaxTTS",
@@ -129,6 +136,8 @@ __all__ = [
     "MurfTTS",
     "SarvamTTS",
     "SmallestAITTS",
+    "SonioxTTS",
+    "SpekoTTS",
     "GenericTTS",
     "XaiTTS",
     "MicrosoftCNTTS",
@@ -138,6 +147,9 @@ __all__ = [
     "BytedanceDuplexTTS",
     "StepFunTTS",
     "SpeechmaticsSTT",
+    "ElevenLabsSTT",
+    "FishAudioSTT",
+    "SpekoSTT",
     "DeepgramSTT",
     "MicrosoftSTT",
     "MicrosoftCNSTT",
@@ -154,6 +166,9 @@ __all__ = [
     "XaiSTT",
     "TencentSTT",
     "FengmingSTT",
+    "QwenSTT",
+    "StepFunSTT",
+    "MiniMaxDuplexTTS",
     "XfyunSTT",
     "XfyunBigModelSTT",
     "XfyunDialectSTT",

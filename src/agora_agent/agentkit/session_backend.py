@@ -5,21 +5,6 @@ import math
 from ..v3.errors import V3ValidationError
 
 
-def needs_session_backend(agent):
-    def contains(value):
-        if isinstance(value, str):
-            return value.startswith("$secrets.")
-        if isinstance(value, dict):
-            return any(contains(v) for v in value.values())
-        if isinstance(value, (list, tuple)):
-            return any(contains(v) for v in value)
-        return False
-    params = agent._parameters or {}
-    if hasattr(params, "model_dump"):
-        params = params.model_dump(exclude_none=True)
-    return bool(getattr(agent, "_v3_variables", {})) or contains(agent.config) or any(key in params for key in ("opt_out", "farewell_config"))
-
-
 def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, remote_uids=None,
                    name=None, client_reference=None, idle_timeout=None, max_duration=None,
                    labels=None, values=None, idempotency_key=None, token=None, encryption=None,
@@ -48,10 +33,8 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
     else:
         if not isinstance(channel, str) or not channel.strip():
             raise V3ValidationError("channel must be nonempty")
-        if agent_uid is not None and (not isinstance(agent_uid, str) or not agent_uid.strip()):
-            raise V3ValidationError("agent_uid must be nonempty")
-        if not isinstance(remote_uids, list) or any(not isinstance(v, str) or not v.strip() for v in remote_uids):
-            raise V3ValidationError("remote_uids must be a list of nonempty strings")
+        if not isinstance(remote_uids, list):
+            raise V3ValidationError("remote_uids must be a list")
         body = {"transport": {"type": "rtc", "channel": channel, "subscribe_uids": list(remote_uids)}}
         if agent_uid is not None:
             body["transport"]["uid"] = agent_uid
@@ -114,12 +97,21 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
         body["agent"] = agent
     from ..v3.session_contract import validate_session
     validate_session(body)
+    if _telephony is None:
+        # The wire request retains the original UID types. Signing uses account strings.
+        agent_uid = str(agent_uid) if agent_uid is not None else None
+        remote_uids = list(map(str, remote_uids))
     if idempotency_key is not None:
         body["idempotency_key"] = idempotency_key
     certificate = getattr(client, "app_certificate", None)
     signing = None
-    if _telephony is None and token is None and certificate and isinstance(agent_uid, str) and agent_uid.isascii() and agent_uid.isdigit() and 0 < int(agent_uid) <= 4294967295:
-        signing = {"app_id": client.app_id, "app_certificate": certificate, "channel_name": channel, "uid": int(agent_uid)}
+    if _telephony is None and token is None and certificate and agent_uid:
+        numeric = agent_uid.isascii() and agent_uid.isdigit()
+        if not numeric or 0 < int(agent_uid) <= 4294967295:
+            signing = {
+                "app_id": client.app_id, "app_certificate": certificate,
+                "channel_name": channel, "uid": int(agent_uid) if numeric else agent_uid,
+            }
     session_type = AsyncAgentSession if asynchronous else AgentSession
     return session_type(client=client, agent=owner, app_id=client.app_id,
                         name=reference or "", channel=channel or "", agent_uid=agent_uid,
@@ -193,4 +185,7 @@ def prepare_start_body(session):
         transport["token"] = generate_convo_ai_token(**signing)
         session._session_backend["generated_rtc_token"] = True
         session._session_backend["successfully_started"] = False
+    if session._session_backend.get("generated_rtc_token") and session._client.auth_mode == "app-credentials":
+        auth = f'agora token="{transport["token"]}"'
+        return {**body, "request_options": {"additional_headers": {"Authorization": auth}}}
     return body

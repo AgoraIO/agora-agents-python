@@ -15,6 +15,7 @@ from __future__ import annotations
 import typing
 
 import httpx
+from ..vendors.stt import _is_gemini_asr_preview_model
 from ...agent_management.client import AgentManagementClient, AsyncAgentManagementClient
 from ...agents.client import AgentsClient, AsyncAgentsClient
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
@@ -38,6 +39,7 @@ class PreviewFeatures:
     """
 
     #: Legacy Gemini gate retained for compatibility. ASR, Live, and TTS use production.
+    GEMINI = "gemini"
     GEMINI_LIVE = "gemini-live"
     LIVE_MODELS = "live-models"
 
@@ -162,6 +164,11 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
         feature = vendors.get(vendor)
         if feature is not None and feature not in features:
             features.append(feature)
+    asr = properties.get("asr")
+    if isinstance(asr, dict) and asr.get("vendor") == "gemini":
+        params = asr.get("params")
+        if isinstance(params, dict) and _is_gemini_asr_preview_model(params.get("model")) and PreviewFeatures.GEMINI not in features:
+            features.append(PreviewFeatures.GEMINI)
     return features
 
 

@@ -122,10 +122,26 @@ class Resource:
         additional = (request_options or {}).get("additional_body_parameters", {}) or {}
         if body is None and additional and method not in {"GET", "DELETE"}:
             raise V3ValidationError("This operation does not accept a request body")
-        validate_write(method, path, {**body, **additional} if isinstance(body, dict) else body)
+        payload = {**body, **additional} if isinstance(body, dict) else body
+        validate_write(method, path, payload)
         if method == "POST" and path.endswith(("/sessions", "/sessions/ephemeral")):
             from .session_contract import validate_session
-            validate_session({**body, **((request_options or {}).get("additional_body_parameters", {}) or {})})
+            validate_session(payload)
+        resource = path.split("/", 6)[5]
+        if resource in {"numbers", "campaigns"} or (
+            method == "POST" and resource == "sessions"
+            and path.endswith(("/sessions", "/sessions/ephemeral")) and payload["transport"]["type"] == "telephony"
+        ):
+            sources = (wrapper.get_custom_headers() or {}, self.options.headers, headers,
+                       (request_options or {}).get("additional_headers") or {})
+            if self.owner.auth_mode != "basic" or any(
+                key.lower() == "authorization" and not str(value).lower().startswith("basic ")
+                for source in sources for key, value in source.items()
+            ):
+                raise V3ConfigurationError(
+                    "PSTN operations require Basic authentication. Keep app_id and configure customer_id and "
+                    "customer_secret from Agora Console RESTful API keys. An App Certificate or token alone cannot be used."
+                )
         # Blank values (e.g. `AGORA_AGENTS_V3_BASE_URL=` in a .env file) mean
         # "unset"; surrounding whitespace is ignored. Matches the Go and TS SDKs.
         base = (
@@ -145,7 +161,10 @@ class Resource:
             with _reclassify(V3ConfigurationError):
                 token = generate_convo_ai_token(app_id=self.owner.app_id,
                     app_certificate=self.owner.app_certificate, channel_name="v3", uid=0)
-            merged["Authorization"] = f"agora token={token}"
+            merged["Authorization"] = f'agora token="{token}"'
+        if getattr(self.owner, "auth_mode", None) == "token" and not any(name.lower() == "authorization" for name in merged):
+            token = wrapper.get_headers()["Authorization"].split("=", 1)[1]
+            merged["Authorization"] = f'agora token="{token}"'
         options = dict(request_options or {})
         forbidden = {"customer_id", "customer_secret", "client_id", "client_secret", "customerId", "customerSecret", "clientId", "clientSecret", "username", "password"}
         if forbidden.intersection(options):

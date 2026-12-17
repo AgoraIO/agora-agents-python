@@ -78,12 +78,13 @@ def test_matches_official_signed_fixture_even_with_legacy_builder_installed(monk
 @pytest.mark.asyncio
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.parametrize("saved", [False, True])
-async def test_platform_session_routes_receive_convoai_authorization(async_, saved):
+@pytest.mark.parametrize("agent_uid,remote_uid", [("123", "2"), (123, 2), ("bot", "user")])
+async def test_platform_session_routes_receive_convoai_authorization(async_, saved, agent_uid, remote_uid):
     requests = []
 
     def handler(request):
         requests.append(request)
-        token = request.headers["Authorization"][len("agora token="):]
+        token = request.headers["Authorization"][len('agora token="'):-1]
         assert decode_token(token)[2][9] == ({}, [])
         if request.url.path.endswith("/agents/saved"):
             return httpx.Response(200, json={"agent_id": "saved", "agent_name": "support"}, headers={"ETag": '"1"'})
@@ -98,13 +99,14 @@ async def test_platform_session_routes_receive_convoai_authorization(async_, sav
         create = owner.create_session
     else:
         create = owner.create_async_ephemeral_session if async_ else owner.create_ephemeral_session
-    session = create(channel="room", agent_uid="123", remote_uids=["2"])
+    session = create(channel="room", agent_uid=agent_uid, remote_uids=[remote_uid])
     result = session.start()
     if async_:
         await result
     start = requests[-1]
     rtc_token = json.loads(start.content)["transport"]["token"]
-    assert decode_token(rtc_token)[2][1][1] == ["room", "123"]
+    assert start.headers["Authorization"] == f'agora token="{rtc_token}"'
+    assert decode_token(rtc_token)[2][1][1] == ["room", str(agent_uid)]
     for action in (session.get_info, session.stop, client.v3.sessions.list):
         result = action()
         if async_:

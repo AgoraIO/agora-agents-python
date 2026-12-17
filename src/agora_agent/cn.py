@@ -19,6 +19,9 @@ from .agentkit.vendors.cn import (
     CosyVoiceTTS,
     DeepSeekLLM,
     FengmingSTT,
+    QwenSTT,
+    StepFunSTT,
+    MiniMaxDuplexTTS,
     MicrosoftSTT,
     MicrosoftTTS,
     MiniMaxTTS,
@@ -37,6 +40,9 @@ from .agentkit.vendors.cn import (
 __all__ = [
     # STT
     "FengmingSTT",
+    "QwenSTT",
+    "StepFunSTT",
+    "MiniMaxDuplexTTS",
     "MicrosoftSTT",
     "TencentSTT",
     "XfyunBigModelSTT",

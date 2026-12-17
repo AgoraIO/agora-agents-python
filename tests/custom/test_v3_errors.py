@@ -37,13 +37,13 @@ def never(request):
     pytest.fail("must not send " + str(request.url))
 
 
-def make_client(handler, async_=False, *, v3_options=None, **http_kwargs):
+def make_client(handler, async_=False, *, v3_options=None, basic=False, **http_kwargs):
     transport = httpx.MockTransport(handler)
     http = (httpx.AsyncClient if async_ else httpx.Client)(transport=transport, **http_kwargs)
     return (AsyncAgora if async_ else Agora)(
         area=Area.US,
         app_id="project",
-        auth_token=TOKEN,
+        **({"customer_id":"id","customer_secret":"secret"} if basic else {"auth_token":TOKEN}),
         httpx_client=http,
         v3=v3_options or V3Options(base_url="https://stage.example"),
     )
@@ -184,7 +184,7 @@ def test_agentkit_validation_errors():
 @pytest.mark.asyncio
 async def test_number_not_found_is_validation_and_lookup_error(async_):
     page = {"data": {"list": []}, "has_more": False, "next_cursor": None}
-    client = make_client(lambda _: httpx.Response(200, json=page), async_)
+    client = make_client(lambda _: httpx.Response(200, json=page), async_, basic=True)
     cls = agora_agent.AsyncDeployedAgent if async_ else DeployedAgent
     deployed = cls(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     for expected in (NumberNotFoundError, V3ValidationError, LookupError, ValueError):
@@ -451,7 +451,7 @@ async def test_repeated_pagination_cursor_is_api_contract_error(async_):
 @pytest.mark.asyncio
 async def test_missing_pagination_cursor_is_api_contract_error(async_):
     page = {"data": {"count": 0, "list": []}, "has_more": True, "next_cursor": None}
-    client = make_client(lambda _: httpx.Response(200, json=page, headers={"Agora-Request-Id": "req-2xx"}), async_)
+    client = make_client(lambda _: httpx.Response(200, json=page, headers={"Agora-Request-Id": "req-2xx"}), async_, basic=True)
     with pytest.raises(V3ApiError) as caught:
         if async_:
             async for _ in client.v3.numbers.iter_all():
@@ -487,7 +487,7 @@ async def test_empty_success_body_still_returns_none(async_):
 @pytest.mark.asyncio
 async def test_number_lookup_repeated_cursor_is_api_contract_error(async_):
     page = {"data": {"list": []}, "has_more": True, "next_cursor": "same"}
-    client = make_client(lambda _: httpx.Response(200, json=page, headers={"Agora-Request-Id": "req-2xx"}), async_)
+    client = make_client(lambda _: httpx.Response(200, json=page, headers={"Agora-Request-Id": "req-2xx"}), async_, basic=True)
     with pytest.raises(V3ApiError) as caught:
         await run(deployed(client, async_).assign_number("+12025550123"), async_)
     assert_contract_violation(caught.value, 200, "Invalid or repeated number pagination cursor")
@@ -502,7 +502,7 @@ async def test_missing_etag_is_api_contract_error_before_write(async_):
         calls.append(request.method)
         return httpx.Response(200, json={"number_id": "n"}, headers={"Agora-Request-Id": "req-2xx"})
 
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     with pytest.raises(V3ApiError) as caught:
         await run(deployed(client, async_).assign_number("n"), async_)
     assert_contract_violation(caught.value, 200, "v3 response omitted ETag; refusing an unguarded update")

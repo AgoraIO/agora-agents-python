@@ -153,6 +153,10 @@ def validate_write(method, path, body):
                 if tail in {"sessions", "sessions/ephemeral"} and isinstance(checking.get("transport"), dict):
                     checking["transport"].pop("geofence", None)
                 validate(checking, schema)
+                if tail.startswith("campaigns") and isinstance(checking.get("lifecycle"), dict):
+                    life = checking["lifecycle"]
+                    if life.get("idle_timeout_ms", 0) > life.get("max_duration_ms", 300000):
+                        raise V3ValidationError("idle_timeout_ms exceeds max_duration_ms")
                 _extras(checking, saved=tail == "agents" or tail.startswith("agents/"))
                 if tail == "campaigns" and method == "POST" and len(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()) > 10 * 1024 * 1024:
                     raise V3ValidationError("Campaign create body exceeds 10 MiB")

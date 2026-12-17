@@ -89,7 +89,7 @@ class GenerateConvoAITokenOptions(typing.TypedDict, total=False):
     app_id: str
     app_certificate: str
     channel_name: str
-    uid: int
+    uid: typing.Union[int, str]
     token_expire: int
     privilege_expire: int
 
@@ -278,7 +278,7 @@ def generate_convo_ai_token(
     app_id: str,
     app_certificate: str,
     channel_name: str,
-    uid: int,
+    uid: typing.Union[int, str],
     token_expire: int = DEFAULT_EXPIRY_SECONDS,
     privilege_expire: int = 0,
 ) -> str:
@@ -299,8 +299,8 @@ def generate_convo_ai_token(
         Agora App Certificate.
     channel_name : str
         The channel the agent will join (must match the start request).
-    uid : int
-        Numeric ConvoAI participant UID used for both the RTC account and RTM user ID.
+    uid : int or str
+        ConvoAI participant UID used for both the RTC account and RTM user ID.
     token_expire : int
         Seconds until the token expires (default 86400).
     privilege_expire : int
@@ -313,7 +313,9 @@ def generate_convo_ai_token(
     """
     _require_valid_credentials(app_id, app_certificate)
     priv_expire = privilege_expire if privilege_expire != 0 else token_expire
-    account = _uid_to_account(uid)
+    account = uid if isinstance(uid, str) else _uid_to_account(uid)
+    if not account.strip():
+        raise ValueError("uid must be nonempty")
 
     rtc_privileges: typing.Dict[int, int] = {
         1: priv_expire,  # kPrivilegeJoinChannel

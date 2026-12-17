@@ -62,11 +62,11 @@ OPERATIONS = [
 ]
 
 
-def make_client(handler, async_=False, **kwargs):
+def make_client(handler, async_=False, *, basic=False, **kwargs):
     transport = httpx.MockTransport(handler)
     cls = AsyncAgora if async_ else Agora
     http = httpx.AsyncClient(transport=transport) if async_ else httpx.Client(transport=transport)
-    return cls(area=Area.US, app_id="project", auth_token="raw-token",
+    return cls(area=Area.US, app_id="project", **({"customer_id":"id","customer_secret":"secret"} if basic else {"auth_token":"raw-token"}),
                httpx_client=http, v3=V3Options(base_url="https://stage.example/", headers={"X-Test-Context": "test"}), **kwargs)
 
 
@@ -74,7 +74,7 @@ def check_request(request, operation):
     _, _, kwargs, method, suffix, body = operation
     assert request.method == method
     assert request.url.raw_path.split(b"?")[0] == ("/conversational-ai/v1/projects/project/" + suffix).encode()
-    assert request.headers["Authorization"] == "agora token=raw-token"
+    assert request.headers["Authorization"] == ("Basic aWQ6c2VjcmV0" if operation[0] in {"numbers", "campaigns"} else 'agora token="raw-token"')
     assert request.headers["X-Test-Context"] == "test"
     if body is not None:
         assert json.loads(request.content) == body
@@ -93,7 +93,7 @@ def test_all_documented_sync_wire_operations(operation):
     def handler(request):
         check_request(request, operation)
         return httpx.Response(200, json={"ok": True}, headers={"ETag": '"etag"', "Agora-Request-Id": "trace"})
-    client = make_client(handler)
+    client = make_client(handler, basic=operation[0] in {"numbers", "campaigns"})
     resource, method, kwargs, *_ = operation
     response = getattr(getattr(client.v3, resource).with_raw_response, method)(**kwargs)
     assert response.data == {"ok": True}
@@ -108,7 +108,7 @@ async def test_all_documented_async_wire_operations(operation):
     def handler(request):
         check_request(request, operation)
         return httpx.Response(200, json={"ok": True}, headers={"ETag": '"etag"'})
-    client = make_client(handler, True)
+    client = make_client(handler, True, basic=operation[0] in {"numbers", "campaigns"})
     resource, method, kwargs, *_ = operation
     response = await getattr(getattr(client.v3, resource).with_raw_response, method)(**kwargs)
     assert response.etag == '"etag"'
@@ -177,7 +177,7 @@ def test_nonidempotent_create_is_never_retried(resource, kwargs):
     def handler(request):
         calls.append(request)
         return httpx.Response(500, json={"detail": "unknown outcome"})
-    client = make_client(handler)
+    client = make_client(handler, basic=True)
     with pytest.raises(Exception):
         getattr(client.v3, resource).create(**kwargs, request_options={"max_retries": 4})
     assert len(calls) == 1
@@ -189,7 +189,7 @@ def test_cursor_pagination_and_loop_guard():
         calls.append(request)
         cursor = request.url.params.get("cursor")
         return httpx.Response(200, json={"data": {"count": 1, "list": [{"number_id": cursor or "first"}]}, "has_more": not cursor, "next_cursor": "second" if not cursor else None})
-    client = make_client(handler)
+    client = make_client(handler, basic=True)
     assert [x["number_id"] for x in client.v3.numbers.iter_all(limit=1)] == ["first", "second"]
     assert calls[-1].url.params["cursor"] == "second"
 
@@ -335,7 +335,7 @@ def test_number_resolution_pagination_conflict_retry_and_unassign():
             return httpx.Response(200, json={"number_id": "n"}, headers={"ETag": '"fresh"'})
         patches.append(json.loads(request.content))
         return httpx.Response(412 if len(patches) == 1 else 200, json={"number_id": "n"})
-    client = make_client(handler)
+    client = make_client(handler, basic=True)
     from agora_agent.v3 import RawResponse
     deployed = DeployedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     assert deployed.assign_number("+12025550123", max_call_duration_seconds=900)["number_id"] == "n"
@@ -346,7 +346,7 @@ def test_number_resolution_pagination_conflict_retry_and_unassign():
 
 
 def test_number_not_found_scoped_to_project():
-    client = make_client(lambda _: httpx.Response(200, json={"data": {"list": []}, "has_more": False, "next_cursor": None}))
+    client = make_client(lambda _: httpx.Response(200, json={"data": {"list": []}, "has_more": False, "next_cursor": None}), basic=True)
     from agora_agent.v3 import RawResponse
     deployed = DeployedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     with pytest.raises(NumberNotFoundError, match="project"):
@@ -366,7 +366,7 @@ async def test_async_deploy_assign_get_delete_and_conflict_latest():
                 return httpx.Response(412, json={"reason": "stale"})
             return httpx.Response(200, json={"number_id": "n"}, headers={"ETag": '"n"'})
         return httpx.Response(200, json={"agent_id": "a", "agent_name": "Support"}, headers={"ETag": '"a"'})
-    client = make_client(handler, True)
+    client = make_client(handler, True, basic=True)
     deployed = await configured(client).deploy_async(name="Support")
     assert isinstance(deployed, AsyncDeployedAgent)
     assert (await deployed.assign_number("n"))["number_id"] == "n"
@@ -377,7 +377,7 @@ async def test_async_deploy_assign_get_delete_and_conflict_latest():
     with pytest.raises(TypeError):
         configured(client).deploy()
     with pytest.raises(TypeError):
-        await configured(make_client(handler)).deploy_async()
+        await configured(make_client(handler, basic=True)).deploy_async()
 
 
 @pytest.mark.asyncio
@@ -413,7 +413,7 @@ def test_environment_override_and_shared_token_auth(monkeypatch):
                    httpx_client=httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={}))))
     client.v3.agents.list()
     assert calls[-1].url.host == "env-stage.example"
-    assert calls[-1].headers["Authorization"] == "agora token=raw-token"
+    assert calls[-1].headers["Authorization"] == 'agora token="raw-token"'
     # An explicit option wins, and does not change v2's configured base URL.
     explicit = make_client(lambda r: calls.append(r) or httpx.Response(200, json={}))
     before = explicit._client_wrapper.get_base_url()
@@ -433,7 +433,7 @@ def test_default_auth_token_is_refreshed_per_v3_call(monkeypatch):
                    httpx_client=httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={}))))
     client.v3.agents.list()
     client.v3.sessions.list()
-    assert [r.headers["Authorization"] for r in calls] == ["agora token=fresh-1", "agora token=fresh-2"]
+    assert [r.headers["Authorization"] for r in calls] == ['agora token="fresh-1"', 'agora token="fresh-2"']
     assert generated[0]["app_id"] == "0" * 32
 
 
@@ -487,7 +487,7 @@ async def test_list_numbers_scans_pages_filters_agent_and_avoids_detail_gets(asy
         return httpx.Response(200, json={"data": {"count": len(numbers), "list": numbers},
                                         "has_more": not second, "next_cursor": None if second else "second"})
     from agora_agent.v3 import RawResponse
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     cls = AsyncDeployedAgent if async_ else DeployedAgent
     deployed = cls(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     numbers = await deployed.list_numbers() if async_ else deployed.list_numbers()
@@ -529,7 +529,7 @@ def test_explicit_interaction_language_uses_existing_managed_asr_fallback():
     pipeline = json.loads(requests[0].content)["pipeline"]
     assert pipeline["asr"] == {"vendor": "ares", "language": "ja-JP", "credential": {"mode": "managed"}}
     assert "language" not in pipeline.get("turn_detection", {})
-    assert "asr" not in build_body(Agent(client=client))["pipeline"]
+    assert "pipeline" not in build_body(Agent(client=client))
     assert "asr" not in build_body(Agent(client=client).with_llm(OpenAI(model="gpt-4o-mini")))["pipeline"]
     default = build_body(Agent(client=client).with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3", language="fr")))
     assert default["pipeline"]["asr"]["language"] == "fr"
@@ -588,10 +588,10 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
     def handler(request):
         calls.append(request)
         path = request.url.path
-        if path.endswith("/join"):
+        if path.endswith("/sessions/ephemeral"):
             payload = json.loads(request.content)
-            assert payload["properties"]["llm"]["api_key"] == "inline-key"
-            return httpx.Response(200, json={"agent_id": "running-session"})
+            assert payload["agent"]["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "inline-key"
+            return httpx.Response(200, json={"agent_session_id": "running-session", "status":"RUNNING", "create_ts":1})
         if path.endswith("/secrets"):
             return httpx.Response(201, json={"name": "support", "keys": ["openai"], "create_ts": 1, "update_ts": 1})
         if path.endswith("/numbers"):
@@ -604,7 +604,7 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
             stored.update(agent_id="a", create_ts=1, update_ts=2)
             return httpx.Response(200, json=stored, headers={"ETag": '"saved"'})
         return httpx.Response(200, json=stored, headers={"ETag": '"current"'})
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     assert client.secrets is client.v3.secrets
     assert client.numbers is client.v3.numbers
     agent = (Agent(client=client)
@@ -614,7 +614,7 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
     snapshot = copy.deepcopy(agent.config)
     saved_config = configured(client)
     if async_:
-        session = agent.create_async_session(channel="room", agent_uid="1", remote_uids=["*"], token="rtc")
+        session = agent.create_async_session(channel="room", agent_uid="1", remote_uids=["2"], token="rtc")
         assert await session.start() == "running-session"
         await client.secrets.create(name="support", secrets={"openai": "key"})
         number = await client.numbers.create(number="+12025550123", sip_trunk={"hostname": "sip.example"})
@@ -624,7 +624,7 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
         assert isinstance(saved, AsyncSavedAgent)
         loaded = await AsyncSavedAgent.get(client, saved.id)
     else:
-        session = agent.create_session(channel="room", agent_uid="1", remote_uids=["*"], token="rtc")
+        session = agent.create_session(channel="room", agent_uid="1", remote_uids=["2"], token="rtc")
         assert session.start() == "running-session"
         client.secrets.create(name="support", secrets={"openai": "key"})
         number = client.numbers.create(number="+12025550123", sip_trunk={"hostname": "sip.example"})
@@ -1191,7 +1191,7 @@ async def test_campaign_pages_and_conditional_reload(async_):
             return httpx.Response(200, json={"campaign_id": "c", "name": "Fresh"})
         second = request.url.params.get("cursor") == "next"
         return httpx.Response(200, json={"data": {"list": [{"campaign_id": "b" if second else "a"}]}, "has_more": not second, "next_cursor": None if second else "next"})
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     assert client.campaigns is client.v3.campaigns
     if async_:
         assert [item["campaign_id"] async for item in client.campaigns.iter_all(limit=1)] == ["a", "b"]
@@ -1274,13 +1274,13 @@ async def test_unknown_start_can_retry_original_idempotency_key(async_):
 async def test_lowlevel_telephony_session_transport_union(async_, ephemeral):
     calls = []
     source = "7b1e4c2d-5a6f-4e8b-9c0d-1f2a3b4c5d6e"
-    transport = {"type": "telephony", "from": source, "to": "+16505550188", "call_policy": {"max_ring_duration_ms": 30000, "max_call_duration_seconds": 900, "max_silence_duration_ms": 5000, "voicemail": {"mode": "hangup"}, "end_call": {"on_user_request": True}, "transfer": {"phone_number": "+12025550123", "description": "Talk to a person"}}}
+    transport = {"type": "telephony", "from": source, "to": "+16505550188", "call_policy": {"max_ring_duration_ms": 30000, "max_call_duration_seconds": 900, "max_silence_duration_ms": 5000, "end_call": {"on_user_request": True, "on_voicemail": True}}}
     def handler(request):
         calls.append(request)
         assert json.loads(request.content)["transport"] == transport
         assert request.headers["Idempotency-Key"] == "call-1"
         return httpx.Response(200, json={"agent_session_id": "phone-session", "create_ts": 1, "status": "STARTING"})
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     method = client.v3.sessions.start_ephemeral if ephemeral else client.v3.sessions.start
     result = method(**({"agent": {"instructions": "Help"}} if ephemeral else {"agent_id": "saved"}), transport=transport, idempotency_key="call-1")
     response = await result if async_ else result
@@ -1432,7 +1432,8 @@ async def test_prebuilt_rest_token_needs_no_app_certificate(async_):
     if async_:
         await result
     assert len(calls) == 2
-    assert all(r.headers["Authorization"] == "agora token=existing-token" for r in calls)
+    assert calls[0].headers["Authorization"] == "agora token=existing-token"
+    assert calls[1].headers["Authorization"] == 'agora token="existing-token"'
     assert client.app_certificate is None
 
 
@@ -1530,7 +1531,7 @@ async def test_subscriber_zero_rejected_even_when_agent_zero_is_allowed(async_, 
 ])
 @pytest.mark.asyncio
 async def test_explicit_blank_idempotency_key_rejected_before_http(async_, key, resource, method, kwargs):
-    client = make_client(lambda _: pytest.fail("must not send"), async_)
+    client = make_client(lambda _: pytest.fail("must not send"), async_, basic=True)
     with pytest.raises(ValueError, match="Idempotency-Key"):
         result = getattr(getattr(client.v3, resource), method)(**kwargs, idempotency_key=key)
         if async_:

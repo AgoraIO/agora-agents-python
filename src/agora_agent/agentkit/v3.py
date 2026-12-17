@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import re
 import time
-from typing import TYPE_CHECKING, Iterable, List, Mapping, Optional
+from typing import Union, TYPE_CHECKING, Iterable, List, Mapping, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..v3 import PreconditionFailedError, V3ValidationError
@@ -147,7 +147,7 @@ def module(config, category, errors):
         ("tts", "amazon"): ("aws_access_key_id", "aws_secret_access_key"),
         ("tts", "google"): ("credentials",),
         ("tts", "sarvam"): ("api_subscription_key",),
-        **{("tts", name): ("key",) for name in ("elevenlabs", "humeai", "microsoft", "minimax")},
+        **{("tts", name): ("key",) for name in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
         ("avatar", "sensetime"): ("app_key",),
         ("avatar", "spatius"): ("spatius_api_key",),
     }.get((category, vendor), ("api_key",))
@@ -371,7 +371,8 @@ def build_body(agent, name=None):
     variables = getattr(agent, "_v3_variables", {})
     if variables:
         result["variables"] = copy.deepcopy(variables)
-    result["pipeline"] = pipeline
+    if len(pipeline) > 1:
+        result["pipeline"] = pipeline
     if errors:
         raise UnsupportedFieldError(errors)
     return result
@@ -393,7 +394,7 @@ def replacement_patch(previous, desired, category=None):
             ("llm", "amazon"): {"api_key", "access_key", "secret_key"},
             ("tts", "amazon"): {"aws_access_key_id", "aws_secret_access_key"},
             ("tts", "google"): {"credentials"}, ("tts", "sarvam"): {"api_subscription_key"},
-            **{("tts", vendor): {"key"} for vendor in ("elevenlabs", "humeai", "microsoft", "minimax")},
+            **{("tts", vendor): {"key"} for vendor in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
             ("avatar", "sensetime"): {"app_key"}, ("avatar", "spatius"): {"spatius_api_key"},
         }.get((category, previous.get("vendor")), {"api_key"})
         result["credential"]["fields"] = {**{field: None for field in old_fields}, **result["credential"].get("fields", {})}
@@ -466,8 +467,6 @@ def _number_id(number):
 
 
 def _policy(max_call_duration_seconds, max_silence_duration_ms, call_policy=None):
-    if call_policy is None and max_call_duration_seconds is None and max_silence_duration_ms is None:
-        return None
     policy = copy.deepcopy(call_policy) if call_policy is not None else {}
     if not isinstance(policy, dict):
         raise V3ValidationError("call_policy must be a mapping")
@@ -491,7 +490,7 @@ class _SavedAgentBase:
         self.raw = client.v3.agents
 
 class SavedAgent(_SavedAgentBase):
-    def create_session(self, *, channel: str, agent_uid: Optional[str] = None, remote_uids: Optional[List[str]] = None,
+    def create_session(self, *, channel: str, agent_uid: Optional[Union[str, int]] = None, remote_uids: Optional[List[Union[str, int]]] = None,
                        name=None, client_reference=None, idle_timeout=None,
                        max_duration=None, labels=None, values=None, idempotency_key=None, token=None,
                        encryption=None, audio_scenario=None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None):
@@ -570,7 +569,7 @@ class SavedAgent(_SavedAgentBase):
 
 
 class AsyncSavedAgent(_SavedAgentBase):
-    def create_session(self, *, channel: str, agent_uid: Optional[str] = None, remote_uids: Optional[List[str]] = None,
+    def create_session(self, *, channel: str, agent_uid: Optional[Union[str, int]] = None, remote_uids: Optional[List[Union[str, int]]] = None,
                        name=None, client_reference=None, idle_timeout=None,
                        max_duration=None, labels=None, values=None, idempotency_key=None, token=None,
                        encryption=None, audio_scenario=None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None):

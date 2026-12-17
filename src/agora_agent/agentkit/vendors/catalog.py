@@ -14,10 +14,13 @@ from .llm import (
     Gemini,
     Groq,
     OpenAI,
+    SpekoLLM,
     VertexAILLM,
 )
 from .mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
 from .stt import (
+    ElevenLabsSTT,
+    FishAudioSTT,
     AmazonSTT,
     AresSTT,
     AssemblyAISTT,
@@ -29,6 +32,7 @@ from .stt import (
     RtzrSTT,
     SarvamSTT,
     SmallestAISTT,
+    SpekoSTT,
     SpeechmaticsSTT,
     XaiSTT,
 )
@@ -41,7 +45,6 @@ from .tts import (
     GeminiTTS,
     GoogleTTS,
     GradiumTTS,
-    HumeAITTS,
     MicrosoftTTS,
     MiniMaxTTS,
     MistralTTS,
@@ -50,7 +53,9 @@ from .tts import (
     GenericTTS,
     RimeTTS,
     SarvamTTS,
+    SonioxTTS,
     SmallestAITTS,
+    SpekoTTS,
     TypecastTTS,
     XaiTTS,
 )
@@ -75,6 +80,9 @@ class VendorNamespace:
 
 GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
     asr={
+        "elevenlabs": ElevenLabsSTT,
+        "fishaudio": FishAudioSTT,
+        "speko": SpekoSTT,
         "ares": AresSTT,
         "deepgram": DeepgramSTT,
         "microsoft": MicrosoftSTT,
@@ -99,6 +107,7 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
         "bedrock": AmazonBedrock,
         "dify": Dify,
         "custom": CustomLLM,
+        "speko": SpekoLLM,
     },
     mllm={
         "openai": OpenAIRealtime,
@@ -109,6 +118,8 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
         "xai": XaiGrok,
     },
     tts={
+        "soniox": SonioxTTS,
+        "speko": SpekoTTS,
         "gemini": GeminiTTS,
         "microsoft": MicrosoftTTS,
         "elevenlabs": ElevenLabsTTS,
@@ -116,7 +127,6 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
         "murf": MurfTTS,
         "cartesia": CartesiaTTS,
         "openai": OpenAITTS,
-        "humeai": HumeAITTS,
         "rime": RimeTTS,
         "fishaudio": FishAudioTTS,
         "google": GoogleTTS,
@@ -142,6 +152,8 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
 CN_VENDOR_NAMESPACE = VendorNamespace(
     asr={
         "fengming": cn_vendors.FengmingSTT,
+        "stepfun": cn_vendors.StepFunSTT,
+        "qwen": cn_vendors.QwenSTT,
         "tencent": cn_vendors.TencentSTT,
         "microsoft": cn_vendors.MicrosoftSTT,
         "xfyun": cn_vendors.XfyunSTT,
@@ -159,6 +171,7 @@ CN_VENDOR_NAMESPACE = VendorNamespace(
     },
     tts={
         "minimax": cn_vendors.MiniMaxTTS,
+        "minimax_duplex": cn_vendors.MiniMaxDuplexTTS,
         "tencent": cn_vendors.TencentTTS,
         "bytedance": cn_vendors.BytedanceTTS,
         "microsoft": cn_vendors.MicrosoftTTS,

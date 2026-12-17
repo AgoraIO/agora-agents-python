@@ -76,7 +76,7 @@ async def test_latest_campaign_number_policy_and_retention(async_):
     def handler(request):
         requests.append(request)
         return httpx.Response(200, json={})
-    client = make_client(handler, async_)
+    client = make_client(handler, async_, basic=True)
     result = client.campaigns.create(name="campaign", agent_id="a", transport={"type": "telephony", "from": "n", "call_policy": {"end_call": {"on_voicemail": True}, "max_silence_duration_ms": 30000}}, schedule={"mode": "immediate"}, contacts=[{"phone": "+12025550123"}] * 2001, data_policy={"retention": "none"}, idempotency_key="campaign-1")
     if async_:
         await result
@@ -231,7 +231,6 @@ async def test_messages_shortcut_is_transport_independent(async_):
         requests.append(request)
         return httpx.Response(200, json={"agent_id": "legacy-session"})
     client = make_client(handler, async_)
-    # Ordinary inline configuration keeps the established session transport.
     agent = Agent(client=client).with_llm(OpenAI(api_key="inline", model="gpt", base_url="https://api.openai.com/v1/chat/completions"))
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"], token="rtc")
     session._status = "running"
@@ -242,7 +241,7 @@ async def test_messages_shortcut_is_transport_independent(async_):
     result = session.update(properties)
     if async_:
         await result
-    assert json.loads(requests[-1].content)["properties"] == {"llm": {"system_messages": messages, "params": {"temperature": 0.2}}}
+    assert json.loads(requests[-1].content)["agent"]["overrides"] == {"messages": messages, "pipeline": {"llm": {"params": {"temperature": 0.2}}}}
     assert properties == before
     with pytest.raises(ValueError):
         result = session.update({"messages": messages, "llm": {"system_messages": messages}})
@@ -288,23 +287,54 @@ async def test_preview_rejects_mllm_before_network(async_):
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_legacy_mllm_start_and_update_remain_supported(async_):
+async def test_inline_mllm_never_falls_back_to_join(async_):
     from agora_agent import OpenAIRealtime
-    requests = []
-    def handler(request):
-        requests.append(request)
-        return httpx.Response(200, json={"agent_id": "legacy-session"})
-    client = make_client(handler, async_)
+    from agora_agent.agentkit.v3 import UnsupportedFieldError
+    client = make_client(lambda _: pytest.fail("no v2 fallback"), async_)
     agent = Agent(client=client).with_mllm(OpenAIRealtime(api_key="inline"))
-    session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"], token="rtc")
-    result = session.start()
-    if async_:
-        result = await result
-    assert result == "legacy-session"
-    assert requests[-1].url.path.endswith("/join")
-    assert json.loads(requests[-1].content)["properties"]["mllm"]["api_key"] == "inline"
-    result = session.update({"mllm": {"params": {"temperature": 0.2}}})
-    if async_:
-        await result
-    assert requests[-1].url.path.endswith("/legacy-session/update")
-    assert json.loads(requests[-1].content)["properties"] == {"mllm": {"params": {"temperature": 0.2}}}
+    with pytest.raises(UnsupportedFieldError, match="mllm"):
+        (agent.create_async_session if async_ else agent.create_session)(
+            channel="r", agent_uid="1", remote_uids=["2"], token="rtc"
+        )
+
+
+def test_platform_provider_credentials():
+    from agora_agent import ElevenLabsSTT, FishAudioSTT, SpekoSTT, SpekoTTS, SpekoLLM, SonioxTTS
+    from agora_agent.cn import QwenSTT, StepFunSTT, MiniMaxDuplexTTS
+    from agora_agent.agentkit.v3 import module
+
+    ref = secret_ref("prod", "key")
+    for stage, provider in [
+        ("asr", ElevenLabsSTT(api_key=ref)), ("asr", FishAudioSTT(api_key=ref)),
+        ("asr", SpekoSTT(api_key=ref)), ("asr", StepFunSTT(api_key=ref)), ("asr", QwenSTT(api_key=ref)),
+        ("llm", SpekoLLM(api_key=ref)), ("tts", SonioxTTS(api_key=ref, speed=1.1)),
+        ("tts", SpekoTTS(api_key=ref, sample_rate=24000)),
+        ("tts", MiniMaxDuplexTTS(key=ref, model="speech-2.8-turbo", voice_id="test")),
+    ]:
+        errors = []
+        result = module(provider.to_config(), stage, errors)
+        assert not errors
+        field = "key" if isinstance(provider, MiniMaxDuplexTTS) else "api_key"
+        assert result["credential"] == {"mode": "byok", "fields": {field: ref}}
+        assert ref not in json.dumps(result.get("params", {}))
+        if isinstance(provider, SpekoLLM):
+            assert result["params"]["reasoning_effort"] == "none"
+
+
+def test_platform_numeric_uid_and_encryption():
+    from agora_agent.v3.session_contract import validate_session
+
+    transport = {"type": "rtc", "uid": 0, "channel": "room", "subscribe_uids": [4294967295]}
+    validate_session({"agent_id": "a", "transport": transport})
+    for uid in (0, -1, True, 1.5, 4294967296):
+        with pytest.raises(ValueError):
+            validate_session({"agent_id": "a", "transport": {**transport, "subscribe_uids": [uid]}})
+    with pytest.raises(ValueError, match="salt"):
+        validate_session({"agent_id": "a", "transport": {**transport, "encryption": {"mode": "aes_128_gcm2", "key": "key"}}})
+
+
+def test_gemini_asr_preview_routing():
+    from agora_agent.agentkit.preview.client import required_preview_features
+    for model in ("gemini-transcribe-live-1", "gemini-transcribe-1", "gemini-3.5-transcribe-live"):
+        features = required_preview_features({"asr": {"vendor": "gemini", "params": {"model": model}}})
+        assert features == ([] if model == "gemini-3.5-transcribe-live" else ["gemini"])
