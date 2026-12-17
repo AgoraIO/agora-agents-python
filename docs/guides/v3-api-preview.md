@@ -33,6 +33,18 @@ For the everyday builder → session or saved-agent flow, start with the [agent 
 
 Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis` during rollout. The SDK package version continues to describe package compatibility independently of the REST API version.
 
+## Save and retrieve an agent
+
+With a configured client, save once and store the returned agent ID. A later process can use that ID with a client for the same project. Neither operation starts a session.
+
+```python
+saved = Agent(client=client).save(name="Support")
+loaded = SavedAgent.get(client, saved.id)
+print(loaded.id, loaded.name, loaded.etag)
+```
+
+The returned handle exposes the ID, name and ETag. Read the returned configuration from `loaded.data` or fetch a fresh copy with `client.agents.get(agent_id=saved.id)`. Write-only credentials are omitted.
+
 ## Retrieve an existing session
 
 After a process restart, use a client for the same project and the saved `agent_session_id`. The lookup makes a single GET request. It works for RTC and phone sessions, including sessions started with inline configuration.
@@ -280,7 +292,7 @@ See [the v3 source](../../src/agora_agent/v3/client.py), [wire schemas](../../sr
 
 ## Compatibility names
 
-`deploy()` / `deploy_async()` remain compatibility wrappers for `save()` / `save_async()`. `DeployedAgent` is exactly `SavedAgent`, and `AsyncDeployedAgent` is exactly `AsyncSavedAgent`. Saved handles start sessions by ID. Inline agents start ephemeral sessions.
+Saved handles start sessions by ID. Inline agents start ephemeral sessions.
 
 
 ## Session idempotency

@@ -11,9 +11,9 @@ from agora_agent import (
     Agora,
     Area,
     AsyncAgora,
-    AsyncDeployedAgent,
+    AsyncSavedAgent,
     DeepgramSTT,
-    DeployedAgent,
+    SavedAgent,
     NumberNotFoundError,
     OpenAI,
     OpenAITTS,
@@ -121,7 +121,7 @@ def test_resources_are_direct_and_out_of_scope_features_absent():
     assert not hasattr(client.agents, "start")
     assert not hasattr(client.sessions, "create")
     assert callable(client.campaigns.create)
-    assert not hasattr(DeployedAgent, "start_call")
+    assert not hasattr(SavedAgent, "start_call")
 
 
 def test_reject_empty_identifiers_and_required_etag():
@@ -203,7 +203,7 @@ def configured(client):
         .with_tts(OpenAITTS(api_key=secret_ref("prod", "tts"), base_url="https://api.openai.com/v1/audio/speech", voice="alloy", model="tts-1")))
 
 
-def test_deploy_mapping_and_immutable_variables():
+def test_save_mapping_and_immutable_variables():
     calls = []
     def handler(request):
         calls.append(request)
@@ -211,7 +211,7 @@ def test_deploy_mapping_and_immutable_variables():
     client = make_client(handler)
     base = configured(client)
     agent = base.with_variable("resolved", {"type": "bool", "extract": True, "description": "Was the issue resolved?"}).with_greeting("fallback")
-    deployed = agent.deploy(name="Support")
+    saved_handle = agent.save(name="Support")
     body = json.loads(calls[0].content)
     assert body["instructions"] == "Vendor instructions"
     assert body["messages"] == [{"role": "user", "content": "Hello"}]
@@ -220,11 +220,11 @@ def test_deploy_mapping_and_immutable_variables():
     assert body["pipeline"]["asr"] == {"vendor": "deepgram", "model": "nova-3", "credential": {"mode": "byok", "fields": {"api_key": "$secrets.prod.dg"}}}
     assert body["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
     assert "variables" not in build_body(base)
-    assert deployed.raw is client.agents
-    assert (deployed.id, deployed.name, deployed.etag) == ("a", "Support", '"1"')
+    assert saved_handle.raw is client.agents
+    assert (saved_handle.id, saved_handle.name, saved_handle.etag) == ("a", "Support", '"1"')
 
 
-def test_redeploy_recursively_clears_readable_fields_and_writeonly_key():
+def test_update_recursively_clears_readable_fields_and_writeonly_key():
     calls = []
     old = {"agent_id": "a", "agent_name": "Old", "create_ts": 1, "update_ts": 2,
            "instructions": "stale", "variables": {"stale": {"type": "str"}},
@@ -233,7 +233,7 @@ def test_redeploy_recursively_clears_readable_fields_and_writeonly_key():
         calls.append(request)
         return httpx.Response(200, json=old if request.method == "GET" else {"agent_id": "a", "agent_name": "New"}, headers={"ETag": '"old"'})
     agent = Agent(client=make_client(handler)).with_llm(OpenAI(model="gpt-4o-mini", temperature=.3))
-    agent.deploy(name="New", agent_id="a")
+    agent.save(name="New", agent_id="a")
     patch = json.loads(calls[-1].content)
     assert calls[-1].headers["If-Match"] == '"old"'
     assert patch["instructions"] is None and patch["variables"] is None
@@ -300,7 +300,7 @@ def test_strict_unsupported_fields_are_aggregated_before_network():
     agent = (Agent(client=make_client(lambda _: pytest.fail("must not send")), labels={"tag": "v"}, rtc={}, sal={}, pipeline_id="p")
              .with_parameters({"enable_metrics": True, "data_channel": "rtm"}))
     with pytest.raises(UnsupportedFieldError) as exc:
-        agent.deploy()
+        agent.save()
     assert {"labels", "rtc", "sal", "pipeline_id", "parameters.enable_metrics", "parameters.data_channel"} <= set(exc.value.fields)
 
 
@@ -338,24 +338,24 @@ def test_number_resolution_pagination_conflict_retry_and_unassign():
         return httpx.Response(412 if len(patches) == 1 else 200, json={"number_id": "n"})
     client = make_client(handler, basic=True)
     from agora_agent.v3 import RawResponse
-    deployed = DeployedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
-    assert deployed.assign_number("+12025550123", max_call_duration_seconds=900)["number_id"] == "n"
+    saved_handle = SavedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
+    assert saved_handle.assign_number("+12025550123", max_call_duration_seconds=900)["number_id"] == "n"
     assert len(calls) == 6  # Two list pages, two GETs and two PATCH attempts.
     assert patches[-1] == {"inbound": {"agent": "a", "call_policy": {"max_call_duration_seconds": 900}}}
-    deployed.unassign_number({"number_id": "n"})
+    saved_handle.unassign_number({"number_id": "n"})
     assert patches[-1] == {"inbound": {"agent": None}}
 
 
 def test_number_not_found_scoped_to_project():
     client = make_client(lambda _: httpx.Response(200, json={"data": {"list": []}, "has_more": False, "next_cursor": None}), basic=True)
     from agora_agent.v3 import RawResponse
-    deployed = DeployedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
+    saved_handle = SavedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     with pytest.raises(NumberNotFoundError, match="project"):
-        deployed.assign_number("+12025550123")
+        saved_handle.assign_number("+12025550123")
 
 
 @pytest.mark.asyncio
-async def test_async_deploy_assign_get_delete_and_conflict_latest():
+async def test_async_save_assign_get_delete_and_conflict_latest():
     calls = []
     conflict = False
     def handler(request):
@@ -368,21 +368,21 @@ async def test_async_deploy_assign_get_delete_and_conflict_latest():
             return httpx.Response(200, json={"number_id": "n"}, headers={"ETag": '"n"'})
         return httpx.Response(200, json={"agent_id": "a", "agent_name": "Support"}, headers={"ETag": '"a"'})
     client = make_client(handler, True, basic=True)
-    deployed = await configured(client).deploy_async(name="Support")
-    assert isinstance(deployed, AsyncDeployedAgent)
-    assert (await deployed.assign_number("n"))["number_id"] == "n"
-    assert (await deployed.unassign_number("n"))["number_id"] == "n"
-    assert (await AsyncDeployedAgent.get(client, "a")).id == "a"
-    await deployed.delete()
+    saved_handle = await configured(client).save_async(name="Support")
+    assert isinstance(saved_handle, AsyncSavedAgent)
+    assert (await saved_handle.assign_number("n"))["number_id"] == "n"
+    assert (await saved_handle.unassign_number("n"))["number_id"] == "n"
+    assert (await AsyncSavedAgent.get(client, "a")).id == "a"
+    await saved_handle.delete()
     assert calls[-1].method == "DELETE"
     with pytest.raises(TypeError):
-        configured(client).deploy()
+        configured(client).save()
     with pytest.raises(TypeError):
-        await configured(make_client(handler, basic=True)).deploy_async()
+        await configured(make_client(handler, basic=True)).save_async()
 
 
 @pytest.mark.asyncio
-async def test_async_cursor_pages_conflict_latest_and_redeploy():
+async def test_async_cursor_pages_conflict_latest_and_update():
     calls = []
     def handler(request):
         calls.append(request)
@@ -402,8 +402,8 @@ async def test_async_cursor_pages_conflict_latest_and_redeploy():
         await client.secrets.set_key(name="prod", key="k", value="hidden", if_match='"old"')
     assert await exc.value.latest() == {"name": "prod"}
     assert calls[-1].url.path.endswith("/secrets/prod")
-    deployed = await Agent(client=client).deploy_async(name="New", agent_id="a")
-    assert deployed.etag == '"v2"'
+    saved_handle = await Agent(client=client).save_async(name="New", agent_id="a")
+    assert saved_handle.etag == '"v2"'
     assert json.loads(calls[-1].content)["instructions"] is None
 
 
@@ -489,16 +489,16 @@ async def test_list_numbers_scans_pages_filters_agent_and_avoids_detail_gets(asy
                                         "has_more": not second, "next_cursor": None if second else "second"})
     from agora_agent.v3 import RawResponse
     client = make_client(handler, async_, basic=True)
-    cls = AsyncDeployedAgent if async_ else DeployedAgent
-    deployed = cls(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
-    numbers = await deployed.list_numbers() if async_ else deployed.list_numbers()
+    cls = AsyncSavedAgent if async_ else SavedAgent
+    saved_handle = cls(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
+    numbers = await saved_handle.list_numbers() if async_ else saved_handle.list_numbers()
     assert [number["number_id"] for number in numbers] == ["match1", "match2"]
     assert len(calls) == 2
 
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_deploy_preserves_interaction_and_provider_languages(async_):
+async def test_save_preserves_interaction_and_provider_languages(async_):
     requests = []
     def handler(request):
         requests.append(request)
@@ -507,9 +507,9 @@ async def test_deploy_preserves_interaction_and_provider_languages(async_):
              .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3", language="fr"))
              .with_turn_detection({"mode": "default", "language": "de-DE"}))
     if async_:
-        await agent.deploy_async(name="German")
+        await agent.save_async(name="German")
     else:
-        agent.deploy(name="German")
+        agent.save(name="German")
     pipeline = json.loads(requests[0].content)["pipeline"]
     assert pipeline["asr"]["language"] == "de-DE"
     assert "language" not in pipeline["asr"].get("params", {})
@@ -526,7 +526,7 @@ def test_explicit_interaction_language_uses_existing_managed_asr_fallback():
         requests.append(request)
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "Japanese"}, headers={"ETag": '"1"'})
     client = make_client(handler)
-    Agent(client=client).with_turn_detection({"language": "ja-JP"}).deploy(name="Japanese")
+    Agent(client=client).with_turn_detection({"language": "ja-JP"}).save(name="Japanese")
     pipeline = json.loads(requests[0].content)["pipeline"]
     assert pipeline["asr"] == {"vendor": "ares", "language": "ja-JP", "credential": {"mode": "managed"}}
     assert "language" not in pipeline.get("turn_detection", {})
@@ -579,11 +579,10 @@ async def test_conflict_latest_preserves_context_without_write_conditions(async_
 async def test_one_builder_creates_session_or_saved_handle_with_unversioned_provisioning(async_):
     import copy
 
-    from agora_agent import AsyncSavedAgent, SavedAgent
     from agora_agent.agentkit import AsyncSavedAgent as AgentKitAsyncSavedAgent
     from agora_agent.agentkit import SavedAgent as AgentKitSavedAgent
-    assert SavedAgent is DeployedAgent is AgentKitSavedAgent
-    assert AsyncSavedAgent is AsyncDeployedAgent is AgentKitAsyncSavedAgent
+    assert SavedAgent is AgentKitSavedAgent
+    assert AsyncSavedAgent is AgentKitAsyncSavedAgent
     calls = []
     stored = {}
     def handler(request):
@@ -654,7 +653,6 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
 async def test_saved_update_rejects_another_client_before_network(async_):
-    from agora_agent import AsyncSavedAgent, SavedAgent
     from agora_agent.v3 import RawResponse
     client = make_client(lambda _: pytest.fail("must not send"), async_)
     other = make_client(lambda _: pytest.fail("must not send"), async_)
@@ -671,7 +669,6 @@ async def test_saved_update_rejects_another_client_before_network(async_):
 @pytest.mark.parametrize("stored", [False, True])
 @pytest.mark.asyncio
 async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
-    from agora_agent import AsyncSavedAgent, SavedAgent
     from agora_agent.v3 import RawResponse
     calls = []
     def handler(request):
@@ -794,7 +791,6 @@ async def test_new_session_stop_does_not_hide_unrelated_404(async_):
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.parametrize("stored", [False, True])
 def test_preview_does_not_hardcode_rollout_regions(async_, stored):
-    from agora_agent import AsyncSavedAgent, SavedAgent
     from agora_agent.v3 import RawResponse
     client = make_client(lambda _: pytest.fail("must not send"), async_)
     client._area = Area.CN

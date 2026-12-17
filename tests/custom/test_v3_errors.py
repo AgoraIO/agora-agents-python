@@ -13,7 +13,7 @@ from agora_agent import (
     AgoraV3Error,
     Area,
     AsyncAgora,
-    DeployedAgent,
+    SavedAgent,
     NumberNotFoundError,
     PreconditionFailedError,
     SecretRefNotSupportedError,
@@ -172,7 +172,7 @@ def test_agentkit_validation_errors():
         secret_ref("bad name", "key")
     with pytest.raises(V3ValidationError, match="Variable name"):
         Agent(client=client).with_variable("Bad", type="str")
-    agent = DeployedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
+    agent = SavedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     with pytest.raises(V3ValidationError, match="channel"):
         agent.create_session(channel="", agent_uid="1", remote_uids=["2"])
     with pytest.raises(V3ValidationError, match="Idempotency-Key") as caught:
@@ -185,11 +185,11 @@ def test_agentkit_validation_errors():
 async def test_number_not_found_is_validation_and_lookup_error(async_):
     page = {"data": {"list": []}, "has_more": False, "next_cursor": None}
     client = make_client(lambda _: httpx.Response(200, json=page), async_, basic=True)
-    cls = agora_agent.AsyncDeployedAgent if async_ else DeployedAgent
-    deployed = cls(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
+    cls = agora_agent.AsyncSavedAgent if async_ else SavedAgent
+    saved_handle = cls(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     for expected in (NumberNotFoundError, V3ValidationError, LookupError, ValueError):
         with pytest.raises(expected):
-            await run(deployed.assign_number("+12025550123"), async_)
+            await run(saved_handle.assign_number("+12025550123"), async_)
 
 
 def test_v2_shared_message_shortcut_keeps_plain_value_error():
@@ -411,8 +411,8 @@ async def test_agentkit_saved_agent_surfaces_v3_categories(async_):
 # --- 2xx responses that violate the API contract ----------------------------------
 
 
-def deployed(client, async_):
-    cls = agora_agent.AsyncDeployedAgent if async_ else DeployedAgent
+def saved_handle(client, async_):
+    cls = agora_agent.AsyncSavedAgent if async_ else SavedAgent
     return cls(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
 
 
@@ -489,7 +489,7 @@ async def test_number_lookup_repeated_cursor_is_api_contract_error(async_):
     page = {"data": {"list": []}, "has_more": True, "next_cursor": "same"}
     client = make_client(lambda _: httpx.Response(200, json=page, headers={"Agora-Request-Id": "req-2xx"}), async_, basic=True)
     with pytest.raises(V3ApiError) as caught:
-        await run(deployed(client, async_).assign_number("+12025550123"), async_)
+        await run(saved_handle(client, async_).assign_number("+12025550123"), async_)
     assert_contract_violation(caught.value, 200, "Invalid or repeated number pagination cursor")
 
 
@@ -504,7 +504,7 @@ async def test_missing_etag_is_api_contract_error_before_write(async_):
 
     client = make_client(handler, async_, basic=True)
     with pytest.raises(V3ApiError) as caught:
-        await run(deployed(client, async_).assign_number("n"), async_)
+        await run(saved_handle(client, async_).assign_number("n"), async_)
     assert_contract_violation(caught.value, 200, "v3 response omitted ETag; refusing an unguarded update")
     assert caught.value.body == {"number_id": "n"}
     assert calls == ["GET"]  # The unguarded PATCH is never sent.
@@ -519,7 +519,7 @@ async def test_session_start_without_session_id_is_api_contract_error(async_):
         ),
         async_,
     )
-    session = deployed(client, async_).create_session(channel="room", agent_uid="1", remote_uids=["2"])
+    session = saved_handle(client, async_).create_session(channel="room", agent_uid="1", remote_uids=["2"])
     with pytest.raises(V3ApiError) as caught:
         await run(session.start(), async_)
     assert_contract_violation(caught.value, 200, "Session response is missing agent_session_id")

@@ -124,7 +124,7 @@ Use `await AsyncSavedAgent.get(client, saved_id)` to load another handle, and aw
 
 The original builder always starts ephemeral sessions, even after saving. The returned saved handle starts sessions by ID. See [transport behavior and limits](./v3-api-preview.md) and the [complete low-level reference](../reference/v3.md) for ETags, raw headers, cursor pagination, strict mapping, project session reads, staging overrides and deferred features.
 
-`deploy()` / `deploy_async()` remain compatibility wrappers for `save()` / `save_async()`. `DeployedAgent` is exactly `SavedAgent`; the async handle names are likewise identical aliases. Advanced `client` resources remain available, including session start/stop and project queries; the existing `client.agents` running-session resource retains its behavior.
+Advanced `client` resources remain available, including session start/stop and project queries; the existing `client.agents` running-session resource retains its behavior.
 
 
 ## Campaign provisioning

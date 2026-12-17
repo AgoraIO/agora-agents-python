@@ -9,7 +9,7 @@ if typing.TYPE_CHECKING:
     from ..core.domain import Area
     from ..pool_client import Agora, AsyncAgora
     from .agent_session import AgentSession, AsyncAgentSession
-    from .v3 import AsyncDeployedAgent, AsyncSavedAgent, DeployedAgent, SavedAgent
+    from .v3 import AsyncSavedAgent, SavedAgent
 
 from ..agent_management.types.agent_think_agent_management_request_on_listening_action import (
     AgentThinkAgentManagementRequestOnListeningAction,
@@ -939,14 +939,6 @@ class Agent:
         """Save using a bound AsyncAgora client and return its persistent handle."""
         from .v3 import save_async
         return await save_async(self, name=name, agent_id=agent_id)
-
-    def deploy(self, *, name: typing.Optional[str] = None, agent_id: typing.Optional[str] = None) -> "DeployedAgent":
-        """Compatibility alias for save()."""
-        return self.save(name=name, agent_id=agent_id)
-
-    async def deploy_async(self, *, name: typing.Optional[str] = None, agent_id: typing.Optional[str] = None) -> "AsyncDeployedAgent":
-        """Compatibility alias for save_async()."""
-        return await self.save_async(name=name, agent_id=agent_id)
 
     def call(self, *, from_number: str, to: str, call_policy=None, **options) -> "AgentSession":
         """Configure an outbound phone session; call start() to place the call."""

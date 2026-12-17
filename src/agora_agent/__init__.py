@@ -166,7 +166,7 @@ def __getattr__(attr_name: str) -> typing.Any:
 def __dir__() -> typing.List[str]:
     return list(__all__)
 
-from .agentkit.v3 import (SavedAgent, AsyncSavedAgent, DeployedAgent, AsyncDeployedAgent, SecretRef, secret_ref, UnsupportedFieldError, NumberNotFoundError, SecretRefNotSupportedError)
+from .agentkit.v3 import (SavedAgent, AsyncSavedAgent, SecretRef, secret_ref, UnsupportedFieldError, NumberNotFoundError, SecretRefNotSupportedError)
 from .v3 import (
     AgoraV3Error as AgoraV3Error,
     PreconditionFailedError as PreconditionFailedError,
@@ -178,4 +178,4 @@ from .v3 import (
     V3ValidationError as V3ValidationError,
 )
 
-__all__ = sorted(set(__all__) | {"SavedAgent", "AsyncSavedAgent", "DeployedAgent", "AsyncDeployedAgent", "SecretRef", "secret_ref", "UnsupportedFieldError", "NumberNotFoundError", "SecretRefNotSupportedError"} | {"V3Options", "PreconditionFailedError", "AgoraV3Error", "V3ValidationError", "V3ConfigurationError", "V3ConnectionError", "V3TimeoutError", "V3ApiError"})
+__all__ = sorted(set(__all__) | {"SavedAgent", "AsyncSavedAgent", "SecretRef", "secret_ref", "UnsupportedFieldError", "NumberNotFoundError", "SecretRefNotSupportedError"} | {"V3Options", "PreconditionFailedError", "AgoraV3Error", "V3ValidationError", "V3ConfigurationError", "V3ConnectionError", "V3TimeoutError", "V3ApiError"})

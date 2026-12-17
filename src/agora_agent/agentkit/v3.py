@@ -50,7 +50,7 @@ def secret_ref(secret_set: str, key: str) -> SecretRef:
 
 def guard_v2(value):
     if isinstance(value, str) and value.startswith("$secrets."):
-        raise SecretRefNotSupportedError("secret_ref requires save() or deploy()")
+        raise SecretRefNotSupportedError("secret_ref requires save() or an ephemeral session")
     if isinstance(value, Mapping):
         for item in value.values():
             guard_v2(item)
@@ -647,9 +647,3 @@ class AsyncSavedAgent(_SavedAgentBase):
 
     async def unassign_number(self, number) -> NumberResponse:
         return await self._assign(number, None, None)
-
-# Compatibility names are exact aliases; all paths share the same implementation.
-DeployedAgent = SavedAgent
-AsyncDeployedAgent = AsyncSavedAgent
-deploy = save
-deploy_async = save_async
