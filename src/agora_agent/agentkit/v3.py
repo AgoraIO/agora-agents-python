@@ -4,12 +4,13 @@ from __future__ import annotations
 import copy
 import re
 import time
-from typing import Union, TYPE_CHECKING, Iterable, List, Mapping, Optional
+from types import MappingProxyType
+from typing import Any, Union, TYPE_CHECKING, Iterable, List, Mapping, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..v3 import PreconditionFailedError, V3ValidationError
 from ..v3._transport import contract_violation
-from ..v3.types import AgentResponse, NumberResponse
+from ..v3.types import NumberResponse
 
 _ASR_PROVIDER_LANGUAGE_VENDORS = {"assemblyai", "google", "microsoft", "sarvam", "speechmatics"}
 
@@ -480,14 +481,28 @@ def _policy(max_call_duration_seconds, max_silence_duration_ms, call_policy=None
     return policy
 
 
+def _freeze_json(value: Any) -> Any:
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_json(item) for item in value)
+    return value
+
+
 class _SavedAgentBase:
     def __init__(self, client, response):
         self._client = client
         self.id: str = response.data["agent_id"]
         self.name: str = response.data["agent_name"]
         self.etag: Optional[str] = response.etag
-        self.data: AgentResponse = response.data
+        self._data = _freeze_json(response.data)
         self.raw = client.agents
+
+    @property
+    def data(self) -> Mapping[str, Any]:
+        """Read-only response from save, get or update. Access never sends a request."""
+        return self._data
+
 
 class SavedAgent(_SavedAgentBase):
     def create_session(self, *, channel: str, agent_uid: Optional[Union[str, int]] = None, remote_uids: Optional[List[Union[str, int]]] = None,

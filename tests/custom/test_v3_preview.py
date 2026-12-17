@@ -620,7 +620,7 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
         number = await client.numbers.create(number="+12025550123", sip_trunk={"hostname": "sip.example"})
         saved = await saved_config.save_async(name="Support")
         await saved.assign_number(number)
-        updated = await saved.update(saved_config.with_greeting("Updated"))
+        updated = await saved.update(saved_config.with_variable("priority", type="str"))
         assert isinstance(saved, AsyncSavedAgent)
         loaded = await AsyncSavedAgent.get(client, saved.id)
     else:
@@ -630,9 +630,23 @@ async def test_one_builder_creates_session_or_saved_handle_with_unversioned_prov
         number = client.numbers.create(number="+12025550123", sip_trunk={"hostname": "sip.example"})
         saved = saved_config.save(name="Support")
         saved.assign_number(number)
-        updated = saved.update(saved_config.with_greeting("Updated"))
+        updated = saved.update(saved_config.with_variable("priority", type="str"))
         assert isinstance(saved, SavedAgent)
         loaded = SavedAgent.get(client, saved.id)
+    request_count = len(calls)
+    assert "priority" not in (saved.data.get("variables") or {})
+    assert updated.data["variables"]["priority"]["type"] == "str"
+    assert loaded.data["variables"] == updated.data["variables"]
+    with pytest.raises(AttributeError):
+        loaded.data = {}
+    with pytest.raises(TypeError):
+        loaded.data["agent_name"] = "Changed"
+    with pytest.raises(TypeError):
+        loaded.data["messages"][0] = {}
+    with pytest.raises(TypeError):
+        loaded.data["messages"][0]["content"] = "Changed"
+    assert loaded.data["messages"][0]["content"] == "Hello"
+    assert len(calls) == request_count
     assert updated.id == loaded.id == saved.id == "a"
     assert updated.name == saved.name == "Support"
     assert agent.config == snapshot

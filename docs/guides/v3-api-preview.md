@@ -43,7 +43,9 @@ loaded = SavedAgent.get(client, saved.id)
 print(loaded.id, loaded.name, loaded.etag)
 ```
 
-The returned handle exposes the ID, name and ETag. Read the returned configuration from `loaded.data` or fetch a fresh copy with `client.agents.get(agent_id=saved.id)`. Write-only credentials are omitted.
+Read the configuration returned by the server from the handle, for example `loaded.data.get("instructions")`. The snapshot stays in memory and reading it sends no request. Objects are read-only mappings and arrays are tuples, including nested values. This also applies to async handles. Write-only credentials are omitted.
+
+Saving, loading and updating each return a new handle. Earlier snapshots stay unchanged. Call `SavedAgent.get(client, saved.id)` to fetch the latest version.
 
 ## Retrieve an existing session
 
