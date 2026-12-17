@@ -24,13 +24,6 @@ from agora_agent.agentkit.vendors import (
 from test_helpers import test_client
 
 
-def _parameter(config, key):
-    parameters = config["parameters"]
-    if isinstance(parameters, dict):
-        return parameters[key]
-    return getattr(parameters, key)
-
-
 class _CopyOnlyModel:
     def __init__(self, **values):
         self.values = values
@@ -71,21 +64,6 @@ def test_model_copy_helper_supports_pydantic_v1_copy_api():
     assert copied.values == {"enable_rtm": True, "data_channel": "rtm"}
 
 
-def test_with_audio_scenario_sets_session_parameter():
-    agent = Agent(test_client()).with_audio_scenario("chorus")
-
-    assert _parameter(agent.config, "audio_scenario") == "chorus"
-
-
-def test_with_audio_scenario_preserves_existing_parameters():
-    agent = Agent(test_client(), parameters={"enable_metrics": True}).with_audio_scenario(
-        "chorus"
-    )
-
-    assert _parameter(agent.config, "enable_metrics") is True
-    assert _parameter(agent.config, "audio_scenario") == "chorus"
-
-
 def test_with_parameters_serializes_speak_settings():
     agent = Agent(test_client()).with_parameters({"speak": SpeakConfig(batch=False)})
 
@@ -111,22 +89,10 @@ def test_enable_rtm_defaults_data_channel_to_rtm():
     )
 
     assert properties.parameters.data_channel == "rtm"
-    assert properties.parameters.audio_scenario == "default"
+    assert properties.parameters.audio_scenario is None
 
 
-def test_audio_scenario_defaults_to_default():
-    properties = Agent(test_client()).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.audio_scenario == "default"
-
-
-def test_audio_scenario_preserves_explicit_value():
+def test_metrics_does_not_add_audio_scenario():
     properties = Agent(test_client(), parameters={"enable_metrics": True}).to_properties(
         channel="room",
         agent_uid="1",
@@ -136,7 +102,7 @@ def test_audio_scenario_preserves_explicit_value():
     )
 
     assert properties.parameters.enable_metrics is True
-    assert properties.parameters.audio_scenario == "default"
+    assert properties.parameters.audio_scenario is None
 
 
 def test_enable_rtm_preserves_explicit_data_channel():

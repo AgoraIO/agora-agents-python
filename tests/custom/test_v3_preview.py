@@ -1326,6 +1326,13 @@ def test_builder_retention_farewell_mapping_uses_session_envelope():
     assert "data_policy" not in body["agent"]
 
 
+def test_audio_scenario_rejected_in_agent_parameters():
+    client = make_client(lambda _: pytest.fail("must not send"))
+    agent = configured(client).with_parameters({"audio_scenario": "chorus"})
+    with pytest.raises(UnsupportedFieldError, match="parameters.audio_scenario"):
+        agent.create_session(channel="room", remote_uids=["2"])
+
+
 def test_labels_are_scoped_to_one_session():
     client = make_client(lambda _: pytest.fail("must not send"))
     with pytest.raises(TypeError, match="labels"):

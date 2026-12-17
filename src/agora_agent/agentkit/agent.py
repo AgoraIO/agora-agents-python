@@ -5,6 +5,8 @@ import warnings
 
 import typing_extensions
 
+from .constants import AudioScenarioValue
+
 if typing.TYPE_CHECKING:
     from ..core.domain import Area
     from ..pool_client import Agora, AsyncAgora
@@ -41,9 +43,6 @@ from ..agents.types.start_agents_request_properties_avatar import StartAgentsReq
 from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
 from ..agents.types.start_agents_request_properties_geofence import StartAgentsRequestPropertiesGeofence
 from ..agents.types.start_agents_request_properties_parameters import StartAgentsRequestPropertiesParameters
-from ..agents.types.start_agents_request_properties_parameters_audio_scenario import (
-    StartAgentsRequestPropertiesParametersAudioScenario,
-)
 from ..agents.types.start_agents_request_properties_parameters_data_channel import (
     StartAgentsRequestPropertiesParametersDataChannel,
 )
@@ -100,7 +99,6 @@ class SilenceConfig(typing_extensions.TypedDict):
 
 FarewellConfig = StartAgentsRequestPropertiesParametersFarewellConfig
 ParametersDataChannel = StartAgentsRequestPropertiesParametersDataChannel
-ParametersAudioScenario = StartAgentsRequestPropertiesParametersAudioScenario
 SpeakConfig = StartAgentsRequestPropertiesParametersSpeak
 ParametersSpeak = SpeakConfig
 MllmTurnDetectionConfig = MllmTurnDetection
@@ -127,7 +125,6 @@ class SessionParamsInput(typing_extensions.TypedDict, total=False):
     data_channel: StartAgentsRequestPropertiesParametersDataChannel
     enable_metrics: bool
     enable_error_message: bool
-    audio_scenario: ParametersAudioScenario
 
 
 SessionParams = SessionParamsInput
@@ -156,6 +153,8 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
 
     name: str  # Agent instance name sent to the Start Agent API; defaults to agent-{timestamp} when omitted.
     channel: str
+    audio_scenario: AudioScenarioValue
+    labels: Labels
     token: str
     agent_uid: str
     remote_uids: typing.List[str]
@@ -658,23 +657,6 @@ class Agent:
         new_agent._parameters = parameters
         return new_agent
 
-    def with_audio_scenario(self, audio_scenario: ParametersAudioScenario) -> "Agent":
-        """Returns a new Agent with the specified RTC audio scenario."""
-        new_agent = self._clone()
-        if new_agent._parameters is None:
-            new_agent._parameters = SessionParamsInput(audio_scenario=audio_scenario)
-        elif isinstance(new_agent._parameters, dict):
-            new_agent._parameters = typing.cast(
-                SessionParamsInput,
-                {**new_agent._parameters, "audio_scenario": audio_scenario},
-            )
-        else:
-            new_agent._parameters = self._copy_model_update(
-                new_agent._parameters,
-                {"audio_scenario": audio_scenario},
-            )
-        return new_agent
-
     def with_geofence(self, geofence: GeofenceConfig) -> "Agent":
         """Returns a new Agent with the specified geofence configuration.
 
@@ -722,8 +704,6 @@ class Agent:
         enable_rtm = self._field_value(self._advanced_features, "enable_rtm") is True
         if enable_rtm and self._field_value(parameters, "data_channel") is None:
             updates["data_channel"] = "rtm"
-        if self._field_value(parameters, "audio_scenario") is None:
-            updates["audio_scenario"] = "default"
 
         if not updates:
             return parameters
@@ -873,7 +853,7 @@ class Agent:
         values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
         idempotency_key: typing.Optional[str] = None,
         encryption: typing.Optional[typing.Dict[str, typing.Any]] = None,
-        audio_scenario: typing.Optional[str] = None,
+        audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
         geofence: typing.Optional[typing.Dict[str, str]] = None,
@@ -909,7 +889,7 @@ class Agent:
         values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
         idempotency_key: typing.Optional[str] = None,
         encryption: typing.Optional[typing.Dict[str, typing.Any]] = None,
-        audio_scenario: typing.Optional[str] = None,
+        audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
         geofence: typing.Optional[typing.Dict[str, str]] = None,

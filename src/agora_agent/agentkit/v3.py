@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from ..v3 import PreconditionFailedError, V3ValidationError
 from ..v3._transport import contract_violation
 from ..v3.types import NumberResponse
+from .constants import AudioScenarioValue
 
 _ASR_PROVIDER_LANGUAGE_VENDORS = {"assemblyai", "google", "microsoft", "sarvam", "speechmatics"}
 
@@ -398,7 +399,7 @@ class SavedAgent(_SavedAgentBase):
     def create_session(self, *, channel: str, agent_uid: Optional[Union[str, int]] = None, remote_uids: Optional[List[Union[str, int]]] = None,
                        name=None, client_reference=None, idle_timeout=None,
                        max_duration=None, labels=None, values=None, idempotency_key=None, token=None,
-                       encryption=None, audio_scenario=None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None):
+                       encryption=None, audio_scenario: Optional[AudioScenarioValue] = None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None):
         from .session_backend import create_session
         return create_session(self, channel=channel, agent_uid=agent_uid,
             remote_uids=remote_uids, name=name, client_reference=client_reference,
@@ -477,7 +478,7 @@ class AsyncSavedAgent(_SavedAgentBase):
     def create_session(self, *, channel: str, agent_uid: Optional[Union[str, int]] = None, remote_uids: Optional[List[Union[str, int]]] = None,
                        name=None, client_reference=None, idle_timeout=None,
                        max_duration=None, labels=None, values=None, idempotency_key=None, token=None,
-                       encryption=None, audio_scenario=None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None):
+                       encryption=None, audio_scenario: Optional[AudioScenarioValue] = None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None):
         from .session_backend import create_session
         return create_session(self, asynchronous=True, channel=channel,
             agent_uid=agent_uid, remote_uids=remote_uids, name=name,

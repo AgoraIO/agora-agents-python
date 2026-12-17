@@ -3,6 +3,9 @@ Type-safe constants for agent configuration values.
 Use these instead of raw strings to avoid typos and get IDE autocomplete.
 """
 
+from typing import Literal
+
+
 class CredentialMode:
     MANAGED = "managed"
     BYOK = "byok"
@@ -12,10 +15,12 @@ class DataChannel:
     RTM = "rtm"
     DATASTREAM = "datastream"
 
+AudioScenarioValue = Literal["aiserver", "chorus"]
+
+
 class AudioScenario:
-    DEFAULT = "default"
-    CHORUS = "chorus"
-    AISERVER = "aiserver"
+    CHORUS: AudioScenarioValue = "chorus"
+    AISERVER: AudioScenarioValue = "aiserver"
 
 
 # Silence action when timeout elapses: "speak" | "think"

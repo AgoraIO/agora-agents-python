@@ -66,15 +66,13 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
         params = dump(owner._parameters or {})
         inline = owner._clone()
         inline._geofence = None
-        inline._parameters = {k: v for k, v in params.items() if k not in {"opt_out", "farewell_config", "audio_scenario"}}
+        inline._parameters = {k: v for k, v in params.items() if k not in {"opt_out", "farewell_config"}}
         if "opt_out" in params and not isinstance(params["opt_out"], bool):
             raise V3ValidationError("parameters.opt_out must be bool")
         if data_policy is None and "opt_out" in params:
             body["data_policy"] = {"retention": "none" if params["opt_out"] else "30_days"}
-        if _telephony is not None and ("audio_scenario" in params or owner._geofence is not None):
+        if _telephony is not None and owner._geofence is not None:
             raise V3ValidationError("RTC settings cannot be combined with a phone call")
-        if audio_scenario is None and "audio_scenario" in params:
-            body["transport"]["audio_scenario"] = params["audio_scenario"]
         if graceful_stop is None and "farewell_config" in params:
             farewell = params["farewell_config"]
             unknown = set(farewell) - {"graceful_enabled", "graceful_timeout_seconds"}
