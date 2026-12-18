@@ -21,7 +21,7 @@ RTC sessions support token authentication. For phone calls, numbers and campaign
 
 ## Realtime sessions and preview access
 
-Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to `realtime` and puts the provider under `pipeline.mllm`. Leave out the separate speech recognition, LLM, TTS, silence and cascaded turn settings. Set instructions and initial messages on the agent. Configure realtime voice detection on the vendor.
+Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to `realtime`, puts the provider under `pipeline.mllm`, and places realtime `turn_detection` and `silence_config` directly on `pipeline`. Leave out the separate ASR, LLM, TTS, and cascaded turn settings. Set instructions and initial messages on the agent. Configure realtime voice detection on the vendor or with `with_turn_detection`.
 
 The contract lists `openai`, `azure`, `gemini`, `vertexai`, `openai_gpt_live` and `xai`. Supply a secret reference for a saved agent. An ephemeral session also accepts a direct provider credential. Vertex AI takes either an API key or an ADC credential string. Azure requires a `wss://` resource URL. Gemini and Vertex AI use provider-managed endpoints.
 
@@ -32,14 +32,14 @@ Define function tools and MCP servers directly on the model. Remove the old adva
 Audit preset and pipeline IDs, speech controls, history and turn retrieval before switching.
 
 
-For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers 32 documented operations, including eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
+For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers all 35 GA operations, including session actions (`:speak`, `:inject`, `:interrupt`) and eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
 
 | Object or API | Meaning | Available now |
 |---|---|---|
 | `Agent` | Immutable local builder | Existing vendor configuration plus `with_variable` and deploy |
 | v3 stored agent / `SavedAgent` | Persisted configuration identified by `agent_id` | Create, read, conditional update, delete, inbound-number assignment and number listing |
 | v2 `AgentSession` | Running RTC instance, also historically called an agent | Existing `create_session(...).start()` lifecycle |
-| v3 session | Running instance identified by `agent_session_id` | Start saved/ephemeral, list, get and stop |
+| v3 session | Running instance identified by `agent_session_id` | Start saved/ephemeral (`201`), list, get, update, speak, inject, interrupt, and stop |
 
 Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis` during rollout. The SDK package version continues to describe package compatibility independently of the REST API version.
 
@@ -327,7 +327,7 @@ Agent PATCH uses JSON Merge Patch with If-Match. The SDK clears readable stale f
 Create the SIP number in the same project before assignment, either through your provisioning workflow or `client.numbers.create(number=..., sip_trunk={"hostname": ...})`. Number registration details and unsupported staging options are in the [reference](../reference/v3.md#numbers-five-operations).
 
 ```python
-support.assign_number("+12025550123", max_call_duration_seconds=900,
+support.assign_number("+12025550123", max_call_duration_ms=900000,
                       max_silence_duration_ms=30000)
 assigned = support.list_numbers()
 for number in assigned:
@@ -337,9 +337,9 @@ support.unassign_number("+12025550123")
 
 Assignment accepts an E.164 string, a number ID (without assuming UUID format), or a v3 number dictionary with `number_id`. A leading `+` selects E.164 lookup. The lookup scans project number pages with `limit=100` and normalizes spaces, parentheses, periods and hyphens. Unknown numbers raise `NumberNotFoundError` naming the project.
 
-An ID assignment costs one GET for its ETag and one PATCH of `inbound.agent`; E.164 resolution adds list requests. A 412 triggers one fresh GET and one retry, adding two requests. Policy options map directly to `inbound.call_policy` and must be positive integers. Unassignment sets `inbound.agent` to JSON null.
+An ID assignment costs one GET for its ETag and one PATCH of `inbound.agent_id`; E.164 resolution adds list requests. A 412 triggers one fresh GET and one retry, adding two requests. Policy options map directly to `inbound.call_policy` (`max_call_duration_ms`, `max_silence_duration_ms`, `end_call`, `transfer_enabled`, `transfer`). Unassignment sets `inbound.agent_id` to JSON null.
 
-`list_numbers()` scans **every project number page** at 100 items per request, filters `inbound.agent == support.id`, and returns a list of matching wire dictionaries. It performs no per-number GETs. A scan costs one request per page and is not an atomic snapshot of concurrent assignment changes.
+`list_numbers()` scans **every project number page** at 100 items per request, filters `inbound.agent_id == support.id`, and returns a list of matching wire dictionaries. It performs no per-number GETs. A scan costs one request per page and is not an atomic snapshot of concurrent assignment changes.
 
 There is no reliable stored-agent session filter: the current session summary lacks `agent_id`, and detail provides only a potentially nonunique `agent_name`. Use project-wide `client.sessions.list(...)` / `.get(...)`; no guessed name-based `list_sessions()` helper is provided.
 
@@ -360,15 +360,15 @@ except PreconditionFailedError as error:
     latest = error.latest()  # GET current data; does not repeat the write.
     print(error.status_code, error.reason, error.request_id, latest)
 
-page = client.sessions.list(limit=20, status="RUNNING", channel="room")
+page = client.sessions.list(limit=20, status="running", channel="room")
 if page["has_more"]:
-    next_page = client.sessions.list(limit=20, status="RUNNING", channel="room",
+    next_page = client.sessions.list(limit=20, status="running", channel="room",
                                        cursor=page["next_cursor"])
 for number in client.numbers.iter_all(limit=100):
     print(number["number_id"])
 ```
 
-`iter_pages()` yields complete pages with `data.count`, `data.list`, `has_more` and `next_cursor`; `iter_all()` yields their items. A missing or repeated continuation cursor raises `V3ApiError` with the page's 2xx status and `violation` set. Cursor state is opaque: keep the same filters on subsequent requests. `list()` itself fetches one page. Session reads default to running sessions at the backend; request a historical filter such as `status="STOPPED,FAILED"` when needed. Iteration preserves the chosen filter rather than implicitly scanning every status.
+`iter_pages()` yields complete pages with `data.count`, `data.list`, `has_more` and `next_cursor`; `iter_all()` yields their items. A missing or repeated continuation cursor raises `V3ApiError` with the page's 2xx status and `violation` set. Cursor state is opaque: keep the same filters on subsequent requests. `list()` itself fetches one page. Session reads default to running sessions at the backend; request a historical filter such as `status="stopped,failed"` or `status=["stopped", "failed"]` when needed. Iteration preserves the chosen filter rather than implicitly scanning every status.
 
 A 412 raises `PreconditionFailedError`, a subclass of `V3ApiError` (and therefore of `ApiError`); other non-2xx responses, and 2xx responses that violate the API contract, raise `V3ApiError`. Both retain status, response headers and body and expose the server `detail` / `reason` and the `Agora-Request-Id` as `request_id`. `latest()` reloads the affected resource; a secret-key conflict reloads its set. It preserves authentication/context headers while stripping all SDK, per-request and HTTP-client default `If-Match`, `If-None-Match` and `Idempotency-Key` headers from the reload. It returns normal parsed data rather than a raw response. To obtain the new ETag for a deliberate retry, GET through `.with_raw_response` again.
 
@@ -420,7 +420,7 @@ async def inspect_stored_agent(agent_id: str):
     )
     support = await AsyncSavedAgent.get(client, agent_id)
     numbers = await support.list_numbers()
-    async for page in client.sessions.iter_pages(limit=20, status="RUNNING"):
+    async for page in client.sessions.iter_pages(limit=20, status="running"):
         print(page["data"]["count"])
     return support, numbers
 
@@ -460,11 +460,11 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 | Value-valued `template_variables` | Rejected; use `with_variable` definitions |
 | Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
 | Tools/MCP/custom provider destinations | Deferred backend support; the server may reject otherwise typed fields |
-| Number policies | Inbound `end_call` (including `on_voicemail`) and IPv4/CIDR/`*` `allowed_ips` are supported. Inbound transfer remains unsupported; SIP password references are not supported |
+| Number policies | Inbound `end_call` (including `on_voicemail`), `max_call_duration_ms`, `transfer_enabled`/`transfer` rules, and IPv4/CIDR/`*` `allowed_ips` are supported; SIP password references are not supported |
 | Writes and retry options | All low-level writes disable automatic retries, even when `max_retries` is requested; assignment has only its explicit one-conflict retry |
-| Agent and number creation | Agent, secret and number creation do not support idempotency keys and reject explicit key arguments/headers. An uncertain create outcome requires inspection before manual retry |
+| Agent and number creation | Agent and number creation do not support idempotency keys and reject explicit key arguments/headers. Secret set creation (`POST /secrets`) supports an optional `Idempotency-Key` header |
 | Routing | Public preview host and v1 project path are confirmed; availability follows rollout release notes; no preview region allowlist is hardcoded |
-| Session controls and analysis helpers | PATCH supports token, messages and LLM params only. Say/interrupt/think/history/turn and extraction-result helpers are unavailable on new session IDs |
+| Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. History and turn analytics helpers remain unavailable on Platform sessions |
 
 The adapter shares the existing client's HTTP transport, authentication. New resources use the confirmed public preview origin; the origin override applies only to these resources. These docs and offline tests do not establish live backend availability.
 

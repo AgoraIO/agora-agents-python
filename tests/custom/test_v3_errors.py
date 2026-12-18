@@ -13,9 +13,9 @@ from agora_agent import (
     AgoraV3Error,
     Area,
     AsyncAgora,
-    SavedAgent,
     NumberNotFoundError,
     PreconditionFailedError,
+    SavedAgent,
     SecretRefNotSupportedError,
     UnsupportedFieldError,
     V3ApiError,
@@ -123,8 +123,8 @@ def test_error_classes_are_exported_from_v3_and_package_root():
         lambda c: c.agents.get(agent_id=""),
         lambda c: c.agents.get(agent_id=".."),
         lambda c: c.agents.create(agent_name=""),
-        lambda c: c.secrets.create(
-            name="prod", secrets={"k": "v"}, request_options={"additional_headers": {"Idempotency-Key": "k"}}
+        lambda c: c.agents.create(
+            agent_name="Support", request_options={"additional_headers": {"Idempotency-Key": "k"}}
         ),
         lambda c: c.sessions.get(
             agent_session_id="s", request_options={"additional_headers": {"Idempotency-Key": "bad key"}}

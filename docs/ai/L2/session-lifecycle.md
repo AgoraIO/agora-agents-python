@@ -4,10 +4,13 @@ Read when changing start, stop or recovery.
 
 | Operation | Identity and body |
 | --- | --- |
-| POST `/sessions/ephemeral` | Inline `agent` and `transport` |
-| POST `/sessions` | Saved `agent_id` and `transport` |
-| GET `/sessions/{agent_session_id}` | Read the individual run |
-| POST `/sessions/{agent_session_id}:stop` | No body. The low-level result contains the session. |
+| POST `/sessions/ephemeral` | Inline `agent` and `transport` (returns `201` `Session`) |
+| POST `/sessions` | Saved `agent_id` and `transport` (returns `201` `Session`) |
+| GET `/sessions/{agent_session_id}` | Read the individual run (`Session`, lowercase status) |
+| POST `/sessions/{agent_session_id}:speak` | Speak `text` with `if_busy` / `interruption` (`SessionActionReceipt`) |
+| POST `/sessions/{agent_session_id}:inject` | Inject `messages` with `if_busy` / `interruption` (`SessionActionReceipt`) |
+| POST `/sessions/{agent_session_id}:interrupt` | No body. Interrupt current output (`SessionActionReceipt`) |
+| POST `/sessions/{agent_session_id}:stop` | No body. Returns `Session` (`stopping` or `stopped`). |
 
 Use `AgentSession.get(client, session_id)` to resume control after restart. If the ID is known, `client.sessions.stop(agent_session_id=session_id)` needs no preceding list or get. A local stop transition or a successful response can precede remote completion. The returned status may be `stopping`. Poll by ID if completion matters. Check status casing at the adapter boundary. Preserve 404 and 409 reasons. A timeout does not establish completion.
 

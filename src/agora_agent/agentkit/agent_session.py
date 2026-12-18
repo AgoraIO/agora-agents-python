@@ -15,6 +15,8 @@ from ..agent_management.types.agent_think_agent_management_response import (
 )
 from ..agents.types.get_turns_agents_response import GetTurnsAgentsResponse
 from ..core.api_error import ApiError
+from ..v3 import types as platform_types
+from ..v3.errors import V3ValidationError
 from .agent import (
     Agent,
     GetTurnsOptions,
@@ -511,6 +513,58 @@ class _AgentSessionBase:
         data["turns"] = turns
         return GetTurnsAgentsResponse(**data)
 
+    @staticmethod
+    def _v3_status_from_response(response: typing.Any, *, default: str) -> str:
+        returned = response.get("status") if isinstance(response, dict) else None
+        if isinstance(returned, str) and returned:
+            lower = returned.lower()
+            return "error" if lower == "failed" else lower
+        return default
+
+    @staticmethod
+    def _resolve_v3_say_options(
+        priority: typing.Optional[str],
+        interruptable: typing.Optional[bool],
+        if_busy: typing.Optional[platform_types.SpeakIfBusy],
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy],
+        options: typing.Optional["SayOptions"],
+    ) -> typing.Tuple[
+        typing.Optional[platform_types.SpeakIfBusy],
+        typing.Optional[platform_types.ActionInterruptionPolicy],
+    ]:
+        resolved_priority = priority
+        resolved_interruptable = interruptable
+        if options is not None:
+            if resolved_priority is None and "priority" in options:
+                resolved_priority = options["priority"]
+            if resolved_interruptable is None and "interruptable" in options:
+                resolved_interruptable = options["interruptable"]
+        if resolved_priority is not None and if_busy is not None:
+            raise V3ValidationError("Supply either priority or if_busy, not both")
+        if resolved_interruptable is not None and interruption is not None:
+            raise V3ValidationError("Supply either interruptable or interruption, not both")
+        resolved_if_busy: typing.Optional[platform_types.SpeakIfBusy] = if_busy
+        if resolved_priority is not None:
+            mapping: typing.Dict[str, platform_types.SpeakIfBusy] = {
+                "INTERRUPT": "interrupt",
+                "APPEND": "queue",
+                "IGNORE": "drop",
+                "interrupt": "interrupt",
+                "append": "queue",
+                "queue": "queue",
+                "ignore": "drop",
+                "drop": "drop",
+            }
+            if resolved_priority not in mapping:
+                raise V3ValidationError(f"Unsupported say priority: {resolved_priority}")
+            resolved_if_busy = mapping[resolved_priority]
+        resolved_interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = interruption
+        if resolved_interruptable is not None:
+            if not isinstance(resolved_interruptable, bool):
+                raise V3ValidationError("interruptable must be a bool")
+            resolved_interruption = "inherit" if resolved_interruptable else "off"
+        return resolved_if_busy, resolved_interruption
+
     # ------------------------------------------------------------------
     # Event handling
     # ------------------------------------------------------------------
@@ -731,7 +785,7 @@ class AgentSession(_AgentSessionBase):
             self._v3_transition_pending = True
             self._status = "stopping"
             try:
-                self._client.sessions.stop(agent_session_id=self._agent_id)
+                response = self._client.sessions.stop(agent_session_id=self._agent_id)
             except BaseException as error:
                 if getattr(error, "status_code", None) == 409:
                     error_body = getattr(error, "body", None)
@@ -748,10 +802,11 @@ class AgentSession(_AgentSessionBase):
                 self._v3_transition_pending = False
                 self._emit("error", error)
                 raise
-            self._status = "stopped"
+            self._status = self._v3_status_from_response(response, default="stopped")
             self._v3_state_revision += 1
             self._v3_transition_pending = False
-            self._emit("stopped", {"agent_id": self._agent_id, "agent_session_id": self._agent_id})
+            if self._status == "stopped":
+                self._emit("stopped", {"agent_id": self._agent_id, "agent_session_id": self._agent_id})
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot stop session in {self._status} state")
@@ -779,14 +834,54 @@ class AgentSession(_AgentSessionBase):
             self._emit("error", e)
             raise
 
+    def speak(
+        self,
+        text: str,
+        *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Speak ``text`` directly in a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("speak is only supported for Platform sessions; use say() for legacy v2 sessions")
+        if self._status != "running" or not self._agent_id:
+            raise RuntimeError(f"Cannot speak in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "text": text}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return self._client.sessions.speak(**kwargs)
+
+    def inject(
+        self,
+        messages: typing.List[platform_types.InjectMessage],
+        *,
+        if_busy: typing.Optional[platform_types.InjectIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Inject a user message into a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("inject is only supported for Platform sessions; use think() for legacy v2 sessions")
+        if self._status != "running" or not self._agent_id:
+            raise RuntimeError(f"Cannot inject in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "messages": messages}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return self._client.sessions.inject(**kwargs)
+
     def say(
         self,
         text: str,
         priority: typing.Optional[str] = None,
         interruptable: typing.Optional[bool] = None,
         *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
         options: typing.Optional["SayOptions"] = None,
-    ) -> None:
+    ) -> typing.Any:
         """Send a message to be spoken by the agent.
 
         Parameters
@@ -797,9 +892,20 @@ class AgentSession(_AgentSessionBase):
             Priority of the message (``INTERRUPT``, ``APPEND``, ``IGNORE``).
         interruptable : bool, optional
             Whether the message can be interrupted by the user.
+        if_busy : SpeakIfBusy, optional
+            Platform session busy policy (``interrupt``, ``queue``, ``drop``).
+        interruption : ActionInterruptionPolicy, optional
+            Platform session interruption policy (``inherit``, ``off``).
         """
         if self._session_backend is not None:
-            raise NotImplementedError("say is not documented for stored or ephemeral sessions")
+            if self._status != "running" or not self._agent_id:
+                raise RuntimeError(f"Cannot say in {self._status} state")
+            resolved_if_busy, resolved_interruption = self._resolve_v3_say_options(
+                priority, interruptable, if_busy, interruption, options
+            )
+            return self.speak(text, if_busy=resolved_if_busy, interruption=resolved_interruption)
+        if if_busy is not None or interruption is not None:
+            raise ValueError("if_busy and interruption are only supported on Platform sessions")
         if self._status != "running":
             raise RuntimeError(f"Cannot say in {self._status} state")
         if not self._agent_id:
@@ -820,10 +926,12 @@ class AgentSession(_AgentSessionBase):
             **kwargs,
         )
 
-    def interrupt(self) -> None:
+    def interrupt(self) -> typing.Any:
         """Interrupt the agent while it is speaking or thinking."""
         if self._session_backend is not None:
-            raise NotImplementedError("interrupt is not documented for stored or ephemeral sessions")
+            if self._status != "running" or not self._agent_id:
+                raise RuntimeError(f"Cannot interrupt in {self._status} state")
+            return self._client.sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
             raise RuntimeError(f"Cannot interrupt in {self._status} state")
         if not self._agent_id:
@@ -851,7 +959,7 @@ class AgentSession(_AgentSessionBase):
         preserve the pre-v2.7 behavior.
         """
         if self._session_backend is not None:
-            raise NotImplementedError("think is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("think is not supported for Platform sessions; use inject() instead")
         if self._status != "running":
             raise RuntimeError(f"Cannot think in {self._status} state")
         if not self._agent_id:
@@ -1203,7 +1311,7 @@ class AsyncAgentSession(_AgentSessionBase):
             self._v3_transition_pending = True
             self._status = "stopping"
             try:
-                await self._client.sessions.stop(agent_session_id=self._agent_id)
+                response = await self._client.sessions.stop(agent_session_id=self._agent_id)
             except BaseException as error:
                 if getattr(error, "status_code", None) == 409:
                     error_body = getattr(error, "body", None)
@@ -1220,10 +1328,11 @@ class AsyncAgentSession(_AgentSessionBase):
                 self._v3_transition_pending = False
                 self._emit("error", error)
                 raise
-            self._status = "stopped"
+            self._status = self._v3_status_from_response(response, default="stopped")
             self._v3_state_revision += 1
             self._v3_transition_pending = False
-            self._emit("stopped", {"agent_id": self._agent_id, "agent_session_id": self._agent_id})
+            if self._status == "stopped":
+                self._emit("stopped", {"agent_id": self._agent_id, "agent_session_id": self._agent_id})
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot stop session in {self._status} state")
@@ -1251,14 +1360,54 @@ class AsyncAgentSession(_AgentSessionBase):
             self._emit("error", e)
             raise
 
+    async def speak(
+        self,
+        text: str,
+        *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Speak ``text`` directly in a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("speak is only supported for Platform sessions; use say() for legacy v2 sessions")
+        if self._status != "running" or not self._agent_id:
+            raise RuntimeError(f"Cannot speak in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "text": text}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return await self._client.sessions.speak(**kwargs)
+
+    async def inject(
+        self,
+        messages: typing.List[platform_types.InjectMessage],
+        *,
+        if_busy: typing.Optional[platform_types.InjectIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Inject a user message into a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("inject is only supported for Platform sessions; use think() for legacy v2 sessions")
+        if self._status != "running" or not self._agent_id:
+            raise RuntimeError(f"Cannot inject in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "messages": messages}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return await self._client.sessions.inject(**kwargs)
+
     async def say(
         self,
         text: str,
         priority: typing.Optional[str] = None,
         interruptable: typing.Optional[bool] = None,
         *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
         options: typing.Optional["SayOptions"] = None,
-    ) -> None:
+    ) -> typing.Any:
         """Send a message to be spoken by the agent.
 
         Parameters
@@ -1269,9 +1418,20 @@ class AsyncAgentSession(_AgentSessionBase):
             Priority of the message (``INTERRUPT``, ``APPEND``, ``IGNORE``).
         interruptable : bool, optional
             Whether the message can be interrupted by the user.
+        if_busy : SpeakIfBusy, optional
+            Platform session busy policy (``interrupt``, ``queue``, ``drop``).
+        interruption : ActionInterruptionPolicy, optional
+            Platform session interruption policy (``inherit``, ``off``).
         """
         if self._session_backend is not None:
-            raise NotImplementedError("say is not documented for stored or ephemeral sessions")
+            if self._status != "running" or not self._agent_id:
+                raise RuntimeError(f"Cannot say in {self._status} state")
+            resolved_if_busy, resolved_interruption = self._resolve_v3_say_options(
+                priority, interruptable, if_busy, interruption, options
+            )
+            return await self.speak(text, if_busy=resolved_if_busy, interruption=resolved_interruption)
+        if if_busy is not None or interruption is not None:
+            raise ValueError("if_busy and interruption are only supported on Platform sessions")
         if self._status != "running":
             raise RuntimeError(f"Cannot say in {self._status} state")
         if not self._agent_id:
@@ -1292,10 +1452,12 @@ class AsyncAgentSession(_AgentSessionBase):
             **kwargs,
         )
 
-    async def interrupt(self) -> None:
+    async def interrupt(self) -> typing.Any:
         """Interrupt the agent while it is speaking or thinking."""
         if self._session_backend is not None:
-            raise NotImplementedError("interrupt is not documented for stored or ephemeral sessions")
+            if self._status != "running" or not self._agent_id:
+                raise RuntimeError(f"Cannot interrupt in {self._status} state")
+            return await self._client.sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
             raise RuntimeError(f"Cannot interrupt in {self._status} state")
         if not self._agent_id:
@@ -1323,7 +1485,7 @@ class AsyncAgentSession(_AgentSessionBase):
         preserve the pre-v2.7 behavior.
         """
         if self._session_backend is not None:
-            raise NotImplementedError("think is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("think is not supported for Platform sessions; use inject() instead")
         if self._status != "running":
             raise RuntimeError(f"Cannot think in {self._status} state")
         if not self._agent_id:

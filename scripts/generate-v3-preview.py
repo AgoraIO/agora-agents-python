@@ -33,6 +33,8 @@ def typ(node):
         if key in node:
             return "Union[" + ", ".join(typ(x) for x in node[key]) + "]"
     kind = node.get("type")
+    if isinstance(kind, list):
+        return "Union[" + ", ".join(typ({**node, "type": item}) for item in kind) + "]"
     if kind == "array":
         return "List[" + typ(node.get("items", {})) + "]"
     if kind == "object":
@@ -42,9 +44,16 @@ def typ(node):
         return "Dict[str, " + typ(value) + "]"
     return {"string": "str", "integer": "int", "number": "float", "boolean": "bool", "null": "None"}.get(kind, "Any")
 
-lines = ['"""Generated wire types from root openapi.json; constraints live in the shared contract."""',
-         'from __future__ import annotations', 'from typing import Any, Dict, List, Union',
-         'from typing_extensions import Literal, Required, TypedDict', '']
+lines = [
+    '"""Generated wire types from root openapi.json; constraints live in the shared contract."""',
+    "from __future__ import annotations",
+    "",
+    "from typing import Any, Dict, List, Union",
+    "",
+    "from typing_extensions import Literal, Required, TypedDict",
+    "",
+    "",
+]
 aliases = []
 for name, node in schemas.items():
     if "$ref" in node:
@@ -102,7 +111,12 @@ for path, operations in spec["paths"].items():
         if "/keys/" in tail:
             method = "set_key" if verb == "put" else "delete_key"
         if resource == "sessions" and verb == "post":
-            method = "start_ephemeral" if tail.endswith("/ephemeral") else "stop" if tail.endswith(":stop") else "start"
+            if tail.endswith("/ephemeral"):
+                method = "start_ephemeral"
+            elif ":" in tail:
+                method = tail.rsplit(":", 1)[1]
+            else:
+                method = "start"
         if resource == "campaigns" and ":" in tail:
             method = tail.rsplit(":", 1)[1]
         params = [ref(p) for p in op.get("parameters", []) if ref(p)["name"] != "appid"]
@@ -116,6 +130,8 @@ for path, operations in spec["paths"].items():
         for p in params:
             key = rename.get(p["name"], p["name"])
             ptype = typ(p.get("schema", {"type": "string"}))
+            if resource == "sessions" and verb == "get" and p["name"] == "status":
+                ptype = "Union[str, Sequence[SessionStatus]]"
             required = p.get("required", False)
             arguments.append(f"{key}: {ptype}" if required else f"{key}: Optional[{ptype}] = None")
             forwarding.append(key)
@@ -139,16 +155,23 @@ for path, operations in spec["paths"].items():
         result = typ(output)
         classes[resource].append((method, arguments, forwarding, verb.upper(), path_expr, headers, query, body_fields, result))
 
-text = ['"""Generated resources from root openapi.json; shared token transport is handwritten."""',
-        'from __future__ import annotations', 'from typing import Optional',
-        'from . import types as T', 'from ._transport import _UNSET, Resource, AsyncResource, RawResponse, segment', '']
+text = [
+    '"""Generated resources from root openapi.json; shared token transport is handwritten."""',
+    "from __future__ import annotations",
+    "",
+    "from typing import Dict, List, Optional, Sequence, Union",
+    "",
+    "from . import types as T",
+    "from ._transport import _UNSET, AsyncResource, RawResponse, Resource, segment",
+    "from typing_extensions import Literal",
+    "",
+    "",
+]
 # Qualify generated schema references in signatures, retaining Python primitives.
 all_names = sorted(names, key=len, reverse=True)
+_NAME_RE = re.compile(r"\b(" + "|".join(re.escape(name) for name in all_names) + r")\b")
 def qualified(value):
-    for name in all_names:
-        value = re.sub(r"\b" + re.escape(name) + r"\b", "T." + name, value)
-    return value
-text.insert(3, 'from typing import Any, Dict, List, Union\nfrom typing_extensions import Literal')
+    return _NAME_RE.sub(r"T.\1", value)
 for asynchronous in (False, True):
     prefix = "Async" if asynchronous else ""
     for resource, methods in classes.items():
@@ -175,5 +198,5 @@ for asynchronous in (False, True):
         text += [f"        self.{resource} = {prefix}{resource.title()}Client(owner, options)"]
     text += [""]
 (OUT / "client.py").write_text("\n".join(text))
-(OUT / "campaigns.py").write_text('"""Compatibility re-exports of generated campaign resources."""\nfrom .client import CampaignsClient, AsyncCampaignsClient\n__all__ = ["CampaignsClient", "AsyncCampaignsClient"]\n')
+(OUT / "campaigns.py").write_text('"""Compatibility re-exports of generated campaign resources."""\nfrom .client import AsyncCampaignsClient, CampaignsClient\n\n__all__ = ["CampaignsClient", "AsyncCampaignsClient"]\n')
 (OUT / "openapi.json").write_bytes((ROOT / "openapi.json").read_bytes())

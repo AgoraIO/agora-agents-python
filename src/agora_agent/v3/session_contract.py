@@ -43,7 +43,7 @@ def validate_session(body):
         _object(life, {"idle_timeout_ms", "max_duration_ms", "graceful_stop"}, "lifecycle")
         for field, minimum in (("idle_timeout_ms", 0), ("max_duration_ms", 1000)):
             if field in life:
-                _integer(life[field], minimum, 3600000, field)
+                _integer(life[field], minimum, 259200000, field)
         if life.get("idle_timeout_ms", 0) > life.get("max_duration_ms", 300000):
             raise V3ValidationError("idle_timeout_ms exceeds max_duration_ms")
         if life.get("graceful_stop") is not None:
@@ -57,14 +57,15 @@ def validate_session(body):
 
 def _validate_rtc_transport(transport):
     _object(transport, {"type", "channel", "uid", "subscribe_uids", "token", "encryption", "audio_scenario", "geofence"}, "transport")
-    if not isinstance(transport.get("channel"), str) or not 1 <= len(transport["channel"]) <= 256 or not transport["channel"].strip():
-        raise V3ValidationError("channel must contain 1-256 characters")
+    channel = transport.get("channel")
+    if not isinstance(channel, str) or not channel.strip() or not 1 <= len(channel.encode("utf-8")) <= 64:
+        raise V3ValidationError("channel must contain 1-64 UTF-8 bytes")
     uid = transport.get("uid")
     subscribers = transport.get("subscribe_uids")
 
     def valid_uid(value, minimum):
         if type(value) is int:
-            return minimum <= value <= 4294967295
+            return minimum <= value <= 2147483647
         return isinstance(value, str) and value.strip() and len(value) <= 255
 
     if "uid" in transport and not valid_uid(uid, 0):
@@ -113,12 +114,38 @@ def _validate_telephony_transport(transport):
     policy = transport.get("call_policy")
     if policy is None:
         return
-    _object(policy, {"max_ring_duration_ms", "max_call_duration_seconds", "max_silence_duration_ms", "end_call"}, "call_policy")
-    for field in ("max_ring_duration_ms", "max_call_duration_seconds", "max_silence_duration_ms"):
+    _object(policy, {"max_ring_duration_ms", "max_call_duration_ms", "max_silence_duration_ms", "end_call", "transfer_enabled", "transfer"}, "call_policy")
+    for field, minimum, maximum in (
+        ("max_ring_duration_ms", 3000, 120000),
+        ("max_call_duration_ms", 1000, 259200000),
+        ("max_silence_duration_ms", 5000, 259200000),
+    ):
         if policy.get(field) is not None:
-            _integer(policy[field], 1, math.inf, field)
+            _integer(policy[field], minimum, maximum, field)
     if policy.get("end_call") is not None:
         end = policy["end_call"]
         _object(end, {"on_user_request", "on_ai_assistant", "on_voicemail"}, "end_call")
         if any(not isinstance(v, bool) for v in end.values()):
             raise V3ValidationError("end_call settings must be bool")
+    if "transfer_enabled" in policy and policy["transfer_enabled"] is not None and not isinstance(policy["transfer_enabled"], bool):
+        raise V3ValidationError("transfer_enabled must be bool")
+    if policy.get("transfer") is not None:
+        rules = policy["transfer"]
+        if not isinstance(rules, list) or len(rules) > 32:
+            raise V3ValidationError("transfer must be a list of at most 32 rules")
+        for rule in rules:
+            _object(rule, {"to", "condition", "mode", "max_ring_duration_ms", "headers"}, "transfer rule")
+            for req, max_len in (("to", 2048), ("condition", 4096)):
+                val = rule.get(req)
+                if not isinstance(val, str) or not 1 <= len(val) <= max_len:
+                    raise V3ValidationError(f"transfer.{req} must be a 1-{max_len} character string")
+            if rule.get("mode") is not None and rule["mode"] not in {"refer", "invite"}:
+                raise V3ValidationError("transfer.mode must be refer or invite")
+            if rule.get("max_ring_duration_ms") is not None:
+                _integer(rule["max_ring_duration_ms"], 3000, 120000, "transfer.max_ring_duration_ms")
+            if rule.get("headers") is not None:
+                headers = rule["headers"]
+                if not isinstance(headers, dict) or len(headers) > 32 or any(
+                    not isinstance(k, str) or not isinstance(v, str) or len(v) > 4096 for k, v in headers.items()
+                ):
+                    raise V3ValidationError("transfer.headers must map at most 32 strings to strings of at most 4096 characters")
