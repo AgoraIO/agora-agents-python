@@ -5,7 +5,7 @@ import warnings
 
 import typing_extensions
 
-from ..v3.types import RtcEncryption
+from ..v3.types import RtcEncryption, RtcGeofence
 from .constants import AudioScenarioValue
 
 if typing.TYPE_CHECKING:
@@ -42,7 +42,6 @@ from ..agents.types.start_agents_request_properties_advanced_features import (
 )
 from ..agents.types.start_agents_request_properties_avatar import StartAgentsRequestPropertiesAvatar
 from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
-from ..agents.types.start_agents_request_properties_geofence import StartAgentsRequestPropertiesGeofence
 from ..agents.types.start_agents_request_properties_parameters import StartAgentsRequestPropertiesParameters
 from ..agents.types.start_agents_request_properties_parameters_data_channel import (
     StartAgentsRequestPropertiesParametersDataChannel,
@@ -155,6 +154,7 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
     channel: str
     audio_scenario: AudioScenarioValue
     encryption: RtcEncryption
+    geofence: RtcGeofence
     labels: Labels
     token: str
     agent_uid: str
@@ -195,10 +195,6 @@ def _start_properties_from_mapping(
 McpServerConfig = McpServer
 # Backward-compatible name retained for callers that used the old dict alias.
 McpServersItem = typing.Union[typing.Dict[str, typing.Any], McpServer]
-
-# Additional top-level config aliases
-GeofenceConfig = StartAgentsRequestPropertiesGeofence
-
 
 class FillerWordsTrigger(typing_extensions.TypedDict):
     response_wait_ms: int
@@ -466,7 +462,6 @@ class Agent:
         advanced_features: typing.Optional[AdvancedFeatures] = None,
         parameters: typing.Optional[SessionParamsInput] = None,
         greeting: typing.Optional[str] = None,
-        geofence: typing.Optional[GeofenceConfig] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
         pipeline_id: typing.Optional[str] = None,
         messages: typing.Optional[typing.List[AgentMessage]] = None,
@@ -491,7 +486,6 @@ class Agent:
         self._sal = sal
         self._advanced_features = advanced_features
         self._parameters = parameters
-        self._geofence = geofence
         self._filler_words = filler_words
 
     def with_llm(self, vendor: BaseLLM) -> "Agent":
@@ -655,15 +649,6 @@ class Agent:
         new_agent._parameters = parameters
         return new_agent
 
-    def with_geofence(self, geofence: GeofenceConfig) -> "Agent":
-        """Returns a new Agent with the specified geofence configuration.
-
-        Restricts which geographic regions the agent's backend servers may run in.
-        """
-        new_agent = self._clone()
-        new_agent._geofence = geofence
-        return new_agent
-
     def with_filler_words(self, filler_words: FillerWordsConfig) -> "Agent":
         """Returns a new Agent with the specified filler words configuration.
 
@@ -759,10 +744,6 @@ class Agent:
         return self._parameters
 
     @property
-    def geofence(self) -> typing.Optional[GeofenceConfig]:
-        return self._geofence
-
-    @property
     def filler_words(self) -> typing.Optional[FillerWordsConfig]:
         return self._filler_words
 
@@ -788,7 +769,6 @@ class Agent:
             "avatar": self._avatar,
             "advanced_features": self._advanced_features,
             "parameters": self._parameters,
-            "geofence": self._geofence,
             "filler_words": self._filler_words,
             "greeting_options": dict(self._greeting_options),
         }
@@ -843,7 +823,7 @@ class Agent:
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
-        geofence: typing.Optional[typing.Dict[str, str]] = None,
+        geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AgentSession":
         """Configure an ephemeral Platform session. Call start() to run it."""
         from .session_backend import create_session
@@ -879,7 +859,7 @@ class Agent:
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
         data_policy: typing.Optional[typing.Dict[str, str]] = None,
-        geofence: typing.Optional[typing.Dict[str, str]] = None,
+        geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AsyncAgentSession":
         """Configure an async ephemeral Platform session. Call start() to run it."""
         from .session_backend import create_session
@@ -967,8 +947,6 @@ class Agent:
                 base_kwargs["parameters"] = StartAgentsRequestPropertiesParameters(**parameters)
             else:
                 base_kwargs["parameters"] = parameters
-        if self._geofence is not None:
-            base_kwargs["geofence"] = self._geofence
 
         if is_mllm_mode:
             if self._mllm is not None:
@@ -1085,7 +1063,6 @@ class Agent:
         new_agent._instructions = self._instructions
         new_agent._messages = self._messages
         new_agent._greeting = self._greeting
-        new_agent._geofence = self._geofence
         new_agent._filler_words = self._filler_words
         new_agent._greeting_options = self._greeting_options
         return new_agent

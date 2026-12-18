@@ -3,7 +3,7 @@ Type-safe constants for agent configuration values.
 Use these instead of raw strings to avoid typos and get IDE autocomplete.
 """
 
-from typing import Literal
+from typing import Final, Literal
 
 
 class CredentialMode:
@@ -36,23 +36,23 @@ class SalModeValues:
     RECOGNITION = "recognition"
 
 
-# Geofence area: "GLOBAL" | "NORTH_AMERICA" | "EUROPE" | "ASIA" | "INDIA" | "JAPAN"
+# Geofence area: "global" | "north_america" | "europe" | "asia" | "india" | "japan"
 class GeofenceArea:
-    GLOBAL = "GLOBAL"
-    NORTH_AMERICA = "NORTH_AMERICA"
-    EUROPE = "EUROPE"
-    ASIA = "ASIA"
-    INDIA = "INDIA"
-    JAPAN = "JAPAN"
+    GLOBAL: Final = "global"
+    NORTH_AMERICA: Final = "north_america"
+    EUROPE: Final = "europe"
+    ASIA: Final = "asia"
+    INDIA: Final = "india"
+    JAPAN: Final = "japan"
 
 
-# Geofence exclude area (when area is GLOBAL)
+# Geofence exclude area (when area is global)
 class GeofenceExcludeArea:
-    NORTH_AMERICA = "NORTH_AMERICA"
-    EUROPE = "EUROPE"
-    ASIA = "ASIA"
-    INDIA = "INDIA"
-    JAPAN = "JAPAN"
+    NORTH_AMERICA: Final = "north_america"
+    EUROPE: Final = "europe"
+    ASIA: Final = "asia"
+    INDIA: Final = "india"
+    JAPAN: Final = "japan"
 
 
 # Filler word selection rule: "shuffle" | "round_robin"

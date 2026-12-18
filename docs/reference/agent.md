@@ -34,7 +34,6 @@ Agent(
     advanced_features: Optional[Dict[str, Any]] = None,
     parameters: Optional[SessionParams] = None,
     greeting: Optional[str] = None,
-    geofence: Optional[GeofenceConfig] = None,
     filler_words: Optional[FillerWordsConfig] = None,
     pipeline_id: Optional[str] = None,
 )
@@ -49,7 +48,6 @@ Agent(
 | `advanced_features` | `Optional[Dict[str, Any]]` | `None` | Advanced features dict (e.g., `{'enable_rtm': True}`) |
 | `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
 | `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
-| `geofence` | `Optional[GeofenceConfig]` | `None` | Regional access restriction |
 | `filler_words` | `Optional[FillerWordsConfig]` | `None` | Filler words while waiting for LLM |
 | `pipeline_id` | `Optional[str]` | `None` | Published AI Studio pipeline ID used as this agent's base configuration |
 
@@ -167,10 +165,6 @@ Enable or disable MCP and inline REST tool invocation by setting `advanced_featu
 
 Set session parameters (farewell config, data channel, etc.).
 Use `SpeakConfig(batch=False)` in the `speak` field to control sentence segmentation for speak requests.
-
-### `with_geofence(geofence: GeofenceConfig) -> Agent`
-
-Set geofence configuration (restricts backend server regions).
 
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`
 
@@ -299,7 +293,6 @@ to_properties(
 | `sal` | `Optional[SalConfig]` | SAL configuration |
 | `advanced_features` | `Optional[Dict[str, Any]]` | Advanced features |
 | `parameters` | `Optional[SessionParams]` | Session parameters |
-| `geofence` | `Optional[GeofenceConfig]` | Geofence configuration |
 | `filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `config` | `Dict[str, Any]` | Full configuration dict |
 

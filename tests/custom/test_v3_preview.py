@@ -1570,10 +1570,12 @@ async def test_advertised_app_credentials_sign_raw_session_reads_each_call(async
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.parametrize("extra", [False, True])
 @pytest.mark.asyncio
-async def test_new_session_geofence_maps_builder_or_explicit_option(async_, extra):
+async def test_new_session_geofence_is_session_only(async_, extra):
     calls = []
     client = make_client(lambda r: calls.append(r) or httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "RUNNING"}), async_)
-    agent = configured(client).with_geofence({"area": "GLOBAL", "exclude_area": "INDIA"})
+    with pytest.raises(TypeError, match="geofence"):
+        Agent(client=client, geofence={"area": "GLOBAL"})
+    agent = configured(client)
     method = agent.create_async_session if async_ else agent.create_session
     session = method(channel="r", agent_uid="1", remote_uids=["2"], **({"geofence": {"area": "europe"}} if extra else {}))
     if async_:
@@ -1581,9 +1583,9 @@ async def test_new_session_geofence_maps_builder_or_explicit_option(async_, extr
     else:
         session.start()
     body = json.loads(calls[0].content)
-    assert body["transport"]["geofence"] == ({"area": "europe"} if extra else {"area": "global", "exclude_area": "india"})
+    assert body["transport"].get("geofence") == ({"area": "europe"} if extra else None)
     assert "geofence" not in body["agent"]
-    assert agent.config["geofence"] == {"area": "GLOBAL", "exclude_area": "INDIA"}
+    assert "geofence" not in agent.config
 
 
 @pytest.mark.parametrize("fence", [{"area": "invalid"}, {"area": "europe", "exclude_area": "india"}, {"area": "global", "exclude_area": "global"}])

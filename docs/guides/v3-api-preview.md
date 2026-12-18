@@ -73,6 +73,20 @@ push_to_talk = agent.with_turn_detection({
 
 The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
 
+## RTC session geofencing
+
+Replace `with_geofence()` with a geofence on each RTC session. The SDK sends it under `transport.geofence` for both saved and ephemeral agents. Phone calls reject this option.
+
+```python
+session = agent.create_session(
+    channel="room", remote_uids=["2"], geofence={"area": "europe"}
+)
+```
+
+Region constants now use lowercase values. Choose `global`, `north_america`, `europe`, `asia`, `india`, or `japan`. Only `global` allows excluding one non-global region.
+
+**Rollout pending.** The engineering OpenAPI file omits this field. Confirm backend support before relying on regional restrictions.
+
 ## RTC media encryption
 
 Replace `with_rtc()` with the encryption option on each RTC session. Use the same session options for saved and ephemeral agents. The SDK sends these values in `transport.encryption` and rejects them on phone calls.
@@ -394,7 +408,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 
 | Constraint | Current behavior |
 |---|---|
-| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, geofence, pipeline IDs, parameters |
+| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, pipeline IDs, parameters |
 | Value-valued `template_variables` | Rejected; use `with_variable` definitions |
 | Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
 | Tools/MCP/custom provider destinations | Deferred backend support; the server may reject otherwise typed fields |

@@ -38,9 +38,8 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
         body = {"transport": {"type": "rtc", "channel": channel, "subscribe_uids": list(remote_uids)}}
         if agent_uid is not None:
             body["transport"]["uid"] = agent_uid
-        fence = geofence if geofence is not None else getattr(owner, "_geofence", None)
-        if fence is not None:
-            fence = dump(fence)
+        if geofence is not None:
+            fence = dump(geofence)
             body["transport"]["geofence"] = {key: value.lower() if isinstance(value, str) else value for key, value in fence.items()}
         for key, value in (("token", token), ("encryption", encryption), ("audio_scenario", audio_scenario)):
             if value is not None:
@@ -65,14 +64,11 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
     else:
         params = dump(owner._parameters or {})
         inline = owner._clone()
-        inline._geofence = None
         inline._parameters = {k: v for k, v in params.items() if k not in {"opt_out", "farewell_config"}}
         if "opt_out" in params and not isinstance(params["opt_out"], bool):
             raise V3ValidationError("parameters.opt_out must be bool")
         if data_policy is None and "opt_out" in params:
             body["data_policy"] = {"retention": "none" if params["opt_out"] else "30_days"}
-        if _telephony is not None and owner._geofence is not None:
-            raise V3ValidationError("RTC settings cannot be combined with a phone call")
         if graceful_stop is None and "farewell_config" in params:
             farewell = params["farewell_config"]
             unknown = set(farewell) - {"graceful_enabled", "graceful_timeout_seconds"}

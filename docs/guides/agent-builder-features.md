@@ -1,14 +1,14 @@
 ---
 sidebar_position: 5
 title: Agent Builder Features
-description: Configure SAL, advanced features, parameters, geofence, filler words, and more.
+description: Configure SAL, advanced features, parameters, filler words, and more.
 ---
 
 # Agent Builder Features
 
 The Agent builder supports many configuration options beyond the core LLM, TTS, and STT vendors. This guide shows how to use each feature.
 
-For string values with a finite set of options (e.g. `data_channel`, `sal_mode`, `area`), use the type-safe constants (`DataChannel`, `SalModeValues`, `GeofenceArea`, etc.) instead of raw strings to avoid typos and get IDE autocomplete.
+For string values with a finite set of options (e.g. `data_channel`, `sal_mode`), use the type-safe constants (`DataChannel`, `SalModeValues`, etc.) instead of raw strings to avoid typos and get IDE autocomplete.
 
 Unless noted otherwise, examples below assume you already created a client:
 
@@ -31,7 +31,6 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | `parameters` | `with_parameters(params)` | Farewell config, data channel |
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
-| `geofence` | `with_geofence(config)` | Restrict backend server regions |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
 
 ## SAL (Selective Attention Locking)
@@ -139,33 +138,6 @@ agent = (
 )
 ```
 
-## Geofence
-
-Restrict which geographic regions the backend can use:
-
-```python
-from agora_agent import Agent, GeofenceConfig, GeofenceArea, GeofenceExcludeArea
-
-agent = (
-    Agent(client=client)
-    .with_geofence(GeofenceConfig(area=GeofenceArea.NORTH_AMERICA))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-
-# Global with exclusion
-agent = (
-    Agent(client=client)
-    .with_geofence(GeofenceConfig(area=GeofenceArea.GLOBAL, exclude_area=GeofenceExcludeArea.EUROPE))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-```
-
-Use `GeofenceArea` and `GeofenceExcludeArea` for type-safe region values.
-
 ## Filler words
 
 While the agent waits for the LLM, it can play a short phrase. This example waits 1.5 seconds and shuffles the phrases.
@@ -186,14 +158,10 @@ Use `static` with 1–100 phrases and a selection rule of `shuffle` (default) or
 Read back configuration via properties:
 
 ```python
-from agora_agent import Agent, GeofenceConfig, GeofenceArea
+from agora_agent import Agent
 
-agent = (
-    Agent(client=client)
-    .with_geofence(GeofenceConfig(area=GeofenceArea.EUROPE))
-)
+agent = Agent(client=client)
 
-agent.geofence       # GeofenceConfig(area='EUROPE')
 agent.sal            # SalConfig | None
 agent.advanced_features
 agent.parameters
@@ -212,8 +180,6 @@ from agora_agent import (
     SessionParams,
     SilenceConfig,
     FarewellConfig,
-    GeofenceConfig,
-    GeofenceArea,
     SilenceActionValues,
     DataChannel,
 )
@@ -248,7 +214,6 @@ agent = (
             graceful_timeout_seconds=5,
         ),
     ))
-    .with_geofence(GeofenceConfig(area=GeofenceArea.NORTH_AMERICA))
     .with_filler_words({
         "trigger": {"response_wait_ms": 1500},
         "content": {"mode": "static", "phrases": ["Let me check.", "One moment."]},
