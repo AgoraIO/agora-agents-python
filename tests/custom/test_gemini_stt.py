@@ -24,7 +24,7 @@ class _Recorder(httpx.MockTransport):
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1"})
 
 
 def _gemini_stt(**kwargs) -> GeminiSTT:
@@ -337,15 +337,14 @@ def test_gemini_stt_uses_production_endpoint_and_fern_request_model() -> None:
 
     request = recorder.requests[0]
     body = json.loads(request.content)
-    assert str(request.url).startswith(client.get_current_url())
-    assert body["properties"]["asr"] == {
+    assert request.url.path.endswith("/sessions/ephemeral")
+    assert body["agent"]["pipeline"]["asr"] == {
         "vendor": "gemini",
         "language": "en-US",
+        "model": MODEL,
+        "credential": {"mode": "byok", "fields": {"api_key": API_KEY}},
         "params": {
-            "api_key": API_KEY,
-            "model": MODEL,
             "sample_rate": 16000,
-            "language": "en-US",
             "language_hints": ["en-US", "es-ES"],
             "custom_vocabulary": ["Agora"],
             "word_timestamp": False,

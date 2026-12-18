@@ -141,6 +141,7 @@ def module(config, category, errors):
         query = [(key, value) for key, value in entries if key != "key"]
         config["url"] = urlunsplit(parts._replace(query=urlencode(query)))
     provider_fields = {
+        ("asr", "rtzr"): ("client_id", "client_secret"),
         ("asr", "amazon"): ("access_key_id", "secret_access_key"),
         ("mllm", "vertexai"): ("api_key", "adc_credentials_string"),
         ("asr", "google"): ("adc_credentials_string",),
@@ -158,7 +159,7 @@ def module(config, category, errors):
     all_credentials = {"api_key", "key", "api_subscription_key", "app_key", "spatius_api_key", "access_key_id", "secret_access_key", "aws_access_key_id", "aws_secret_access_key", "access_key", "secret_key", "adc_credentials_string", "service_account", "credentials"}
     for source in (config, params):
         for field in tuple(source):
-            if field not in all_credentials:
+            if field not in all_credentials and field not in provider_fields:
                 continue
             value = source.pop(field)
             target = field if field in provider_fields else provider_fields[0] if field in {"api_key", "key", "api_subscription_key"} and len(provider_fields) == 1 else None
@@ -169,6 +170,8 @@ def module(config, category, errors):
             else:
                 fields[target] = value
     result = {"credential": {"mode": "byok", "fields": fields} if fields else {"mode": "managed"}}
+    if config.pop("credential_mode", result["credential"]["mode"]) != result["credential"]["mode"]:
+        errors.append(category + ".credential_mode")
     allowed = {
         "mllm": {"vendor", "model", "url", "turn_detection", "input_modalities", "output_modalities", "tools", "mcp_servers"},
         "asr": {"vendor", "url", "model", "language"},
@@ -297,6 +300,7 @@ def replacement_patch(previous, desired, category=None):
     # before merging a new vendor, so hidden write-only keys cannot survive.
     if isinstance(previous.get("credential"), dict) and isinstance(desired.get("credential"), dict) and desired["credential"].get("mode") == "byok":
         old_fields = {
+            ("asr", "rtzr"): {"client_id", "client_secret"},
             ("asr", "amazon"): {"access_key_id", "secret_access_key"},
             ("mllm", "vertexai"): {"api_key", "adc_credentials_string"},
             ("asr", "google"): {"adc_credentials_string"},

@@ -18,7 +18,13 @@ class _Recorder(httpx.MockTransport):
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1"})
+
+
+def test_redact_rtzr_credentials():
+    original = {"credential": {"mode": "byok", "fields": {"client_id": "id", "client_secret": "secret"}}}
+    assert redact_secrets(original)["credential"]["fields"] == {"client_id": REDACTED, "client_secret": REDACTED}
+    assert original["credential"]["fields"]["client_secret"] == "secret"
 
 
 def test_redact_secrets_walks_nested_structures() -> None:
@@ -107,7 +113,7 @@ def test_debug_output_redacts_credentials_without_changing_request(capsys) -> No
 
     output = capsys.readouterr().out
     assert API_KEY not in output
-    assert "gemini-3.7-transcribe-live" in output
+    assert recorder.requests[0].headers["Authorization"] not in output
 
     sent = json.loads(recorder.requests[0].content)
-    assert sent["properties"]["asr"]["params"]["api_key"] == API_KEY
+    assert sent["agent"]["pipeline"]["asr"]["credential"]["fields"]["api_key"] == API_KEY

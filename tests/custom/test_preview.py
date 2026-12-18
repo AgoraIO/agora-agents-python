@@ -40,7 +40,7 @@ class _Recorder(httpx.MockTransport):
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1"})
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def test_gpt_live_is_not_registered_for_preview_routing() -> None:
     assert required_preview_features({"mllm": {"vendor": "openai_gpt_live"}}) == []
 
 
-def test_registered_provider_routes_session_to_preview(registered_preview_asr) -> None:
+def test_registered_provider_does_not_override_v3_route(registered_preview_asr) -> None:
     recorder = _Recorder()
     client = Agora(
         area=Area.US,
@@ -89,8 +89,8 @@ def test_registered_provider_routes_session_to_preview(registered_preview_asr) -
     ).start()
 
     request = recorder.requests[0]
-    assert str(request.url).startswith(PREVIEW_API_BASE_URL)
-    assert request.headers[PREVIEW_FEATURE_HEADER] == TEST_FEATURE
+    assert request.url.path.endswith("/sessions/ephemeral")
+    assert request.headers[PREVIEW_FEATURE_HEADER] == "caller-value"
     assert request.headers["x-custom"] == "kept"
     assert client.get_current_url() == production_url
     assert client._client_wrapper.get_base_url() == production_url
@@ -102,7 +102,7 @@ def test_registered_provider_routes_session_to_preview(registered_preview_asr) -
 
 
 @pytest.mark.asyncio
-async def test_registered_provider_routes_async_session_to_preview(registered_preview_asr) -> None:
+async def test_registered_provider_does_not_override_async_v3_route(registered_preview_asr) -> None:
     recorder = _Recorder()
     client = AsyncAgora(
         area=Area.US,
@@ -119,8 +119,8 @@ async def test_registered_provider_routes_async_session_to_preview(registered_pr
     await session.start()
 
     request = recorder.requests[0]
-    assert str(request.url).startswith(PREVIEW_API_BASE_URL)
-    assert request.headers[PREVIEW_FEATURE_HEADER] == TEST_FEATURE
+    assert request.url.path.endswith("/sessions/ephemeral")
+    assert PREVIEW_FEATURE_HEADER not in request.headers
 
 
 def test_preview_client_factory_supports_sync_and_async_clients() -> None:
@@ -151,12 +151,18 @@ def test_preview_client_factory_supports_sync_and_async_clients() -> None:
 def test_sync_preview_gate_survives_case_variant_per_call_headers() -> None:
     recorder = _Recorder()
     client = Agora(
-        area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
+        area=Area.US,
+        app_id=APP_ID,
+        app_certificate=APP_CERTIFICATE,
         headers={"Agora-Feature": "caller-value"},
         httpx_client=httpx.Client(transport=recorder),
     )
     agents, _ = create_preview_session_clients(client, [TEST_FEATURE])
-    agents.stop(APP_ID, "agent-1", request_options={"additional_headers": {"AGORA-FEATURE": "wrong", "Authorization": "agora token=fake-token"}})
+    agents.stop(
+        APP_ID,
+        "agent-1",
+        request_options={"additional_headers": {"AGORA-FEATURE": "wrong", "Authorization": "agora token=fake-token"}},
+    )
     assert recorder.requests[0].headers.get_list(PREVIEW_FEATURE_HEADER) == [TEST_FEATURE]
     assert recorder.requests[0].headers["Authorization"] == "agora token=fake-token"
     custom_headers = client._client_wrapper.get_custom_headers()
@@ -168,12 +174,18 @@ def test_sync_preview_gate_survives_case_variant_per_call_headers() -> None:
 async def test_async_preview_gate_survives_case_variant_per_call_headers() -> None:
     recorder = _Recorder()
     client = AsyncAgora(
-        area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
+        area=Area.US,
+        app_id=APP_ID,
+        app_certificate=APP_CERTIFICATE,
         headers={"Agora-Feature": "caller-value"},
         httpx_client=httpx.AsyncClient(transport=recorder),
     )
     agents, _ = create_preview_session_clients(client, [TEST_FEATURE])
-    await agents.stop(APP_ID, "agent-1", request_options={"additional_headers": {"AGORA-FEATURE": "wrong", "Authorization": "agora token=fake-token"}})
+    await agents.stop(
+        APP_ID,
+        "agent-1",
+        request_options={"additional_headers": {"AGORA-FEATURE": "wrong", "Authorization": "agora token=fake-token"}},
+    )
     assert recorder.requests[0].headers.get_list(PREVIEW_FEATURE_HEADER) == [TEST_FEATURE]
     assert recorder.requests[0].headers["Authorization"] == "agora token=fake-token"
     custom_headers = client._client_wrapper.get_custom_headers()

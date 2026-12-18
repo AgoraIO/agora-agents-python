@@ -52,6 +52,10 @@ _SENSITIVE_BODY_KEYS = frozenset(
         "agoraappid",
         "app_certificate",
         "appcertificate",
+        "client_id",
+        "clientid",
+        "client_secret",
+        "clientsecret",
         "customer_secret",
         "customersecret",
     }

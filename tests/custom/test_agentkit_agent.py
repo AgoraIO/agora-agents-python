@@ -1,3 +1,7 @@
+import pytest
+from test_helpers import test_client
+
+from agora_agent import AgentClient, Area
 from agora_agent.agentkit import (
     Agent,
     AvatarConfig,
@@ -10,9 +14,6 @@ from agora_agent.agentkit import (
     SttVendor,
     TtsConfig,
 )
-import pytest
-
-from agora_agent import AgentClient, Area
 from agora_agent.agentkit.vendors import (
     AkoolAvatar,
     ElevenLabsTTS,
@@ -20,7 +21,6 @@ from agora_agent.agentkit.vendors import (
     OpenAI,
     OpenAIRealtime,
 )
-from test_helpers import test_client
 
 
 class _CopyOnlyModel:
@@ -43,18 +43,14 @@ def test_generated_core_aliases_are_public():
     assert AvatarVendor is not None
 
 
-def test_default_session_names_do_not_collide_within_one_second(monkeypatch):
-    import agora_agent.agentkit.agent as agent_module
-
-    monkeypatch.setattr(agent_module.time, "time", lambda: 1_700_000_000.0)
-    timestamps = iter((1_700_000_000_000_000_001, 1_700_000_000_000_000_002))
-    monkeypatch.setattr(agent_module.time, "time_ns", lambda: next(timestamps))
+def test_ephemeral_session_does_not_assign_a_name():
     agent = Agent(test_client())
     options = {"channel": "room", "agent_uid": "1", "remote_uids": ["100"]}
     first = agent.create_session(**options)
-    second = agent.create_async_session(**options)
+    second = agent.create_session(**options)
 
-    assert first._name != second._name
+    assert first is not second
+    assert first._name == second._name == ""
 
 
 def test_model_copy_helper_supports_pydantic_v1_copy_api():
@@ -83,7 +79,9 @@ def test_vendor_history_and_failure_message_preserve_agent_greeting():
                 max_history=1,
             )
         )
-        .with_tts(ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1"))
+        .with_tts(
+            ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1")
+        )
         .with_greeting("agent greeting")
     )
 
@@ -100,13 +98,17 @@ def test_vendor_history_and_failure_message_preserve_agent_greeting():
 
 
 def test_avatar_sample_rate_validation_works_when_tts_added_after_avatar():
-    agent = Agent(test_client()).with_avatar(
-        LiveAvatarAvatar(api_key="avatar-key", quality="medium", agora_uid="2")
-    )
+    agent = Agent(test_client()).with_avatar(LiveAvatarAvatar(api_key="avatar-key", quality="medium", agora_uid="2"))
 
     with pytest.raises(ValueError, match="24000"):
         agent.with_tts(
-            ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1", sample_rate=16000)
+            ElevenLabsTTS(
+                key="tts-key",
+                model_id="model",
+                voice_id="voice",
+                base_url="wss://api.elevenlabs.io/v1",
+                sample_rate=16000,
+            )
         )
 
 
@@ -115,7 +117,13 @@ def test_avatar_sample_rate_validation_uses_wrapper_sample_rate():
         Agent(test_client())
         .with_avatar(AkoolAvatar(api_key="avatar-key"))
         .with_tts(
-            ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1", sample_rate=16000)
+            ElevenLabsTTS(
+                key="tts-key",
+                model_id="model",
+                voice_id="voice",
+                base_url="wss://api.elevenlabs.io/v1",
+                sample_rate=16000,
+            )
         )
     )
 
