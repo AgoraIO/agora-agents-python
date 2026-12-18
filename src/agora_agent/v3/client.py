@@ -170,7 +170,7 @@ class SessionsRawClient(Resource):
         return self._request('PATCH', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}', body={'transport': transport, 'agent': agent}, headers={}, params={}, request_options=request_options)
 
     def stop(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionStopResponse]:
-        return self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}/stop', body=None, headers={}, params={}, request_options=request_options)
+        return self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}:stop', body=None, headers={}, params={}, request_options=request_options)
 
 class CampaignsClient(Resource):
     def __init__(self, owner, options):
@@ -395,7 +395,7 @@ class AsyncSessionsRawClient(AsyncResource):
         return await self._request('PATCH', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}', body={'transport': transport, 'agent': agent}, headers={}, params={}, request_options=request_options)
 
     async def stop(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionStopResponse]:
-        return await self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}/stop', body=None, headers={}, params={}, request_options=request_options)
+        return await self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}:stop', body=None, headers={}, params={}, request_options=request_options)
 
 class AsyncCampaignsClient(AsyncResource):
     def __init__(self, owner, options):

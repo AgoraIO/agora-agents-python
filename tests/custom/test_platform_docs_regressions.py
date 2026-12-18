@@ -268,7 +268,7 @@ async def test_rtc_token_refreshes_on_restart_not_failed_retry(async_, monkeypat
     bodies = []
     monkeypatch.setattr("agora_agent.agentkit.token.generate_convo_ai_token", lambda **kw: tokens.append(kw) or f"token-{len(tokens)}")
     def handler(request):
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             return httpx.Response(200, json={})
         bodies.append(json.loads(request.content))
         if len(bodies) == 1:

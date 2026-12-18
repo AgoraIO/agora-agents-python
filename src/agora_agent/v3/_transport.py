@@ -207,7 +207,7 @@ class Resource:
             data = dict(data)
             if "created_at" in data and "create_ts" not in data:
                 data["create_ts"] = data.pop("created_at")
-            if isinstance(data.get("status"), str):
+            if isinstance(data.get("status"), str) and not response.request.url.path.endswith(":stop"):
                 data["status"] = data["status"].upper()
         return RawResponse(data=data, headers=response.headers, status_code=response.status_code, response=response)
 

@@ -50,7 +50,7 @@ OPERATIONS = [
     ("sessions", "start", {"agent_id": "saved", "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "labels": {"owner": "test"}}, "POST", "sessions", {"agent_id": "saved", "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "labels": {"owner": "test"}}),
     ("sessions", "start_ephemeral", {"agent": {"instructions": "Help"}, "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "lifecycle": {"max_duration_ms": 120000}}, "POST", "sessions/ephemeral", {"agent": {"instructions": "Help"}, "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "lifecycle": {"max_duration_ms": 120000}}),
     ("sessions", "update", {"agent_session_id": "s", "transport": {"token": "new-token"}, "agent": {"overrides": {"pipeline": {"llm": {"params": {"temperature": 0.2}}}}}}, "PATCH", "sessions/s", {"transport": {"token": "new-token"}, "agent": {"overrides": {"pipeline": {"llm": {"params": {"temperature": 0.2}}}}}}),
-    ("sessions", "stop", {"agent_session_id": "session/a"}, "POST", "sessions/session%2Fa/stop", None),
+    ("sessions", "stop", {"agent_session_id": "session/a"}, "POST", "sessions/session%2Fa:stop", None),
     ('campaigns', 'create', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}, 'idempotency_key': 'key'}, 'POST', 'campaigns', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}}),
     ('campaigns', 'list', {'limit': 5, 'status': 'running'}, 'GET', 'campaigns', None),
     ('campaigns', 'get', {'campaign_id': 'c/a'}, 'GET', 'campaigns/c%2Fa', None),
@@ -113,6 +113,21 @@ async def test_all_documented_async_wire_operations(operation):
     response = await getattr(getattr(client, resource).with_raw_response, method)(**kwargs)
     assert response.etag == '"etag"'
     assert await getattr(getattr(client, resource), method)(**kwargs) == {"ok": True}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_stop_returns_session_while_stop_is_pending(asynchronous):
+    session = {"agent_session_id": "s", "status": "stopping", "create_ts": 1, "stop_ts": None, "failure": None}
+
+    def handler(request):
+        assert request.url.path.endswith("/sessions/s:stop")
+        assert request.content == b""
+        return httpx.Response(200, json=session)
+
+    client = make_client(handler, asynchronous)
+    result = client.sessions.stop(agent_session_id="s")
+    assert (await result if asynchronous else result) == session
 
 
 def test_resources_are_direct_and_out_of_scope_features_absent():
@@ -823,7 +838,7 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
     def handler(request):
         calls.append(request)
         path = request.url.path
-        if request.method == "POST" and not path.endswith("/stop"):
+        if request.method == "POST" and not path.endswith(":stop"):
             body = json.loads(request.content)
             assert body["transport"] == {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}
             assert body["lifecycle"] == {"idle_timeout_ms": 1500, "max_duration_ms": 120000}
@@ -855,7 +870,7 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
                 assert body["agent"]["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
                 assert "variables" in body["agent"]
             return httpx.Response(201, json={"agent_session_id": "new-session-id", "status": "running", "created_at": "unspecified"})
-        assert path.endswith("/sessions/new-session-id" + ("/stop" if request.method == "POST" else ""))
+        assert path.endswith("/sessions/new-session-id" + (":stop" if request.method == "POST" else ""))
         if request.method == "POST":
             assert request.content == b""
             return httpx.Response(200, json={})
@@ -910,7 +925,7 @@ async def test_new_session_stop_404_propagates_and_controls_never_request(async_
     calls = []
     def handler(request):
         calls.append(request)
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             return httpx.Response(404, json={"reason": "TaskNotFound"})
         return httpx.Response(201, json={"agent_session_id": "new", "status": "running", "created_at": 1})
     agent = configured(make_client(handler, async_))
@@ -944,7 +959,7 @@ def test_new_session_duration_rejects_invalid_precision(seconds):
 @pytest.mark.asyncio
 async def test_new_session_stop_does_not_hide_unrelated_404(async_):
     def handler(request):
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             return httpx.Response(404, json={"reason": "ProjectNotFound"})
         return httpx.Response(201, json={"agent_session_id": "new", "status": "running", "created_at": 1})
     agent = configured(make_client(handler, async_))
@@ -989,7 +1004,7 @@ async def test_corrected_sessions_supported_fields_and_rollout(async_, status, h
     calls = []
     def handler(request):
         calls.append(request)
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             assert request.content == b""
             return httpx.Response(200, json={})
         if request.method == "GET":
@@ -1031,7 +1046,7 @@ def test_sync_session_info_cannot_overwrite_a_later_stop():
             entered.set()
             assert release.wait(3)
             return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING"})
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             return httpx.Response(200, json={})
         return httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "RUNNING"})
     session = configured(make_client(handler)).create_session(channel="r", agent_uid="1", remote_uids=["2"], max_duration=1)
@@ -1055,7 +1070,7 @@ async def test_async_session_info_cannot_overwrite_a_later_stop():
             entered.set()
             await asyncio.wait_for(release.wait(), timeout=3)
             return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING"})
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             return httpx.Response(200, json={})
         return httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "RUNNING"})
     session = configured(make_client(handler, True)).create_async_session(channel="r", agent_uid="1", remote_uids=["2"], max_duration=1)
@@ -1076,8 +1091,8 @@ async def test_async_session_restart_does_not_expose_previous_id_while_starting(
     stopped_ids = []
     async def handler(request):
         nonlocal starts
-        if request.url.path.endswith("/stop"):
-            stopped_ids.append(request.url.path.split("/")[-2])
+        if request.url.path.endswith(":stop"):
+            stopped_ids.append(request.url.path.rsplit("/", 1)[-1].rsplit(":", 1)[0])
             return httpx.Response(200, json={})
         starts += 1
         if starts == 2:
@@ -1129,7 +1144,7 @@ async def test_async_session_get_info_during_stop_cannot_restore_running():
     stop_entered = asyncio.Event()
     release_stop = asyncio.Event()
     async def handler(request):
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             stop_entered.set()
             await asyncio.wait_for(release_stop.wait(), timeout=3)
             return httpx.Response(200, json={})
@@ -1151,7 +1166,7 @@ async def test_async_session_get_info_during_stop_cannot_restore_running():
 async def test_async_stop_cancellation_clears_transition_and_allows_refresh():
     stop_entered = asyncio.Event()
     async def handler(request):
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             stop_entered.set()
             await asyncio.Event().wait()
         if request.method == "GET":
@@ -1175,7 +1190,7 @@ async def test_async_stop_cancellation_clears_transition_and_allows_refresh():
 async def test_new_stop_conflict_distinctions(async_, reason, expected):
     from agora_agent.core.api_error import ApiError
     def handler(request):
-        return httpx.Response(409, json={"reason": reason}) if request.url.path.endswith("/stop") else httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "STARTING"})
+        return httpx.Response(409, json={"reason": reason}) if request.url.path.endswith(":stop") else httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "STARTING"})
     agent = configured(make_client(handler, async_))
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
     if async_:
@@ -1195,7 +1210,7 @@ async def test_session_can_refresh_after_stop_conflict_finishes(async_):
     calls = []
     def handler(request):
         calls.append(request)
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             return httpx.Response(409, json={"reason": "TaskConflict"})
         if request.method == "POST":
             return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING", "create_ts": 1})
@@ -1437,7 +1452,7 @@ async def test_successful_idempotent_handle_requires_new_handle_for_restart(asyn
     calls = []
     def handler(request):
         calls.append(request)
-        return httpx.Response(200, json={} if request.url.path.endswith("/stop") else {"agent_session_id": "s", "create_ts": 1, "status": "RUNNING"})
+        return httpx.Response(200, json={} if request.url.path.endswith(":stop") else {"agent_session_id": "s", "create_ts": 1, "status": "RUNNING"})
     agent = configured(make_client(handler, async_))
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"], idempotency_key="one-session")
     if async_:
@@ -1697,7 +1712,7 @@ async def test_latest_strips_global_and_http_client_write_conditions_without_mut
 async def test_stop_preserves_nonobject_409_api_error(async_, payload):
     from agora_agent.core.api_error import ApiError
     def handler(request):
-        if request.url.path.endswith("/stop"):
+        if request.url.path.endswith(":stop"):
             return httpx.Response(409, text=payload) if isinstance(payload, str) else httpx.Response(409, json=payload)
         return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING", "create_ts": 1})
     agent = configured(make_client(handler, async_))

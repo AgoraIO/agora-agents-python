@@ -818,7 +818,7 @@ paths:
             operation on the session is in progress.
         default:
           $ref: "#/components/responses/Error"
-  /v1/projects/{appid}/sessions/{agent_session_id}/stop:
+  /v1/projects/{appid}/sessions/{agent_session_id}:stop:
     post:
       tags:
         - Sessions
@@ -831,21 +831,29 @@ paths:
             Use this endpoint to end a session as soon as its task is complete. Send the request
             without a body. The stop happens asynchronously. [Retrieve the
             session](/en/api-reference/api-ref/conversational-ai/platform/retrieve-session) to confirm
-            that its status is `STOPPED`.
+            that its status is `stopped`.
       parameters:
         - $ref: "#/components/parameters/AppId"
         - $ref: "#/components/parameters/AgentSessionId"
       responses:
         "200":
-          description: The stop request was accepted. The response body is an empty object.
+          description: The stop request was accepted. The response body contains the session.
           headers:
             Agora-Request-Id:
               $ref: "#/components/headers/Agora-Request-Id"
           content:
             application/json:
               schema:
-                type: object
-              example: {}
+                $ref: "#/components/schemas/SessionStopResponse"
+              example:
+                agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                agent_name: Customer Support Agent
+                agent_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                status: stopping
+                create_ts: 1737111452
+                start_ts: 1737111453
+                stop_ts: null
+                failure: null
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -3868,6 +3876,52 @@ components:
                           description: >-
                             Provider-specific LLM parameters. They replace the current `params`
                             object as a whole, so include every parameter that must stay.
+    SessionStopResponse:
+      type: object
+      properties:
+        agent_session_id:
+          type: string
+          description: The ID of the session.
+        agent_name:
+          type: string
+          description: The name of the saved agent that the session runs. It's an empty string for an ephemeral session.
+        status:
+          type: string
+          enum: [idle, starting, running, stopping, stopped, failed]
+        start_ts:
+          type:
+            - integer
+            - "null"
+          description: The time the agent joined the channel or the call was answered, as a Unix timestamp in
+            seconds. `null` until active.
+        stop_ts:
+          type:
+            - integer
+            - "null"
+          description: >-
+            The time the session ended, as a Unix timestamp in seconds. `null` while the session is active.
+        agent_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: The ID of the saved agent, or `null` for an ephemeral session.
+        create_ts:
+          type: integer
+          description: The time the session was created, as a Unix timestamp in seconds.
+        labels:
+          $ref: "#/components/schemas/SessionLabels"
+        failure:
+          oneOf:
+            - $ref: "#/components/schemas/Failure"
+            - type: "null"
+          description: Structured failure details when `status` is `failed`. Otherwise `null`.
+      required:
+        - agent_session_id
+        - status
+        - create_ts
+        - stop_ts
+        - failure
     SessionStatus:
       type: string
       enum:

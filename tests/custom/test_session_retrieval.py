@@ -43,7 +43,7 @@ async def test_retrieve_session(asynchronous, status):
         else:
             session.update({"token": "renewed"})
             session.stop()
-        assert requests[1:] == [("PATCH", path), ("POST", path + "/stop")]
+        assert requests[1:] == [("PATCH", path), ("POST", path + ":stop")]
     else:
         for action in (session.start, session.stop, lambda: session.update({"token": "renewed"})):
             with pytest.raises(RuntimeError):

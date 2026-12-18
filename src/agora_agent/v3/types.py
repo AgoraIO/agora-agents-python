@@ -481,7 +481,15 @@ class SessionStartResponse(TypedDict, total=False):
     status: Required[Literal['STARTING', 'RUNNING']]
 
 class SessionStopResponse(TypedDict, total=False):
-    pass
+    agent_session_id: Required[str]
+    agent_name: str
+    agent_id: Union[str, None]
+    status: Required[Literal['idle', 'starting', 'running', 'stopping', 'stopped', 'failed']]
+    create_ts: Required[int]
+    start_ts: Union[int, None]
+    stop_ts: Required[Union[int, None]]
+    labels: Dict[str, str]
+    failure: Required[Union[CampaignFailure, None]]
 
 class SessionSummary(TypedDict, total=False):
     agent_session_id: str

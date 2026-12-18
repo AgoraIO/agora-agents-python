@@ -102,7 +102,7 @@ for path, operations in spec["paths"].items():
         if "/keys/" in tail:
             method = "set_key" if verb == "put" else "delete_key"
         if resource == "sessions" and verb == "post":
-            method = "start_ephemeral" if tail.endswith("/ephemeral") else "stop" if tail.endswith("/stop") else "start"
+            method = "start_ephemeral" if tail.endswith("/ephemeral") else "stop" if tail.endswith(":stop") else "start"
         if resource == "campaigns" and ":" in tail:
             method = tail.rsplit(":", 1)[1]
         params = [ref(p) for p in op.get("parameters", []) if ref(p)["name"] != "appid"]
