@@ -163,7 +163,7 @@ Enable or disable MCP and inline REST tool invocation by setting `advanced_featu
 
 ### `with_parameters(parameters: SessionParams) -> Agent`
 
-Set session parameters (farewell config, data channel, etc.).
+Set session parameters (data channel, etc.).
 Use `SpeakConfig(batch=False)` in the `speak` field to control sentence segmentation for speak requests.
 
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`

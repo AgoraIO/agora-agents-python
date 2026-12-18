@@ -46,9 +46,6 @@ from ..agents.types.start_agents_request_properties_parameters import StartAgent
 from ..agents.types.start_agents_request_properties_parameters_data_channel import (
     StartAgentsRequestPropertiesParametersDataChannel,
 )
-from ..agents.types.start_agents_request_properties_parameters_farewell_config import (
-    StartAgentsRequestPropertiesParametersFarewellConfig,
-)
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
 from ..v3 import types as platform_types
@@ -96,7 +93,6 @@ class SilenceConfig(typing_extensions.TypedDict):
     content: str
 
 
-FarewellConfig = StartAgentsRequestPropertiesParametersFarewellConfig
 ParametersDataChannel = StartAgentsRequestPropertiesParametersDataChannel
 SpeakConfig = StartAgentsRequestPropertiesParametersSpeak
 ParametersSpeak = SpeakConfig
@@ -119,7 +115,6 @@ Labels = typing.Dict[str, str]
 
 class SessionParamsInput(typing_extensions.TypedDict, total=False):
     speak: StartAgentsRequestPropertiesParametersSpeak
-    farewell_config: StartAgentsRequestPropertiesParametersFarewellConfig
     data_channel: StartAgentsRequestPropertiesParametersDataChannel
     enable_metrics: bool
     enable_error_message: bool
@@ -154,6 +149,7 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
     audio_scenario: AudioScenarioValue
     encryption: RtcEncryption
     geofence: RtcGeofence
+    graceful_stop: platform_types.GracefulStop  # An empty object enables graceful stop.
     data_policy: DataPolicy  # Omit for 30-day retention.
     labels: Labels
     token: str
@@ -643,7 +639,7 @@ class Agent:
     def with_parameters(self, parameters: SessionParamsInput) -> "Agent":
         """Returns a new Agent with the specified session parameters.
 
-        Use this to configure graceful hang-up, data channel, and more.
+        Configure graceful stop on the session.
         """
         new_agent = self._clone()
         new_agent._parameters = parameters
@@ -821,7 +817,7 @@ class Agent:
         idempotency_key: typing.Optional[str] = None,
         encryption: typing.Optional[RtcEncryption] = None,
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
-        graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
+        graceful_stop: typing.Optional[platform_types.GracefulStop] = None,
         data_policy: typing.Optional[DataPolicy] = None,
         geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AgentSession":
@@ -857,7 +853,7 @@ class Agent:
         idempotency_key: typing.Optional[str] = None,
         encryption: typing.Optional[RtcEncryption] = None,
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
-        graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
+        graceful_stop: typing.Optional[platform_types.GracefulStop] = None,
         data_policy: typing.Optional[DataPolicy] = None,
         geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AsyncAgentSession":

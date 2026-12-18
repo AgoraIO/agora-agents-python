@@ -55,31 +55,16 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
                 raise V3ValidationError(key + " must be a nonnegative duration in seconds with millisecond precision")
             lifecycle[key] = int(value * 1000)
     if graceful_stop is not None:
-        lifecycle["graceful_stop"] = copy.deepcopy(graceful_stop)
+        if not isinstance(graceful_stop, dict):
+            raise V3ValidationError("graceful_stop must be an object")
+        lifecycle["graceful_stop"] = {"enabled": True, **graceful_stop}
     if lifecycle:
         body["lifecycle"] = lifecycle
     stored = hasattr(owner, "id")
     if stored:
         body["agent_id"] = owner.id
     else:
-        params = dump(owner._parameters or {})
-        inline = owner._clone()
-        inline._parameters = {k: v for k, v in params.items() if k != "farewell_config"}
-        if graceful_stop is None and "farewell_config" in params:
-            farewell = params["farewell_config"]
-            unknown = set(farewell) - {"graceful_enabled", "graceful_timeout_seconds"}
-            if unknown:
-                raise V3ValidationError("Unsupported farewell settings: " + ", ".join(sorted(unknown)))
-            graceful = {}
-            if "graceful_enabled" in farewell:
-                graceful["enabled"] = farewell["graceful_enabled"]
-            if "graceful_timeout_seconds" in farewell:
-                seconds = farewell["graceful_timeout_seconds"]
-                if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds * 1000 != int(seconds * 1000):
-                    raise V3ValidationError("Invalid farewell timeout in seconds")
-                graceful["timeout_ms"] = int(seconds * 1000)
-            body.setdefault("lifecycle", {})["graceful_stop"] = graceful
-        agent = build_body(inline)
+        agent = build_body(owner)
         agent.pop("agent_name", None)
         body["agent"] = agent
     from ..v3.session_contract import validate_session

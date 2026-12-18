@@ -145,11 +145,12 @@ async def test_inline_and_saved_sessions_after_save(async_):
     assert "data_policy" not in json.loads(requests[-1].content)
     assert "encryption" not in json.loads(requests[-1].content)["transport"]
     encryption = {"mode": "aes_128_gcm", "key": "key"}
-    result = handle.create_session(channel="room", agent_uid="1", remote_uids=["2"], audio_scenario="chorus", encryption=encryption, geofence={"area":"global", "exclude_area":"india"}).start()
+    result = handle.create_session(channel="room", agent_uid="1", remote_uids=["2"], audio_scenario="chorus", encryption=encryption, graceful_stop={}, geofence={"area":"global", "exclude_area":"india"}).start()
     if async_:
         await result
     assert requests[-1].url.path.endswith("/sessions")
     assert json.loads(requests[-1].content)["agent_id"] == "saved"
+    assert json.loads(requests[-1].content)["lifecycle"]["graceful_stop"] == {"enabled": True}
     assert json.loads(requests[-1].content)["transport"]["audio_scenario"] == "chorus"
     assert json.loads(requests[-1].content)["transport"]["encryption"] == encryption
     assert json.loads(requests[-1].content)["transport"]["geofence"] == {"area": "global", "exclude_area": "india"}
@@ -164,7 +165,7 @@ async def test_inline_and_saved_sessions_after_save(async_):
         with pytest.raises(ValueError, match="RTC"):
             call(from_number="n", to="+12025550123", geofence={"area": "europe"})
         policy = {"data_policy": {"retention": "none"}} if saved else {}
-        session = call(**policy, from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000}, labels={"team": "support"})
+        session = call(**policy, graceful_stop={"enabled": False}, from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000}, labels={"team": "support"})
         result = session.start()
         if async_:
             await result
@@ -175,6 +176,7 @@ async def test_inline_and_saved_sessions_after_save(async_):
             assert body["data_policy"] == {"retention": "none"}
         else:
             assert "data_policy" not in body
+        assert body["lifecycle"]["graceful_stop"] == {"enabled": False}
         assert body["labels"] == {"team": "support"}
         assert "labels" not in body.get("agent", {})
         assert ("agent_id" in body) == saved

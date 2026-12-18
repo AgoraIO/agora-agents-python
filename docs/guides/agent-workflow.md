@@ -94,12 +94,12 @@ ephemeral.stop()
 session = saved.create_session(
     channel="room", agent_uid="1002", remote_uids=["1001"],
     values={"customer_name": "Ada"}, labels={"team": "support"},
-    graceful_stop={"enabled": True, "timeout_ms": 10000},
+    graceful_stop={"timeout_ms": 10000},
     data_policy={"retention": "none"}, idempotency_key="support-call-4821",
 )
 ```
 
-Retention `none` disables retained conversation content and post-call extraction; the session resource and operational metadata can remain visible independently. Omit `data_policy` for the 30-day default. `farewell_config.graceful_enabled` / `graceful_timeout_seconds` map to graceful stop (seconds × 1000). These are session options, not persisted agent fields; pass them when starting a saved agent. Graceful stop does not create a farewell message.
+Retention `none` disables retained conversation content and post-call extraction; the session resource and operational metadata can remain visible independently. Omit `data_policy` for the 30-day default. Passing `graceful_stop` enables it unless you set `enabled` to `False`. Graceful stop does not create a farewell message.
 
 Start, stop, `get_info` and a limited `update` are available for new session IDs; say/interrupt/think/history/turn helpers fail locally. `session.update({"token": "renewed", "llm": {"params": {"temperature": 0.2}}})` updates token and replaces active provider params. `messages` (or `llm.system_messages`) updates conversation messages on either transport; supplying both spellings is rejected. Realtime uses `mllm.params`. Credentials, URLs and other fields are rejected. Start accepts corrected 200/`create_ts`/uppercase statuses and rollout 201/`created_at`/lowercase; low-level data normalizes to uppercase and `create_ts`. Handle states remain lowercase (`FAILED` becomes `error`). STARTING sessions can be stopped or read. Stop failures propagate: `404 TaskNotFound` is not success; `409 TaskNotRunning` records stopped and `409 TaskConflict` records stopping, while preserving the error for the caller.
 

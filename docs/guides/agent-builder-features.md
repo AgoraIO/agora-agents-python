@@ -28,7 +28,7 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | `advanced_features` | `with_advanced_features(features)` | Enable MLLM, RTM, SAL, tools |
 | `tools` | `with_tools(enabled=True)` | Enable MCP and inline LLM tool invocation |
 | `pipeline.silence_config` | `with_silence` | Prompt the participant after silence |
-| `parameters` | `with_parameters(params)` | Farewell config, data channel |
+| `parameters` | `with_parameters(params)` | Data channel |
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
@@ -89,14 +89,13 @@ agent = Agent(client=client).with_tools()
 
 ## Session Parameters
 
-Configure silence handling, farewell behavior, and data channel:
+Configure silence handling and the data channel.
 
 ```python
 from agora_agent import (
     Agent,
     SessionParams,
     SilenceConfig,
-    FarewellConfig,
     SilenceActionValues,
     DataChannel,
 )
@@ -109,10 +108,6 @@ agent = (
         content="I'm still here. Take your time.",
     ))
     .with_parameters(SessionParams(
-        farewell_config=FarewellConfig(
-            graceful_enabled=True,
-            graceful_timeout_seconds=10,
-        ),
         data_channel=DataChannel.RTM,  # or DataChannel.DATASTREAM
     ))
     .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
@@ -179,7 +174,6 @@ from agora_agent import (
     AdvancedFeatures,
     SessionParams,
     SilenceConfig,
-    FarewellConfig,
     SilenceActionValues,
     DataChannel,
 )
@@ -207,12 +201,6 @@ agent = (
         timeout_ms=8000,
         action=SilenceActionValues.SPEAK,
         content="I'm listening.",
-    ))
-    .with_parameters(SessionParams(
-        farewell_config=FarewellConfig(
-            graceful_enabled=True,
-            graceful_timeout_seconds=5,
-        ),
     ))
     .with_filler_words({
         "trigger": {"response_wait_ms": 1500},

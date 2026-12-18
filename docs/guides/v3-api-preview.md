@@ -73,6 +73,20 @@ push_to_talk = agent.with_turn_detection({
 
 The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
 
+## Graceful stop
+
+Replace the v2 agent parameter `farewell_config` with `graceful_stop` on each AgentKit session or outbound call. Convert timeout values from seconds to milliseconds. This example lets the agent finish speaking for up to 10 seconds after a stop request or idle timeout.
+
+```python
+session = agent.create_session(
+    channel="room", remote_uids=["2"], graceful_stop={"timeout_ms": 10000}
+)
+```
+
+Omit the option to leave graceful stop off. An empty options object enables it with the platform timeout of 30 seconds. For an explicit override, use `graceful_stop={"enabled": False}`. Graceful stop never adds a farewell message or extends the maximum session duration.
+
+This convenience applies to saved and ephemeral agents in AgentKit. When using the low-level API directly, set `lifecycle.graceful_stop.enabled` explicitly to enable it.
+
 ## Data retention
 
 The platform keeps conversation data for **30 days by default**. Omit `data_policy` to keep that default. To migrate a v2 agent that used `parameters.opt_out` with a value of `true`, set retention to `none` on every RTC session or outbound call. This also disables variable extraction.

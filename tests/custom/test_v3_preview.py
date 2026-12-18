@@ -1342,12 +1342,26 @@ def test_legacy_opt_out_rejected_before_start():
         agent.create_session(channel="r", agent_uid="1", remote_uids=["2"])
 
 
-def test_farewell_mapping_preserves_default_retention():
-    session = configured(make_client(lambda _: pytest.fail("must not send"))).with_parameters({"farewell_config": {"graceful_enabled": True, "graceful_timeout_seconds": 10}}).create_session(channel="r", agent_uid="1", remote_uids=["2"])
-    body = session._session_backend["body"]
-    assert "data_policy" not in body
-    assert body["lifecycle"]["graceful_stop"] == {"enabled": True, "timeout_ms": 10000}
-    assert "data_policy" not in body["agent"]
+def test_legacy_farewell_rejected_before_start():
+    agent = configured(make_client(lambda _: pytest.fail("must not send"))).with_parameters({"farewell_config": {"graceful_enabled": True}})
+    with pytest.raises(UnsupportedFieldError, match="parameters.farewell_config"):
+        agent.create_session(channel="room", remote_uids=["2"])
+
+
+@pytest.mark.parametrize("options, expected", [
+    (None, None), ({}, {"enabled": True}), ({"timeout_ms": 0}, {"enabled": True, "timeout_ms": 0}),
+    ({"enabled": True}, {"enabled": True}),
+    ({"enabled": False, "timeout_ms": 5000}, {"enabled": False, "timeout_ms": 5000}),
+])
+def test_graceful_stop_defaults(options, expected):
+    agent = configured(make_client(lambda _: pytest.fail("must not send"), basic=True))
+    original = options.copy() if options is not None else None
+    for session in (agent.create_session(channel="room", remote_uids=["2"], graceful_stop=options),
+                    agent.call(from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", graceful_stop=options)):
+        body = session._session_backend["body"]
+        assert body.get("lifecycle", {}).get("graceful_stop") == expected
+        assert "data_policy" not in body
+    assert options == original
 
 
 def test_audio_scenario_rejected_in_agent_parameters():
