@@ -5,18 +5,16 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .hume_ai_tts_params import HumeAiTtsParams
 
 
-class HumeAiTts(UncheckedBaseModel):
+class FishAudioAsrParams(UncheckedBaseModel):
     """
-    Hume AI Text-to-Speech configuration (Beta).
+    Fish Audio ASR configuration parameters.
     """
 
-    params: HumeAiTtsParams
-    skip_patterns: typing.Optional[typing.List[int]] = pydantic.Field(default=None)
+    api_key: str = pydantic.Field()
     """
-    Controls whether the TTS module skips bracketed content when reading LLM response text.
+    Fish Audio API key.
     """
 
     if IS_PYDANTIC_V2:
