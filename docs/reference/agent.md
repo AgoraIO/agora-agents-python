@@ -32,7 +32,6 @@ Agent(
     *,
     sal: Optional[SalConfig] = None,
     advanced_features: Optional[Dict[str, Any]] = None,
-    parameters: Optional[SessionParams] = None,
     greeting: Optional[str] = None,
     filler_words: Optional[FillerWordsConfig] = None,
     pipeline_id: Optional[str] = None,
@@ -46,7 +45,6 @@ Agent(
 | `turn_detection` | `Optional[TurnDetectionConfig]` | `None` | Interaction language and turn detection configuration |
 | `sal` | `Optional[SalConfig]` | `None` | Speech Activity Level configuration |
 | `advanced_features` | `Optional[Dict[str, Any]]` | `None` | Advanced features dict (e.g., `{'enable_rtm': True}`) |
-| `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
 | `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
 | `filler_words` | `Optional[FillerWordsConfig]` | `None` | Filler words while waiting for LLM |
 | `pipeline_id` | `Optional[str]` | `None` | Published AI Studio pipeline ID used as this agent's base configuration |
@@ -155,16 +153,11 @@ Set SAL (Selective Attention Locking) configuration.
 
 Set advanced features (e.g. `{'enable_rtm': True}`).
 
-When `enable_rtm=True`, AgentKit defaults `parameters.data_channel` to `"rtm"` unless you explicitly set another data channel.
+V3 manages RTM signaling automatically.
 
 ### `with_tools(enabled: bool = True) -> Agent`
 
 Enable or disable MCP and inline REST tool invocation by setting `advanced_features.enable_tools`.
-
-### `with_parameters(parameters: SessionParams) -> Agent`
-
-Set session parameters (data channel, etc.).
-Use `SpeakConfig(batch=False)` in the `speak` field to control sentence segmentation for speak requests.
 
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`
 
@@ -292,7 +285,6 @@ to_properties(
 | `turn_detection` | `Optional[TurnDetectionConfig]` | Interaction language and turn detection settings |
 | `sal` | `Optional[SalConfig]` | SAL configuration |
 | `advanced_features` | `Optional[Dict[str, Any]]` | Advanced features |
-| `parameters` | `Optional[SessionParams]` | Session parameters |
 | `filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `config` | `Dict[str, Any]` | Full configuration dict |
 

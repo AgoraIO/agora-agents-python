@@ -370,11 +370,10 @@ def test_agent_rejects_legacy_rtc_config():
 
 
 def test_strict_unsupported_fields_are_aggregated_before_network():
-    agent = (Agent(client=make_client(lambda _: pytest.fail("must not send")), sal={}, pipeline_id="p")
-             .with_parameters({"enable_metrics": True, "data_channel": "rtm"}))
+    agent = Agent(client=make_client(lambda _: pytest.fail("must not send")), sal={}, pipeline_id="p")
     with pytest.raises(UnsupportedFieldError) as exc:
         agent.save()
-    assert {"sal", "pipeline_id", "parameters.enable_metrics", "parameters.data_channel"} <= set(exc.value.fields)
+    assert {"sal", "pipeline_id"} <= set(exc.value.fields)
 
 
 def test_multipart_credentials_and_numeric_skip_patterns_rejected():
@@ -548,8 +547,6 @@ def test_silence_defaults_and_limits():
         with pytest.raises(V3ValidationError):
             validate_write("POST", "/conversational-ai/v1/projects/p/agents", build_body(agent))
     assert "silence_config" not in build_body(base)["pipeline"]
-    with pytest.raises(UnsupportedFieldError, match="parameters.silence_config"):
-        build_body(base.with_parameters({"silence_config": {"timeout_ms": 5000}}))
 
 
 def test_manual_speech_boundaries_without_rtm_flags():
@@ -1336,16 +1333,14 @@ def test_explicit_campaign_retention(retention):
     )
 
 
-def test_legacy_opt_out_rejected_before_start():
-    agent = configured(make_client(lambda _: pytest.fail("must not send"))).with_parameters({"opt_out": True})
-    with pytest.raises(UnsupportedFieldError, match="parameters.opt_out"):
-        agent.create_session(channel="r", agent_uid="1", remote_uids=["2"])
-
-
-def test_legacy_farewell_rejected_before_start():
-    agent = configured(make_client(lambda _: pytest.fail("must not send"))).with_parameters({"farewell_config": {"graceful_enabled": True}})
-    with pytest.raises(UnsupportedFieldError, match="parameters.farewell_config"):
-        agent.create_session(channel="room", remote_uids=["2"])
+@pytest.mark.parametrize("parameters", [
+    {"opt_out": True}, {"farewell_config": {"graceful_enabled": True}},
+    {"audio_scenario": "chorus"}, {"speak": {"batch": False}}, {"data_channel": "rtm"},
+    {"enable_metrics": True}, {"enable_error_message": True}, {"silence_config": {}},
+])
+def test_agent_rejects_legacy_parameters(parameters):
+    with pytest.raises(TypeError, match="parameters"):
+        Agent(client=make_client(lambda _: pytest.fail("must not send")), parameters=parameters)
 
 
 @pytest.mark.parametrize("options, expected", [
@@ -1362,13 +1357,6 @@ def test_graceful_stop_defaults(options, expected):
         assert body.get("lifecycle", {}).get("graceful_stop") == expected
         assert "data_policy" not in body
     assert options == original
-
-
-def test_audio_scenario_rejected_in_agent_parameters():
-    client = make_client(lambda _: pytest.fail("must not send"))
-    agent = configured(client).with_parameters({"audio_scenario": "chorus"})
-    with pytest.raises(UnsupportedFieldError, match="parameters.audio_scenario"):
-        agent.create_session(channel="room", remote_uids=["2"])
 
 
 def test_labels_are_scoped_to_one_session():

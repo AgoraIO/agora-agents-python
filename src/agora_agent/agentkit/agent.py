@@ -42,16 +42,11 @@ from ..agents.types.start_agents_request_properties_advanced_features import (
 )
 from ..agents.types.start_agents_request_properties_avatar import StartAgentsRequestPropertiesAvatar
 from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
-from ..agents.types.start_agents_request_properties_parameters import StartAgentsRequestPropertiesParameters
-from ..agents.types.start_agents_request_properties_parameters_data_channel import (
-    StartAgentsRequestPropertiesParametersDataChannel,
-)
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
 from ..v3 import types as platform_types
 from ..agents.types.update_agents_request_properties import UpdateAgentsRequestProperties
 from ..core.pydantic_utilities import parse_obj_as
-from ..agents.types.start_agents_request_properties_parameters_speak import StartAgentsRequestPropertiesParametersSpeak
 from ..types.asr import Asr
 from ..types.llm import Llm
 from ..types.llm_style import LlmStyle as GeneratedLlmStyle
@@ -83,7 +78,6 @@ SalConfig = StartAgentsRequestPropertiesSal
 SalMode = StartAgentsRequestPropertiesSalSalMode
 AdvancedFeatures = StartAgentsRequestPropertiesAdvancedFeatures
 
-# Parameters (SessionParams) sub-type aliases
 SilenceAction = typing.Literal["speak", "think"]
 
 
@@ -93,9 +87,6 @@ class SilenceConfig(typing_extensions.TypedDict):
     content: str
 
 
-ParametersDataChannel = StartAgentsRequestPropertiesParametersDataChannel
-SpeakConfig = StartAgentsRequestPropertiesParametersSpeak
-ParametersSpeak = SpeakConfig
 MllmTurnDetectionConfig = MllmTurnDetection
 MllmTurnDetectionMode = GeneratedMllmTurnDetectionMode
 AgentConfig = StartAgentsRequestProperties
@@ -111,16 +102,6 @@ ConversationTurns = GetTurnsAgentsResponse
 ConversationSessionTurn = GetTurnsAgentsResponseTurnsItem
 SpeakPriority = SpeakAgentsRequestPriority
 Labels = typing.Dict[str, str]
-
-
-class SessionParamsInput(typing_extensions.TypedDict, total=False):
-    speak: StartAgentsRequestPropertiesParametersSpeak
-    data_channel: StartAgentsRequestPropertiesParametersDataChannel
-    enable_metrics: bool
-    enable_error_message: bool
-
-
-SessionParams = SessionParamsInput
 
 
 class ThinkOptions(typing_extensions.TypedDict, total=False):
@@ -456,7 +437,6 @@ class Agent:
         *,
         sal: typing.Optional[SalConfig] = None,
         advanced_features: typing.Optional[AdvancedFeatures] = None,
-        parameters: typing.Optional[SessionParamsInput] = None,
         greeting: typing.Optional[str] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
         pipeline_id: typing.Optional[str] = None,
@@ -481,7 +461,6 @@ class Agent:
         self._turn_detection = turn_detection
         self._sal = sal
         self._advanced_features = advanced_features
-        self._parameters = parameters
         self._filler_words = filler_words
 
     def with_llm(self, vendor: BaseLLM) -> "Agent":
@@ -636,15 +615,6 @@ class Agent:
             )
         return new_agent
 
-    def with_parameters(self, parameters: SessionParamsInput) -> "Agent":
-        """Returns a new Agent with the specified session parameters.
-
-        Configure graceful stop on the session.
-        """
-        new_agent = self._clone()
-        new_agent._parameters = parameters
-        return new_agent
-
     def with_filler_words(self, filler_words: FillerWordsConfig) -> "Agent":
         """Returns a new Agent with the specified filler words configuration.
 
@@ -669,22 +639,6 @@ class Agent:
         if hasattr(value, "copy"):
             return value.copy(update=update)
         raise TypeError(f"Object of type {type(value).__name__} does not support model copying")
-
-    def _resolved_parameters(self) -> typing.Optional[SessionParamsInput]:
-        parameters = self._parameters
-        updates: typing.Dict[str, typing.Any] = {}
-
-        enable_rtm = self._field_value(self._advanced_features, "enable_rtm") is True
-        if enable_rtm and self._field_value(parameters, "data_channel") is None:
-            updates["data_channel"] = "rtm"
-
-        if not updates:
-            return parameters
-        if parameters is None:
-            return typing.cast(SessionParamsInput, updates)
-        if isinstance(parameters, dict):
-            return typing.cast(SessionParamsInput, {**parameters, **updates})
-        return self._copy_model_update(parameters, updates)
 
     @property
     def pipeline_id(self) -> typing.Optional[str]:
@@ -736,10 +690,6 @@ class Agent:
         return self._advanced_features
 
     @property
-    def parameters(self) -> typing.Optional[SessionParamsInput]:
-        return self._parameters
-
-    @property
     def filler_words(self) -> typing.Optional[FillerWordsConfig]:
         return self._filler_words
 
@@ -764,7 +714,6 @@ class Agent:
             "sal": self._sal,
             "avatar": self._avatar,
             "advanced_features": self._advanced_features,
-            "parameters": self._parameters,
             "filler_words": self._filler_words,
             "greeting_options": dict(self._greeting_options),
         }
@@ -937,13 +886,6 @@ class Agent:
             base_kwargs["avatar"] = self._avatar
         if self._advanced_features is not None:
             base_kwargs["advanced_features"] = self._advanced_features
-        parameters = self._resolved_parameters()
-        if parameters is not None:
-            if isinstance(parameters, dict):
-                base_kwargs["parameters"] = StartAgentsRequestPropertiesParameters(**parameters)
-            else:
-                base_kwargs["parameters"] = parameters
-
         if is_mllm_mode:
             if self._mllm is not None:
                 mllm_config = self._resolve_mllm_config()
@@ -1055,7 +997,6 @@ class Agent:
         new_agent._turn_detection = self._turn_detection
         new_agent._sal = self._sal
         new_agent._advanced_features = self._advanced_features
-        new_agent._parameters = self._parameters
         new_agent._instructions = self._instructions
         new_agent._messages = self._messages
         new_agent._greeting = self._greeting

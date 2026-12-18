@@ -1,14 +1,13 @@
 ---
 sidebar_position: 5
 title: Agent Builder Features
-description: Configure SAL, advanced features, parameters, filler words, and more.
+description: Configure SAL, advanced features, filler words, and more.
 ---
 
 # Agent Builder Features
 
 The Agent builder supports many configuration options beyond the core LLM, TTS, and STT vendors. This guide shows how to use each feature.
 
-For string values with a finite set of options (e.g. `data_channel`, `sal_mode`), use the type-safe constants (`DataChannel`, `SalModeValues`, etc.) instead of raw strings to avoid typos and get IDE autocomplete.
 
 Unless noted otherwise, examples below assume you already created a client:
 
@@ -28,7 +27,6 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | `advanced_features` | `with_advanced_features(features)` | Enable MLLM, RTM, SAL, tools |
 | `tools` | `with_tools(enabled=True)` | Enable MCP and inline LLM tool invocation |
 | `pipeline.silence_config` | `with_silence` | Prompt the participant after silence |
-| `parameters` | `with_parameters(params)` | Data channel |
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
@@ -87,17 +85,15 @@ agent = Agent(client=client, advanced_features=AdvancedFeatures(enable_rtm=True)
 agent = Agent(client=client).with_tools()
 ```
 
-## Session Parameters
+## Silence handling
 
-Configure silence handling and the data channel.
+Choose how long the agent waits before prompting the user.
 
 ```python
 from agora_agent import (
     Agent,
-    SessionParams,
     SilenceConfig,
     SilenceActionValues,
-    DataChannel,
 )
 
 agent = (
@@ -106,9 +102,6 @@ agent = (
         timeout_ms=10000,
         action=SilenceActionValues.SPEAK,
         content="I'm still here. Take your time.",
-    ))
-    .with_parameters(SessionParams(
-        data_channel=DataChannel.RTM,  # or DataChannel.DATASTREAM
     ))
     .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
     .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
@@ -159,7 +152,6 @@ agent = Agent(client=client)
 
 agent.sal            # SalConfig | None
 agent.advanced_features
-agent.parameters
 agent.filler_words
 agent.config         # Full read-only snapshot
 ```
@@ -172,10 +164,8 @@ import time
 from agora_agent import (
     Agent,
     AdvancedFeatures,
-    SessionParams,
     SilenceConfig,
     SilenceActionValues,
-    DataChannel,
 )
 from agora_agent import OpenAI, ElevenLabsTTS, DeepgramSTT
 

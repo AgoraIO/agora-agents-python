@@ -217,8 +217,6 @@ def build_body(agent, name=None):
     for field in ("sal", "advanced_features", "pipeline_id"):
         if getattr(agent, "_" + field, None) is not None:
             errors.append(field)
-    params = dump(agent._parameters or {})
-    errors.extend("parameters." + k for k in params)
     result = {"agent_name": name if name is not None else f"agent-{time.time_ns()}"}
     if not isinstance(result["agent_name"], str) or not result["agent_name"].strip():
         raise V3ValidationError("name must be nonempty")

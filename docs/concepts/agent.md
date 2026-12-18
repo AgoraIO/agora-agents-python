@@ -38,7 +38,6 @@ agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_in
 | `turn_detection` | `TurnDetectionConfig` | No | Turn detection settings |
 | `sal` | `SalConfig` | No | SAL (Speech Activity Level) configuration |
 | `advanced_features` | `Dict[str, Any]` | No | Advanced features (e.g., `{'enable_rtm': True}`) |
-| `parameters` | `SessionParams` | No | Additional session parameters |
 | `filler_words` | `FillerWordsConfig` | No | Filler words while waiting for LLM |
 
 When `client` is provided, `Agent(client=...)` returns `CNAgent` for `Area.CN` and `GlobalAgent` for global areas. If `with_stt()` is omitted, the bound client also determines the default ASR vendor: `Fengming` for `Area.CN`, otherwise `Ares`.
@@ -66,7 +65,6 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 | `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use the nested `interruption` field for interruption behavior |
 | `with_sal(config)` | `SalConfig` | Set SAL configuration |
 | `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |
-| `with_parameters(parameters)` | `SessionParams` | Set session parameters |
 | `with_filler_words(filler_words)` | `FillerWordsConfig` | Set filler words configuration |
 
 ## Chaining Example
@@ -168,6 +166,5 @@ See [Avatar Integration](../guides/avatars.md) for details.
 | `agent.turn_detection` | `Optional[TurnDetectionConfig]` | Turn detection settings |
 | `agent.sal` | `Optional[SalConfig]` | SAL configuration |
 | `agent.advanced_features` | `Optional[Dict]` | Advanced features |
-| `agent.parameters` | `Optional[SessionParams]` | Session parameters |
 | `agent.filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `agent.config` | `Dict[str, Any]` | Full configuration dict |

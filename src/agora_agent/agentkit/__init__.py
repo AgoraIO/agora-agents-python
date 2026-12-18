@@ -34,13 +34,8 @@ from .agent import (
     SalConfig,
     SalMode,
     AdvancedFeatures,
-    SessionParams,
-    SessionParamsInput,
     SilenceConfig,
     SilenceAction,
-    ParametersDataChannel,
-    SpeakConfig,
-    ParametersSpeak,
     MllmTurnDetectionConfig,
     MllmTurnDetectionMode,
     Labels,
@@ -89,7 +84,6 @@ from .avatar_types import (
 )
 from .constants import (
     CredentialMode,
-    DataChannel,
     AudioScenario,
     SilenceActionValues,
     SalModeValues,
@@ -274,19 +268,13 @@ __all__ = [
     # Advanced features
     "AdvancedFeatures",
     # Session parameters types
-    "SessionParams",
-    "SessionParamsInput",
     "SilenceConfig",
     "SilenceAction",
-    "ParametersDataChannel",
-    "SpeakConfig",
-    "ParametersSpeak",
     "MllmTurnDetectionConfig",
     "MllmTurnDetectionMode",
     "Labels",
     # Type-safe constants
     "CredentialMode",
-    "DataChannel",
     "AudioScenario",
     "SilenceActionValues",
     "SalModeValues",

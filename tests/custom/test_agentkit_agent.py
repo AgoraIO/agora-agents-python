@@ -6,7 +6,6 @@ from agora_agent.agentkit import (
     LlmStyle,
     MllmConfig,
     MllmVendor,
-    SpeakConfig,
     SttConfig,
     SttVendor,
     TtsConfig,
@@ -64,61 +63,14 @@ def test_model_copy_helper_supports_pydantic_v1_copy_api():
     assert copied.values == {"enable_rtm": True, "data_channel": "rtm"}
 
 
-def test_with_parameters_serializes_speak_settings():
-    agent = Agent(test_client()).with_parameters({"speak": SpeakConfig(batch=False)})
-
+def test_agent_does_not_inject_legacy_parameters():
+    agent = Agent(test_client())
+    assert "parameters" not in agent.config
+    assert not hasattr(agent, "with_parameters")
     properties = agent.to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
+        channel="room", agent_uid="1", remote_uids=["100"], token="token", skip_vendor_validation=True
     )
-
-    assert properties.parameters.speak is not None
-    assert properties.parameters.speak.batch is False
-
-
-def test_enable_rtm_defaults_data_channel_to_rtm():
-    properties = Agent(test_client(), advanced_features={"enable_rtm": True}).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.data_channel == "rtm"
-    assert properties.parameters.audio_scenario is None
-
-
-def test_metrics_does_not_add_audio_scenario():
-    properties = Agent(test_client(), parameters={"enable_metrics": True}).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.enable_metrics is True
-    assert properties.parameters.audio_scenario is None
-
-
-def test_enable_rtm_preserves_explicit_data_channel():
-    properties = Agent(
-        test_client(),
-        advanced_features={"enable_rtm": True},
-        parameters={"data_channel": "datastream"},
-    ).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.data_channel == "datastream"
+    assert properties.parameters is None
 
 
 def test_vendor_history_and_failure_message_preserve_agent_greeting():

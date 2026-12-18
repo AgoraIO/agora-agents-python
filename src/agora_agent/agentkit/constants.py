@@ -10,10 +10,6 @@ class CredentialMode:
     MANAGED = "managed"
     BYOK = "byok"
 
-# Data channel: "rtm" | "datastream"
-class DataChannel:
-    RTM = "rtm"
-    DATASTREAM = "datastream"
 
 AudioScenarioValue = Literal["aiserver", "chorus"]
 
