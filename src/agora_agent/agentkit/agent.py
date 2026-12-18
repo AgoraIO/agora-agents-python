@@ -900,14 +900,14 @@ class Agent:
         if not platform:
             history = self.messages
             if self._instructions is not None:
-                history = [{"role": "system", "content": self._instructions}, *(history or [])]
-            if history is not None:
+                llm_config["system_messages"] = [{"role": "system", "content": self._instructions}, *(history or [])]
+            elif history is not None:
                 llm_config["system_messages"] = history
         if not platform and self._greeting is not None and "greeting_message" not in llm_config:
             llm_config["greeting_message"] = self._greeting
         return llm_config
 
-    def _resolve_asr_config(self, turn_detection_config: TurnDetectionInput) -> typing.Dict[str, typing.Any]:
+    def _resolve_asr_config(self, turn_detection_config: typing.Mapping[str, typing.Any]) -> typing.Dict[str, typing.Any]:
         asr_config = dict(self._stt or {})
         if not asr_config:
             area_scope = getattr(self._client, "area_scope", None)
