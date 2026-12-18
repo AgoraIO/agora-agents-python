@@ -5,7 +5,7 @@ import warnings
 
 import typing_extensions
 
-from ..v3.types import RtcEncryption, RtcGeofence
+from ..v3.types import DataPolicy, RtcEncryption, RtcGeofence
 from .constants import AudioScenarioValue
 
 if typing.TYPE_CHECKING:
@@ -119,7 +119,6 @@ Labels = typing.Dict[str, str]
 
 class SessionParamsInput(typing_extensions.TypedDict, total=False):
     speak: StartAgentsRequestPropertiesParametersSpeak
-    opt_out: bool
     farewell_config: StartAgentsRequestPropertiesParametersFarewellConfig
     data_channel: StartAgentsRequestPropertiesParametersDataChannel
     enable_metrics: bool
@@ -155,6 +154,7 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
     audio_scenario: AudioScenarioValue
     encryption: RtcEncryption
     geofence: RtcGeofence
+    data_policy: DataPolicy  # Omit for 30-day retention.
     labels: Labels
     token: str
     agent_uid: str
@@ -822,7 +822,7 @@ class Agent:
         encryption: typing.Optional[RtcEncryption] = None,
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
-        data_policy: typing.Optional[typing.Dict[str, str]] = None,
+        data_policy: typing.Optional[DataPolicy] = None,
         geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AgentSession":
         """Configure an ephemeral Platform session. Call start() to run it."""
@@ -858,7 +858,7 @@ class Agent:
         encryption: typing.Optional[RtcEncryption] = None,
         audio_scenario: typing.Optional[AudioScenarioValue] = None,
         graceful_stop: typing.Optional[typing.Dict[str, typing.Any]] = None,
-        data_policy: typing.Optional[typing.Dict[str, str]] = None,
+        data_policy: typing.Optional[DataPolicy] = None,
         geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AsyncAgentSession":
         """Configure an async ephemeral Platform session. Call start() to run it."""

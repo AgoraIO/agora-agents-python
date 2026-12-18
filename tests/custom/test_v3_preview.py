@@ -1323,10 +1323,29 @@ def test_managed_endpoints_removed_byok_preserved_and_supported_avatar():
         assert not errors
 
 
-def test_builder_retention_farewell_mapping_uses_session_envelope():
-    session = configured(make_client(lambda _: pytest.fail("must not send"))).with_parameters({"opt_out": True, "farewell_config": {"graceful_enabled": True, "graceful_timeout_seconds": 10}}).create_session(channel="r", agent_uid="1", remote_uids=["2"])
+@pytest.mark.parametrize("retention", ["30_days", "none"])
+def test_explicit_campaign_retention(retention):
+    def handler(request):
+        assert json.loads(request.content)["data_policy"] == {"retention": retention}
+        return httpx.Response(201, json={"campaign_id": "campaign"})
+
+    make_client(handler, basic=True).campaigns.create(
+        name="campaign", agent_id="a", transport={"type": "telephony", "from": "n"},
+        contacts=[{"phone": "+12025550123"}], schedule={"mode": "immediate"},
+        data_policy={"retention": retention},
+    )
+
+
+def test_legacy_opt_out_rejected_before_start():
+    agent = configured(make_client(lambda _: pytest.fail("must not send"))).with_parameters({"opt_out": True})
+    with pytest.raises(UnsupportedFieldError, match="parameters.opt_out"):
+        agent.create_session(channel="r", agent_uid="1", remote_uids=["2"])
+
+
+def test_farewell_mapping_preserves_default_retention():
+    session = configured(make_client(lambda _: pytest.fail("must not send"))).with_parameters({"farewell_config": {"graceful_enabled": True, "graceful_timeout_seconds": 10}}).create_session(channel="r", agent_uid="1", remote_uids=["2"])
     body = session._session_backend["body"]
-    assert body["data_policy"] == {"retention": "none"}
+    assert "data_policy" not in body
     assert body["lifecycle"]["graceful_stop"] == {"enabled": True, "timeout_ms": 10000}
     assert "data_policy" not in body["agent"]
 

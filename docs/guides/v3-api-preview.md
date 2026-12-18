@@ -73,6 +73,18 @@ push_to_talk = agent.with_turn_detection({
 
 The platform enables RTM automatically. Omit the v2 fields `advanced_features.enable_rtm` and `parameters.data_channel`. The client still sends `manualSOS` on press and `manualEOS` on release through the client toolkit over RTM. Send only the signal for each boundary configured as manual.
 
+## Data retention
+
+The platform keeps conversation data for **30 days by default**. Omit `data_policy` to keep that default. To migrate a v2 agent that used `parameters.opt_out` with a value of `true`, set retention to `none` on every RTC session or outbound call. This also disables variable extraction.
+
+```python
+session = agent.create_session(
+    channel="room", remote_uids=["2"], data_policy={"retention": "none"}
+)
+```
+
+The option works the same way for saved and ephemeral agents. Set it at session start. For campaigns, set `data_policy` on the campaign creation request to apply the policy to every call.
+
 ## RTC session geofencing
 
 Replace `with_geofence()` with a geofence on each RTC session. The SDK sends it under `transport.geofence` for both saved and ephemeral agents. Phone calls reject this option.

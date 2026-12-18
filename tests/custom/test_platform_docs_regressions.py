@@ -142,6 +142,7 @@ async def test_inline_and_saved_sessions_after_save(async_):
         await result
     assert requests[-1].url.path.endswith("/sessions/ephemeral")
     assert json.loads(requests[-1].content)["lifecycle"] == {"idle_timeout_ms": 30000}
+    assert "data_policy" not in json.loads(requests[-1].content)
     assert "encryption" not in json.loads(requests[-1].content)["transport"]
     encryption = {"mode": "aes_128_gcm", "key": "key"}
     result = handle.create_session(channel="room", agent_uid="1", remote_uids=["2"], audio_scenario="chorus", encryption=encryption, geofence={"area":"global", "exclude_area":"india"}).start()
@@ -152,6 +153,7 @@ async def test_inline_and_saved_sessions_after_save(async_):
     assert json.loads(requests[-1].content)["transport"]["audio_scenario"] == "chorus"
     assert json.loads(requests[-1].content)["transport"]["encryption"] == encryption
     assert json.loads(requests[-1].content)["transport"]["geofence"] == {"area": "global", "exclude_area": "india"}
+    assert "data_policy" not in json.loads(requests[-1].content)
     for saved in (False, True):
         owner = handle if saved else agent
         call = owner.call if saved or not async_ else owner.call_async
@@ -161,13 +163,18 @@ async def test_inline_and_saved_sessions_after_save(async_):
             call(from_number="n", to="+12025550123", encryption=encryption)
         with pytest.raises(ValueError, match="RTC"):
             call(from_number="n", to="+12025550123", geofence={"area": "europe"})
-        session = call(from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000}, labels={"team": "support"})
+        policy = {"data_policy": {"retention": "none"}} if saved else {}
+        session = call(**policy, from_number="12345678-1234-1234-1234-123456789abc", to="+12025550123", call_policy={"max_ring_duration_ms": 30000}, labels={"team": "support"})
         result = session.start()
         if async_:
             await result
         body = json.loads(requests[-1].content)
         assert requests[-1].headers["Authorization"] == "Basic aWQ6c2VjcmV0"
         assert body["transport"] == {"type": "telephony", "from": "12345678-1234-1234-1234-123456789abc", "to": "+12025550123", "call_policy": {"max_ring_duration_ms": 30000}}
+        if saved:
+            assert body["data_policy"] == {"retention": "none"}
+        else:
+            assert "data_policy" not in body
         assert body["labels"] == {"team": "support"}
         assert "labels" not in body.get("agent", {})
         assert ("agent_id" in body) == saved
