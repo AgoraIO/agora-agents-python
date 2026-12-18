@@ -15,14 +15,13 @@ from __future__ import annotations
 import typing
 
 import httpx
+from ..vendors.stt import _is_gemini_asr_preview_model
 from ...agent_management.client import AgentManagementClient, AsyncAgentManagementClient
 from ...agents.client import AgentsClient, AsyncAgentsClient
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
-from ..vendors.mllm import GEMINI_PREVIEW_FEATURE, _is_fish_audio_preview_model, gemini_live_preview_feature
-from ..vendors.stt import _is_gemini_asr_preview_model
 
 #: Base URL that serves the preview providers.
-PREVIEW_API_BASE_URL = "https://us-west-1-preview.ai.agora.io/api/conversational-ai-agent"
+PREVIEW_API_BASE_URL = "https://partner.ai.agora.io/preview/api/conversational-ai-agent"
 
 #: Request header that opts a request into a preview provider family.
 #:
@@ -39,18 +38,8 @@ class PreviewFeatures:
     vendors on the preview endpoint.
     """
 
-    #: Fish Audio Realtime speech-to-speech model.
-    FISH_AUDIO = "fish-audio"
-    #: Soniox Omnio speech-to-speech MLLM (any ``mllm.vendor: "soniox"``).
-    SONIOX_OMNIO = "avatar-actions"
-    #: Rime Prism speech-to-speech MLLM (any ``mllm.vendor: "rime"``).
-    RIME_PRISM = "avatar-actions"
-    #: Gradium two-voice TTS (``tts.vendor: "gradium"`` with ``tts.params.speakers``).
-    GRADIUM_SPEAKERS = "avatar-actions"
-    #: Gemini Live preview models. Chosen by model name from ``GEMINI_LIVE_MODEL_TABLE``.
-    #: Also used by Gemini ASR preview models.
-    GEMINI = GEMINI_PREVIEW_FEATURE
     #: Legacy Gemini gate retained for compatibility. ASR, Live, and TTS use production.
+    GEMINI = "gemini"
     GEMINI_LIVE = "gemini-live"
     LIVE_MODELS = "live-models"
 
@@ -130,6 +119,7 @@ def create_preview_session_clients(
     if isinstance(source, AsyncClientWrapper):
         kwargs["httpx_client"] = typing.cast(httpx.AsyncClient, _GatedAsyncHttpxClient(source.httpx_client.httpx_client, features))
         async_wrapper = AsyncClientWrapper(**kwargs)
+        async_wrapper._authorization_supplier = getattr(source, "_authorization_supplier", None)
         return (
             AsyncAgentsClient(client_wrapper=async_wrapper),
             AsyncAgentManagementClient(client_wrapper=async_wrapper),
@@ -137,6 +127,7 @@ def create_preview_session_clients(
     if isinstance(source, SyncClientWrapper):
         kwargs["httpx_client"] = typing.cast(httpx.Client, _GatedSyncHttpxClient(source.httpx_client.httpx_client, features))
         sync_wrapper = SyncClientWrapper(**kwargs)
+        sync_wrapper._authorization_supplier = getattr(source, "_authorization_supplier", None)
         return (
             AgentsClient(client_wrapper=sync_wrapper),
             AgentManagementClient(client_wrapper=sync_wrapper),
@@ -176,44 +167,8 @@ def required_preview_features(properties: typing.Mapping[str, typing.Any]) -> ty
     asr = properties.get("asr")
     if isinstance(asr, dict) and asr.get("vendor") == "gemini":
         params = asr.get("params")
-        model = params.get("model") if isinstance(params, dict) else None
-        if _is_gemini_asr_preview_model(model) and PreviewFeatures.GEMINI not in features:
+        if isinstance(params, dict) and _is_gemini_asr_preview_model(params.get("model")) and PreviewFeatures.GEMINI not in features:
             features.append(PreviewFeatures.GEMINI)
-    mllm = properties.get("mllm")
-    if isinstance(mllm, dict):
-        vendor = mllm.get("vendor")
-        params = mllm.get("params")
-        model = params.get("model") if isinstance(params, dict) else None
-        feature = None
-        if vendor == "gemini":
-            feature = gemini_live_preview_feature(model)
-        elif (
-            vendor == "openai"
-            and mllm.get("url") == "wss://api.fish.audio/v1/realtime"
-            and _is_fish_audio_preview_model(model)
-        ):
-            feature = PreviewFeatures.FISH_AUDIO
-        elif vendor == "gemini_duplex":
-            # Gemini Live Duplex models are served only by the preview endpoint.
-            feature = PreviewFeatures.GEMINI
-        elif vendor == "soniox":
-            # Route every Soniox MLLM through the preview endpoint, whatever the
-            # model, until Agora serves it in production.
-            feature = PreviewFeatures.SONIOX_OMNIO
-        elif vendor == "rime":
-            # Rime Prism is served by the preview endpoint; only the MLLM vendor
-            # matches (the Rime TTS vendor is a production provider).
-            feature = PreviewFeatures.RIME_PRISM
-        if feature is not None and feature not in features:
-            features.append(feature)
-    tts = properties.get("tts")
-    if isinstance(tts, dict) and tts.get("vendor") == "gradium":
-        # Two-voice Gradium is served only by the preview endpoint. Single-voice
-        # Gradium (no speakers) stays on production.
-        params = tts.get("params")
-        speakers = params.get("speakers") if isinstance(params, dict) else None
-        if isinstance(speakers, (list, tuple)) and speakers and PreviewFeatures.GRADIUM_SPEAKERS not in features:
-            features.append(PreviewFeatures.GRADIUM_SPEAKERS)
     return features
 
 

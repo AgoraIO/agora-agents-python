@@ -29,16 +29,9 @@ Agent(
     client: Agora | AsyncAgora,
     instructions: Optional[str] = None,
     turn_detection: Optional[TurnDetectionConfig] = None,
-    interruption: Optional[InterruptionConfig] = None,
+    *,
     sal: Optional[SalConfig] = None,
-    advanced_features: Optional[Dict[str, Any]] = None,
-    parameters: Optional[SessionParams] = None,
     greeting: Optional[str] = None,
-    failure_message: Optional[str] = None,
-    max_history: Optional[int] = None,
-    geofence: Optional[GeofenceConfig] = None,
-    labels: Optional[Dict[str, str]] = None,
-    rtc: Optional[RtcConfig] = None,
     filler_words: Optional[FillerWordsConfig] = None,
     pipeline_id: Optional[str] = None,
 )
@@ -47,24 +40,15 @@ Agent(
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `client` | `Agora` / `AsyncAgora` | — | **Required.** Authenticated client used by `create_session()` and `create_async_session()` |
-| `instructions` | `Optional[str]` | `None` | Deprecated. Use LLM vendor `system_messages` instead. |
+| `instructions` | `Optional[str]` | `None` | Set the agent’s behavioral instructions. |
 | `turn_detection` | `Optional[TurnDetectionConfig]` | `None` | Interaction language and turn detection configuration |
-| `interruption` | `Optional[InterruptionConfig]` | `None` | Unified interruption control configuration |
 | `sal` | `Optional[SalConfig]` | `None` | Speech Activity Level configuration |
-| `advanced_features` | `Optional[Dict[str, Any]]` | `None` | Advanced features dict (e.g., `{'enable_rtm': True}`) |
-| `parameters` | `Optional[SessionParams]` | `None` | Additional session parameters |
-| `greeting` | `Optional[str]` | `None` | Deprecated. Use LLM/MLLM vendor `greeting_message` instead. |
-| `failure_message` | `Optional[str]` | `None` | Deprecated. Use LLM/MLLM vendor `failure_message` instead. |
-| `max_history` | `Optional[int]` | `None` | Deprecated. Use LLM vendor `max_history` instead. |
-| `geofence` | `Optional[GeofenceConfig]` | `None` | Regional access restriction |
-| `labels` | `Optional[Dict[str, str]]` | `None` | Custom key-value labels (returned in callbacks) |
-| `rtc` | `Optional[RtcConfig]` | `None` | RTC media encryption |
+| `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
 | `filler_words` | `Optional[FillerWordsConfig]` | `None` | Filler words while waiting for LLM |
 | `pipeline_id` | `Optional[str]` | `None` | Published AI Studio pipeline ID used as this agent's base configuration |
 
-`pipeline_id` is an AI Studio base configuration. Explicit Agent config such as `with_llm()`, `with_tts()`, `with_stt()`, `with_mllm()`, `advanced_features`, and other builder options may send fields in `properties` that override the saved pipeline settings. Session-level `pipeline_id` overrides the agent-level value.
+`pipeline_id` is an AI Studio base configuration. Explicit Agent config such as `with_llm()`, `with_tts()`, `with_stt()`, `with_mllm()`, and other builder options may send fields in `properties` that override the saved pipeline settings. Session-level `pipeline_id` overrides the agent-level value.
 
-The Agent-level `instructions`, `greeting`, `failure_message`, `max_history`, and `greeting_configs` fields are compatibility shims. New code should configure those values on the LLM or MLLM vendor because that matches the core request schema.
 
 ## Builder Methods
 
@@ -105,7 +89,7 @@ agent = Agent(client=client).with_stt(DeepgramSTT(api_key='your-key', language='
 
 ### `with_mllm(vendor: BaseMLLM) -> Agent`
 
-Set the MLLM vendor for multimodal flow. An agent with an MLLM sends `advanced_features.enable_mllm: true`, merged with any `advanced_features` you set, and never sends `mllm.enable` (it suppresses RTM `message.metrics`, currently a known Conversational AI API bug reported to the API team; the SDK drops it from custom vendor configs). MLLM sessions do not require TTS, STT, or LLM vendors.
+Set the MLLM vendor for multimodal flow. Calling `with_mllm()` automatically sets `mllm.enable = True`. MLLM sessions do not require TTS, STT, or LLM vendors.
 
 <!-- snippet: fragment -->
 ```python
@@ -129,116 +113,49 @@ agent = agent.with_avatar(HeyGenAvatar(api_key='your-key', quality='medium', ago
 
 **Raises:** `ValueError` — `"Avatar requires TTS sample rate of {required} Hz, but TTS is configured with {actual} Hz. Please update your TTS sample_rate to {required}."`
 
+### `with_silence(config: SilenceConfig)`
+
+Return a new agent that prompts the participant after 0–60,000 ms of silence. Use `speak` for fixed text or `think` for an instruction to the model.
+
 ### `with_turn_detection(config: TurnDetectionConfig) -> Agent`
 
-Override cascading-flow turn detection settings. Use `language` for the Agora interaction language, `config.start_of_speech` and `config.end_of_speech` for SOS/EOS detection, `with_interruption()` for interruption behavior, and MLLM vendor `turn_detection` for MLLM turn detection.
-
-`language` takes one language or a list. AgentKit sends a list to `asr.language` as one comma-separated string. When the list has more than one language and `config.end_of_speech.mode` is unset, AgentKit sends `end_of_speech.mode: "vad"` (silence VAD).
-
-Semantic end of speech supports one English or Chinese language only (`en-US`, `en-IN`, `zh-CN`, `zh-HK`, `zh-TW`). For dict configs, mypy and pyright report a list, or any other language, with `end_of_speech.mode: "semantic"` as a type error. AgentKit also raises `ValueError` at runtime.
-
-```python
-# Sends asr.language "en-US,es-ES" and end_of_speech.mode "vad"
-agent = agent.with_turn_detection({"language": ["en-US", "es-ES"]})
-```
+Override cascading-flow turn detection settings. Use `language` for the Agora interaction language, `start_of_speech` and `end_of_speech` for SOS/EOS detection, the nested `interruption` field for interruption behavior, and MLLM vendor `turn_detection` for MLLM turn detection.
 
 Pause-state detection is configured under semantic end-of-speech:
 
 ```python
 agent = agent.with_turn_detection({
-    "mode": "default",
-    "config": {
-        "end_of_speech": {
-            "mode": "semantic",
-            "semantic_config": {
-                "pause_state_enabled": True,
-            },
-        },
-    },
+    "end_of_speech": {"type": "semantic", "pause_state_enabled": True},
 })
 ```
 
-### `with_interruption(config: InterruptionConfig) -> Agent`
-
-Configure unified interruption behavior using the top-level `interruption` object. Use this for `start_of_speech` and `keywords` interruption modes.
-
 ### `with_instructions(instructions: str) -> Agent`
 
-Deprecated. Configure `system_messages` on the LLM vendor instead.
+Set the agent’s behavioral instructions.
 
-### `with_greeting(greeting: str) -> Agent`
+### `with_messages(messages: list[AgentMessage]) -> Agent`
 
-Deprecated. Configure `greeting_message` on the LLM or MLLM vendor instead.
+Return a new agent with the entire initial conversation history replaced. Each message has a `user` or `assistant` role and string content. The builder copies the input and preserves its order. Pass an empty list to clear the history. Instructions and running sessions stay unchanged.
+
+For example, `agent.with_messages([{"role": "user", "content": "I need help."}])` starts the history with one user message.
+
+### `with_greeting(text: str, *, on=None, delay_ms=None) -> Agent`
+
+Sets the agent greeting. Choose `each_join` (default) or `first_join` and an optional delay of 0–5000 milliseconds.
 
 ### `with_sal(config: SalConfig) -> Agent`
 
 Set SAL (Selective Attention Locking) configuration.
 
-### `with_advanced_features(features: AdvancedFeatures) -> Agent`
-
-Set advanced features (e.g. `{'enable_rtm': True}`).
-
-When `enable_rtm=True`, AgentKit defaults `parameters.data_channel` to `"rtm"` unless you explicitly set another data channel.
-
-### `with_tools(enabled: bool = True) -> Agent`
-
-Enable or disable MCP and inline REST tool invocation by setting `advanced_features.enable_tools`.
-
-### `with_parameters(parameters: SessionParams) -> Agent`
-
-Set session parameters (silence config, farewell config, data channel, audio scenario, etc.).
-Use `SpeakConfig(batch=False)` in the `speak` field to control sentence segmentation for speak requests.
-
-### `with_audio_scenario(audio_scenario: ParametersAudioScenario) -> Agent`
-
-Set `parameters.audio_scenario` without replacing existing session parameters.
-
-### `with_failure_message(message: str) -> Agent`
-
-Deprecated. Configure `failure_message` on the LLM or MLLM vendor instead.
-
-### `with_max_history(max_history: int) -> Agent`
-
-Deprecated. Configure `max_history` on the LLM vendor instead.
-
-### `with_geofence(geofence: GeofenceConfig) -> Agent`
-
-Set geofence configuration (restricts backend server regions).
-
-### `with_labels(labels: Dict[str, str]) -> Agent`
-
-Set custom labels (key-value pairs returned in notification callbacks).
-
-### `with_rtc(rtc: RtcConfig) -> Agent`
-
-Set RTC configuration.
-
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`
 
-Set filler words configuration (played while waiting for LLM response).
+Configure [filler words](../guides/agent-builder-features.md#filler-words) to play while waiting for the LLM. A supplied trigger defaults to `fixed_time`. Generated content uses the agent’s LLM and requires instructions.
 
-Generated filler words can use the service defaults, or accept an optional prompt and OpenAI-compatible provider:
+## Save configurations (preview checkout)
 
-```python
-from agora_agent import (
-    FillerWordsConfig,
-    FillerWordsContent,
-    FillerWordsContentGeneratedConfig,
-)
+`with_variable(name, definition=None, **fields)` returns a new builder with a typed variable definition. `save(name=None, agent_id=None)` stores the configuration with an `Agora` client; `await save_async(...)` does so with `AsyncAgora`. Deploy arguments are keyword-only. After saving, use `saved.update(config)` to reuse its ID/name with a fresh ETag; an advanced `agent_id` argument is also supported. Updates require the same bound client object.
 
-filler_words = FillerWordsConfig(
-    enable=True,
-    content=FillerWordsContent(
-        mode="generated",
-        generated_config=FillerWordsContentGeneratedConfig(
-            prompt="Respond with a brief conversational acknowledgment.",
-        ),
-    ),
-)
-agent = agent.with_filler_words(filler_words)
-```
-
-`generated_config` is optional. Its `llm_provider`, `prompt`, and `fallback_strategy` fields are optional as well; when omitted, the service uses its defaults. Set `context_message_limit` to cap the number of recent messages and `history_character_limit` to cap the number of conversation-history characters passed to the filler-word model.
+The returned `SavedAgent` / `AsyncSavedAgent` supports loading, `update(config)`, deletion, number assignment/unassignment, and `list_numbers()` project-page scans. Saving does not start a session. See the [v3 workflow guide](../guides/v3-api-preview.md) and [complete reference](./v3.md) for strict mapping, language precedence, secrets, pagination, conflicts and preview limits.
 
 ## `create_session()`
 
@@ -266,7 +183,7 @@ Creates an `AgentSession` using the client already bound to `Agent(client=...)`.
 | `agent_uid` | `str` | Yes | UID for the agent |
 | `remote_uids` | `List[str]` | Yes | UIDs of remote participants |
 | `name` | `Optional[str]` | No | Session name sent to the Start Agent API (defaults to `agent-{timestamp}` if omitted) |
-| `token` | `Optional[str]` | No | Pre-built RTC+RTM token |
+| `token` | `Optional[str]` | No | Pre-built RTC + RTM + ConvoAI token |
 | `expires_in` | `Optional[int]` | No | Token lifetime in seconds (default: `86400` = 24 h, Agora max). Only applies when the token is auto-generated. Use `expires_in_hours()` or `expires_in_minutes()` for clarity. Valid range: 1–86400. |
 | `idle_timeout` | `Optional[int]` | No | Idle timeout in seconds |
 | `enable_string_uid` | `Optional[bool]` | No | Enable string UIDs |
@@ -347,9 +264,7 @@ to_properties(
 | Property | Type | Description |
 |---|---|---|
 | `instructions` | `Optional[str]` | Deprecated Agent-level system prompt |
-| `greeting` | `Optional[str]` | Deprecated Agent-level greeting message |
-| `failure_message` | `Optional[str]` | Deprecated Agent-level failure message |
-| `max_history` | `Optional[int]` | Deprecated Agent-level max history |
+| `greeting` | `Optional[str]` | Agent greeting message |
 | `llm` | `Optional[Dict[str, Any]]` | LLM config dict (from `to_config()`) |
 | `tts` | `Optional[Dict[str, Any]]` | TTS config dict |
 | `stt` | `Optional[Dict[str, Any]]` | STT config dict |
@@ -357,11 +272,6 @@ to_properties(
 | `avatar` | `Optional[Dict[str, Any]]` | Avatar config dict |
 | `turn_detection` | `Optional[TurnDetectionConfig]` | Interaction language and turn detection settings |
 | `sal` | `Optional[SalConfig]` | SAL configuration |
-| `advanced_features` | `Optional[Dict[str, Any]]` | Advanced features |
-| `parameters` | `Optional[SessionParams]` | Session parameters |
-| `geofence` | `Optional[GeofenceConfig]` | Geofence configuration |
-| `labels` | `Optional[Dict[str, str]]` | Custom labels |
-| `rtc` | `Optional[RtcConfig]` | RTC configuration |
 | `filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `config` | `Dict[str, Any]` | Full configuration dict |
 

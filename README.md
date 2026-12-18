@@ -7,11 +7,25 @@ The Agora Conversational AI SDK provides convenient access to the Agora Conversa
 enabling you to build voice-powered AI agents with support for both cascading flows (ASR -> LLM -> TTS) 
 and multimodal flows (MLLM) for real-time audio processing.
 
+## Run or save the same agent configuration
+
+Use `agent.create_session(...).start()` for an ephemeral session. Call `saved = agent.save()` and then `saved.create_session(...).start()` to run by ID. Async applications use `agent.create_async_session()` and `agent.save_async()`. A saved handle owns `update(config)`, deletion, number assignment/unassignment, and client-side `list_numbers()` scans. Use `client.secrets` and `client.numbers` for provisioning, with explicit `secret_ref()` credentials for saved BYOK agents (inline keys remain valid for ephemeral sessions) and immutable `with_variable()` definitions for saved configurations.
+
+Saving and project provisioning are part of SDK preview `3.0.0a4`. Saved and inline sessions support cascaded ASR/LLM/TTS and BYOK realtime pipelines. See the [daily agent workflow](docs/guides/agent-workflow.md), [persistence transport guide](docs/guides/v3-api-preview.md), and [advanced 32-operation reference](docs/reference/v3.md) for ETags, cursor pagination, session lifecycle, limited token/messages/provider-params updates, and project queries. The shared release contract is available as [openapi.yaml](openapi.yaml). Saved handles also create sessions by ID; configurations with secret references or variable definitions start ephemeral sessions. Use `client.campaigns` for typed campaign create/list/get/update/delete/pause/resume/cancel operations. REST authentication supports `auth_token`, tokens signed from App ID/App Certificate, or Basic authentication through `customer_id` and `customer_secret`. Internal gateway headers remain unsupported. The new default origin is `https://preview.ai.agora.io`, with `/conversational-ai/v1/projects/{appid}`.
+
 ## Install
 
 ```sh
-pip install agora-agents
+pip install agora-agents==3.0.0a4
 ```
+
+For source checkouts on Windows, use a short path and enable Git long paths before checkout:
+
+```sh
+git clone -c core.longpaths=true https://github.com/AgoraIO/agora-agents-python.git C:/src/agora-python
+```
+
+The generated legacy modules retain their public import names, including long filenames. A default Windows checkout in a deeply nested folder can still exceed OS/tool limits; installing the wheel avoids Git checkout limits.
 
 ## Requirements
 
@@ -20,7 +34,7 @@ pip install agora-agents
 ## Quick Start
 
 Start with the `Agent` builder: create a client with app credentials, pass it to `Agent(client=client, ...)`, choose your ASR, LLM, and TTS providers, then start a session. Omit vendor API keys for supported Agora-managed global models, or provide keys when you want BYOK.
-Set Agora interaction language with `turn_detection.language`; provider-specific STT language values remain under `asr.params`. Ares uses only the REST `asr.language` value sourced from `turn_detection.language`.
+For Platform sessions, vendor STT language maps to `pipeline.asr.language`; explicit `turn_detection.language` overrides it. Ares defaults to `en-US`. Existing Voice Agent sessions retain their language mapping.
 
 ```python
 import os
@@ -59,11 +73,9 @@ def start_conversation() -> str:
             model="nova-3",
             language="en",
         )
-    ).with_llm(
+    ).with_greeting(GREETING).with_instructions(AGENT_PROMPT).with_llm(
         OpenAI(
             model="gpt-4o-mini",
-            system_messages=[{"role": "system", "content": AGENT_PROMPT}],
-            greeting_message=GREETING,
             failure_message="Please wait a moment.",
             max_history=50,
             params={
@@ -146,13 +158,11 @@ agent = Agent(client=client, turn_detection={"language": "en-US"}).with_stt(
         model="nova-3",
         language="en",
     )
-).with_llm(
+).with_greeting(GREETING).with_instructions(AGENT_PROMPT).with_llm(
     OpenAI(
         api_key=os.environ["OPENAI_API_KEY"],
         base_url="https://api.openai.com/v1/chat/completions",
         model="gpt-4o-mini",
-        system_messages=[{"role": "system", "content": AGENT_PROMPT}],
-        greeting_message=GREETING,
         max_tokens=1024,
         temperature=0.7,
         top_p=0.95,
@@ -167,7 +177,7 @@ agent = Agent(client=client, turn_detection={"language": "en-US"}).with_stt(
 )
 ```
 
-Migrating from `agora-agent-server-sdk` on PyPI? Use `pip install agora-agents`; imports stay `agora_agent` — see [changelog migration notes](./changelog.md#migration-notes) or [installation guide](./docs/getting-started/installation.md#migrating-from-a-previous-package-name).
+Migrating from `agora-agent-server-sdk` on PyPI? Use `pip install agora-agents==3.0.0a4`; imports stay `agora_agent` — see [changelog migration notes](./changelog.md#migration-notes) or [installation guide](./docs/getting-started/installation.md#migrating-from-a-previous-package-name).
 
 ## BYOK
 
@@ -177,7 +187,9 @@ If you want to bring your own vendor credentials instead of using Agora-managed 
 
 ## MLLM (Realtime / Multimodal)
 
-Use `with_mllm()` for OpenAI Realtime, Gemini Live, Vertex AI, xAI Grok, or a preview speech-to-speech model such as Rime Prism, Soniox Omnio, Fish Audio Realtime, or Gemini Live Duplex (see [Preview providers](#preview-providers)). No STT, LLM, or TTS vendor is needed when MLLM mode is enabled.
+The following builder example cannot run against the current preview.
+
+Use `with_mllm()` for OpenAI Realtime, Gemini Live, Vertex AI, or xAI Grok. No STT, LLM, or TTS vendor is needed when MLLM mode is enabled.
 
 ```python
 from agora_agent import Agent, Agora, Area, OpenAIRealtime
@@ -190,11 +202,10 @@ client = Agora(
     app_certificate=os.environ["AGORA_APP_CERTIFICATE"],
 )
 
-agent = Agent(client=client).with_mllm(
+agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_mllm(
     OpenAIRealtime(
         api_key=os.environ["OPENAI_API_KEY"],
         model="gpt-4o-realtime-preview",
-        greeting_message="Hello! Ready to chat.",
     )
 )
 
@@ -207,55 +218,21 @@ session = agent.create_session(
 session.start()
 ```
 
+For Gemini 3.8 Live Extended Thinking, use the same single `GeminiLive` class as the regular Live model:
+
+```python
+from agora_agent import GeminiLive
+
+gemini_agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_mllm(GeminiLive(
+    api_key=os.environ["GOOGLE_API_KEY"],
+    model="models/gemini-3.8-live-extended-thinking",
+    thinking_level="medium",
+))
+```
+
+Use `models/gemini-3.8-live` without `thinking_level` for the lower-latency model. Gemini sessions use the preview gateway and `agora-feature: gemini-live`; the Google key is sent as `mllm.api_key`. See the [Preview Endpoint guide](./docs/guides/preview-endpoint.md).
+
 See the [MLLM Flow guide](./docs/guides/mllm-flow.md) for full examples with Gemini Live and Vertex AI.
-
-## Preview providers
-
-Some providers are served through Agora's preview endpoint. `AgentSession` and `AsyncAgentSession` detect them from the resolved start request and route the whole session lifecycle there with the matching `agora-feature` header, so no extra setup is needed. All other vendors use the production endpoint.
-
-| Provider | AgentKit API | Routed to preview when | `agora-feature` |
-|---|---|---|---|
-| Gemini Live preview models | `GeminiLive` with `gemini-4-live`, `gemini-4-live-translate`, or `models/gemini-live-1` | `mllm.params.model` is a preview model | `gemini` |
-| Gemini Live Duplex 1 | `GeminiLiveDuplex` | `mllm.vendor` is `gemini_duplex` | `gemini` |
-| Gemini ASR preview models | `GeminiSTT` with `gemini-transcribe-live-1` or `gemini-transcribe-1` | the ASR model is a preview model | `gemini` |
-| Fish Audio Realtime-1 Mini | `FishAudioRealtime` | `mllm.url` is `wss://api.fish.audio/v1/realtime` and the model is `realtime-1-mini` | `fish-audio` |
-| Soniox Omnio | `SonioxOmnio` | `mllm.vendor` is `soniox` | `avatar-actions` |
-| Rime Prism | `RimePrism` | `mllm.vendor` is `rime` | `avatar-actions` |
-| Gradium two-voice TTS | `GradiumTTS` with `speakers` | `tts.vendor` is `gradium` and `tts.params.speakers` is non-empty | `avatar-actions` |
-
-Rime Prism is a speech-to-speech MLLM. The session parameter `mllm_direct_audio` streams caller audio straight to the model for lower latency. Each Rime API key supports one concurrent session.
-
-```python
-from agora_agent import Agent, RimePrism
-
-agent = (
-    Agent(client=client)
-    .with_mllm(
-        RimePrism(
-            api_key=os.environ["RIME_API_KEY"],
-            instructions="You are a friendly voice assistant.",
-            greeting_message="Hi! How can I help?",
-        )
-    )
-    .with_parameters({"mllm_direct_audio": True})
-)
-```
-
-Gradium two-voice TTS speaks two voices in one reply. Prompt the LLM to write the speaker's name in braces before each speaker's words, such as `{Harper} Hi! {Nolan} Hello.` Single-voice Gradium stays on the production endpoint.
-
-```python
-from agora_agent import GradiumSpeaker, GradiumTTS
-
-tts = GradiumTTS(
-    api_key=os.environ["GRADIUM_API_KEY"],
-    speakers=[
-        GradiumSpeaker(name="Harper", voice_id="<harper-voice-id>"),
-        GradiumSpeaker(name="Nolan", voice_id="<nolan-voice-id>"),
-    ],
-)
-```
-
-See the [Preview Endpoint guide](./docs/guides/preview-endpoint.md) for the full request bodies, validation rules, and how to stop a preview agent by ID.
 
 ## Documentation
 
@@ -274,7 +251,7 @@ will be thrown.
 from agora_agent.core.api_error import ApiError
 
 try:
-    client.agents.start(...)
+    client.sessions.start(...)
 except ApiError as e:
     print(e.status_code)
     print(e.body)
@@ -282,59 +259,12 @@ except ApiError as e:
 
 ## Pagination
 
-Paginated requests will return a `SyncPager` or `AsyncPager`, which can be used as generators for the returned object.
-
 ```python
-from agora_agent import Agora, Area
+for agent in client.agents.iter_all(limit=50):
+    print(agent["agent_id"])
 
-client = Agora(
-    area=Area.US,
-    app_id="your-app-id",
-    app_certificate="your-app-certificate",
-)
-response = client.agents.list(
-    appid=client.app_id,
-)
-for item in response:
-    yield item
-# alternatively, you can paginate page-by-page
-for page in response.iter_pages():
-    yield page
-```
-
-```python
-# You can also iterate through pages and access the typed response per page
-pager = client.agents.list(...)
-for page in pager.iter_pages():
-    print(page.response)  # access the typed response for each page
-    for item in page:
-        print(item)
-```
-
-## Advanced
-
-### Access Raw Response Data
-
-The SDK provides access to raw response data, including headers, through the `.with_raw_response` property.
-The `.with_raw_response` property returns a "raw" client that can be used to access the `.headers` and `.data` attributes.
-
-```python
-from agora_agent import Agora
-
-client = Agora(
-    ...,
-)
-response = client.agents.with_raw_response.start(...)
-print(response.headers)  # access the response headers
-print(response.data)  # access the returned object
-pager = client.agents.list(...)
-print(pager.response)  # access the typed response for the first page
-for item in pager:
-    print(item)  # access the returned object(s)
-for page in pager.iter_pages():
-    print(page.response)  # access the typed response for each page
-    for item in page:
-        print(item)  # access the returned object(s)
+# Read the HTTP metadata for an existing session.
+response = client.sessions.with_raw_response.get(agent_session_id=session_id)
 ```
 
 ### Retries
@@ -352,7 +282,7 @@ A request is deemed retryable when any of the following HTTP status codes is ret
 Use the `max_retries` request option to configure this behavior.
 
 ```python
-client.agents.start(..., request_options={
+client.sessions.start(..., request_options={
     "max_retries": 1
 })
 ```
@@ -372,7 +302,7 @@ client = Agora(
 
 
 # Override timeout for a specific method
-client.agents.start(..., request_options={
+client.sessions.start(..., request_options={
     "timeout_in_seconds": 1
 })
 ```

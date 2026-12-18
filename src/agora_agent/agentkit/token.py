@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import struct
 import time
@@ -88,7 +89,7 @@ class GenerateConvoAITokenOptions(typing.TypedDict, total=False):
     app_id: str
     app_certificate: str
     channel_name: str
-    uid: int
+    uid: typing.Union[int, str]
     token_expire: int
     privilege_expire: int
 
@@ -218,12 +219,10 @@ def _require_valid_credentials(app_id: str, app_certificate: str) -> None:
         if len(value) != AGORA_CREDENTIAL_LENGTH:
             wrong.append((name, value))
             continue
-        try:
-            bytes.fromhex(value)
-        except (TypeError, ValueError):
+        if re.fullmatch(r"[0-9a-fA-F]{32}", value) is None:
             raise ValueError(
                 f"Failed to build an Agora token: {name} must be a 32-character hexadecimal value."
-            ) from None
+            )
     if not wrong:
         return
     detail = " and ".join(f"{name} is {len(value)} characters" for name, value in wrong)
@@ -279,7 +278,7 @@ def generate_convo_ai_token(
     app_id: str,
     app_certificate: str,
     channel_name: str,
-    uid: int,
+    uid: typing.Union[int, str],
     token_expire: int = DEFAULT_EXPIRY_SECONDS,
     privilege_expire: int = 0,
 ) -> str:
@@ -300,8 +299,8 @@ def generate_convo_ai_token(
         Agora App Certificate.
     channel_name : str
         The channel the agent will join (must match the start request).
-    uid : int
-        Numeric ConvoAI participant UID used for both the RTC account and RTM user ID.
+    uid : int or str
+        ConvoAI participant UID used for both the RTC account and RTM user ID.
     token_expire : int
         Seconds until the token expires (default 86400).
     privilege_expire : int
@@ -314,7 +313,9 @@ def generate_convo_ai_token(
     """
     _require_valid_credentials(app_id, app_certificate)
     priv_expire = privilege_expire if privilege_expire != 0 else token_expire
-    account = _uid_to_account(uid)
+    account = uid if isinstance(uid, str) else _uid_to_account(uid)
+    if not account.strip():
+        raise ValueError("uid must be nonempty")
 
     rtc_privileges: typing.Dict[int, int] = {
         1: priv_expire,  # kPrivilegeJoinChannel

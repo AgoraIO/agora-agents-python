@@ -30,7 +30,6 @@ Used with `agent.with_llm()` for the cascading flow (ASR → LLM → TTS).
 | `AmazonBedrock` | Amazon Bedrock | `access_key`, `secret_key`, `region`, `model` |
 | `Dify` | Dify | `api_key`, `url`, `model` |
 | `CustomLLM` | OpenAI-compatible LLM | `api_key`, `base_url`, `model` |
-| `SpekoLLM` | Speko Router | `api_key` |
 
 ### CN LLM Vendors
 
@@ -74,10 +73,6 @@ Used with `agent.with_tts()`. Each TTS vendor produces audio at a specific sampl
 | `TypecastTTS` | Typecast | `api_key`, `voice_id`, `model` | — |
 | `SarvamTTS` | Sarvam | `api_key` | — |
 | `XaiTTS` | xAI | `api_key`, `language` | Configurable |
-| `SonioxTTS` | Soniox | `api_key` | Configurable |
-| `SpekoTTS` | Speko | `api_key`, `sample_rate` | Configurable |
-
-`GradiumTTS` also supports two voices through `speakers`; those sessions use the [preview endpoint](../guides/preview-endpoint.md#gradium-two-voice-tts).
 
 For `RimeTTS`, omitting `credential_mode` selects BYOK validation. Set `credential_mode=CredentialMode.MANAGED` to use managed credentials. See the [RimeTTS vendor reference](../reference/vendors.md#rimetts) for both configurations.
 
@@ -88,7 +83,6 @@ Used with `agent.with_tts()` when routing to `Area.CN`. Use `MiniMaxCNTTS` and `
 | Class | Provider | Required Parameters | Sample Rate |
 |---|---|---|---|
 | `MiniMaxCNTTS` | MiniMax (CN) | `model`, `voice_id` or `timber_weights`; `key` typically required | — |
-| `MiniMaxDuplexTTS` | MiniMax Duplex (CN only) | `key`, `model`, `voice_id` | Configurable |
 | `TencentTTS` | Tencent | `app_id`, `secret_id`, `secret_key`, `voice_type` | — |
 | `BytedanceTTS` | ByteDance | `token`, `app_id`, `cluster`, `voice_type` | — |
 | `MicrosoftCNTTS` | Microsoft Azure (CN) | `key`, `region`, `voice_name` | 8000, 16000, 24000, or 48000 Hz |
@@ -122,9 +116,6 @@ top-level `asr.keywords`. Both vendors also accept `additional_params`, serializ
 | Class | Provider | Required Parameters |
 |---|---|---|
 | `SpeechmaticsSTT` | Speechmatics | `key`, `language`; deprecated `api_key` remains supported |
-| `ElevenLabsSTT` | ElevenLabs (global) | `api_key`; optional `additional_params` |
-| `FishAudioSTT` | Fish Audio (global) | `api_key`; optional `additional_params` |
-| `SpekoSTT` | Speko (global) | `api_key`; optional `additional_params` |
 | `DeepgramSTT` | Deepgram | `model` for Agora-managed `nova-2`/`nova-3`; `api_key` for BYOK; `language?`, `keyterm?` |
 | `MicrosoftSTT` | Microsoft Azure | `key`, `region`, `language` |
 | `OpenAISTT` | OpenAI | `api_key` |
@@ -143,7 +134,6 @@ Used with `agent.with_stt()` when routing to `Area.CN`.
 
 | Class | Provider | Required Parameters |
 |---|---|---|
-| `QwenSTT` | Qwen | `api_key`; optional `additional_params` |
 | `FengmingSTT` | Fengming | — (all optional) |
 | `TencentSTT` | Tencent | `key`, `app_id`, `secret`, `engine_model_type`, `voice_id` |
 | `MicrosoftCNSTT` | Microsoft Azure (CN) | `key`, `region`, `language` |
@@ -159,12 +149,8 @@ stt = DeepgramSTT(api_key='your-deepgram-key', language='en-US', model='nova-2')
 ```
 
 Preview providers, when available, are exposed from `agora_agent.agentkit.preview` and route through the
-preview gateway automatically. `GeminiSTT` uses the production API for its default model,
-`gemini-3.5-transcribe-live`. Its old preview import remains
+preview gateway automatically. Gemini STT has graduated to the production API; its old preview import remains
 available as a compatibility alias. See [Preview Endpoint](../guides/preview-endpoint.md).
-
-`GeminiSTT` routes models `gemini-transcribe-1` and `gemini-transcribe-live-1` to the preview gateway automatically.
-[Gemini ASR preview models](../guides/preview-endpoint.md#gemini-asr-preview-models)
 
 ## MLLM Vendors
 
@@ -173,11 +159,7 @@ Used with `agent.with_mllm()` for the [MLLM flow](../guides/mllm-flow.md). These
 | Class | Provider | Area | Required Parameters |
 |---|---|---|---|
 | `OpenAIRealtime` | OpenAI Realtime | Global | `api_key`; optional `turn_detection` |
-| `FishAudioRealtime` | Fish Audio Realtime-1 Mini (preview; sends `mllm.vendor`: `openai`) | Global | `api_key`, `voice`; `model` and `url` have Fish defaults; caller transcripts are on by default |
-| `SonioxOmnio` | Soniox Omnio (served through Agora's preview endpoint; `mllm.vendor`: `soniox`) | Global | `api_key`; `voice` defaults to `Emma`, `model` to `omnio-v1`, `url` to the Soniox Omnio URL |
-| `RimePrism` | Rime Prism (served through Agora's preview endpoint; `mllm.vendor`: `rime`) | Global | `api_key`; `voice` defaults to `aurora`, `url` to the Rime Prism URL; `turn_detection` defaults to `server_vad` |
-| `GeminiLiveDuplex` | Gemini Live Duplex 1 preview (Interactions API; `mllm.vendor`: `gemini_duplex`; preview endpoint) | Global | `api_key`; `model` defaults to `models/gemini-live-duplex-1`, `url` to the Interactions live URL; `turn_detection` is always `server_vad` |
-| `OpenAIGPTLive` | OpenAI GPT Live | Global | `api_key`; optional `greeting` |
+| `OpenAIGPTLive` | OpenAI GPT Live | Global | `api_key` |
 | `AzureOpenAIRealtime` | Azure OpenAI Realtime | Global | `api_key`, `url`, `turn_detection`; optional `max_history` |
 | `GeminiLive` | Google Gemini Live API | Global | `api_key`; `model` defaults to `models/gemini-3.8-live`. All model IDs use production routing. |
 | `VertexAI` | Vertex AI (Gemini Live) | Global | `model`, `project_id`, `location`, `adc_credentials_string`; optional `turn_detection` |

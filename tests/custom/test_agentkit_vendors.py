@@ -1,23 +1,20 @@
 import pytest
 from pydantic import ValidationError
 
-from agora_agent import ElevenLabsSTT, FishAudioSTT, OpenAIGPTLive
+from agora_agent import OpenAIGPTLive
 from agora_agent.agentkit.vendors import (
     AnamAvatar,
     GenericAvatar,
     GenericTTS,
     OpenAI,
     OpenAIRealtime,
+    OpenAIGPTLive as ProductionOpenAIGPTLive,
     SmallestAISTT,
     SpatiusAvatar,
     XaiGrok,
     XaiSTT,
     XaiTTS,
 )
-from agora_agent.agentkit.vendors import (
-    OpenAIGPTLive as ProductionOpenAIGPTLive,
-)
-from agora_agent.cn import QwenSTT, StepFunSTT
 
 
 def test_smallest_ai_stt_serializes_generated_contract() -> None:
@@ -113,13 +110,12 @@ def test_openai_realtime_rejects_none_url():
 
 
 def test_openai_gpt_live_uses_production_vendor_and_url():
-    config = OpenAIGPTLive(api_key="openai-key", greeting="Hello from GPT Live").to_config()
+    config = OpenAIGPTLive(api_key="openai-key").to_config()
 
     assert config == {
         "vendor": "openai_gpt_live",
         "api_key": "openai-key",
         "url": "wss://api.openai.com/v1/live/sessions",
-        "greeting_message": "Hello from GPT Live",
         "params": {
             "model": "gpt-live-1",
         },
@@ -258,35 +254,9 @@ def test_gemini_live_defaults_url_to_empty_string():
     assert config["url"] == ""
 
 
-def test_llm_greeting_configs_interruptable_serializes():
-    config = OpenAI(
-        api_key="openai-key",
-        model="gpt-4o",
-        base_url="https://api.openai.com/v1/chat/completions",
-        greeting_configs={"mode": "single_first", "interruptable": False},
-    ).to_config()
-
-    assert config["greeting_configs"]["mode"] == "single_first"
-    assert config["greeting_configs"]["interruptable"] is False
-
-
-def test_openai_llm_greeting_audio_url_serializes() -> None:
-    config = OpenAI(
-        api_key="openai-key",
-        model="gpt-4o",
-        base_url="https://api.openai.com/v1/chat/completions",
-        greeting_audio_url="https://cdn.example.com/greeting.wav",
-        greeting_configs={
-            "audio_download_timeout_ms": 2000,
-            "audio_pcm_sample_rate": 24000,
-            "uninterruptible_asr_policy": "context",
-        },
-    ).to_config()
-
-    assert config["greeting_audio_url"] == "https://cdn.example.com/greeting.wav"
-    assert config["greeting_configs"]["audio_download_timeout_ms"] == 2000
-    assert config["greeting_configs"]["audio_pcm_sample_rate"] == 24000
-    assert config["greeting_configs"]["uninterruptible_asr_policy"] == "context"
+def test_greetings_are_not_provider_fields():
+    fields = getattr(OpenAI, "model_fields", None) or OpenAI.__fields__
+    assert not {"greeting_message", "greeting_configs", "greeting_audio_url"}.intersection(fields)
 
 
 def test_xai_stt_serializes() -> None:
@@ -400,23 +370,3 @@ def test_spatius_avatar_serializes() -> None:
             "region": "cn-beijing",
         },
     }
-
-def test_stepfun_stt_minimal_config_and_parameter_precedence() -> None:
-    assert StepFunSTT(api_key="k").to_config() == {"vendor": "stepfun", "params": {"api_key": "k"}}
-    assert StepFunSTT(api_key="k", additional_params={"api_key": "overridden", "future_param": 42}).to_config() == {
-        "vendor": "stepfun", "params": {"api_key": "k", "future_param": 42},
-    }
-
-
-@pytest.mark.parametrize("provider", [ElevenLabsSTT, FishAudioSTT, QwenSTT])
-def test_stt_requires_non_empty_api_key(provider) -> None:
-    for invalid in ({}, {"api_key": ""}):
-        with pytest.raises(ValidationError, match="api_key"):
-            provider(**invalid)
-
-
-def test_stepfun_stt_requires_api_key() -> None:
-    with pytest.raises(ValidationError):
-        StepFunSTT(api_key="")
-    with pytest.raises(ValidationError):
-        StepFunSTT.model_validate({})

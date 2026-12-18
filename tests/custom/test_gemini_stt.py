@@ -1,17 +1,15 @@
 import json
-from typing import List, Optional, Union
+from typing import List
 
 import httpx
 import pytest
 from pydantic import ValidationError
 
 import agora_agent
-from agora_agent import Agent, Agora, Area, AsyncAgora, Gemini, GeminiSTT, GeminiSTTModels, GoogleTTS
-from agora_agent.agentkit.preview import PREVIEW_API_BASE_URL, PREVIEW_FEATURE_HEADER, required_preview_features
+from agora_agent import Agent, Agora, Area, Gemini, GeminiSTT, GeminiSTTModels, GoogleTTS
 from agora_agent.agentkit.vendors.catalog import GLOBAL_VENDOR_NAMESPACE
 from agora_agent.agentkit.vendors.namespaces import GlobalSTTVendors
 from agora_agent.agentkit.vendors.region import GLOBAL_ASR_VENDORS
-from agora_agent.agentkit.vendors.stt import _GEMINI_ASR_PREVIEW_MODELS
 
 API_KEY = "test-google-api-key"
 MODEL = "gemini-3.7-transcribe-live"
@@ -26,7 +24,7 @@ class _Recorder(httpx.MockTransport):
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1"})
 
 
 def _gemini_stt(**kwargs) -> GeminiSTT:
@@ -42,10 +40,10 @@ def _gemini_stt(**kwargs) -> GeminiSTT:
     return GeminiSTT(**options)
 
 
-def _complete_agent(client: Union[Agora, AsyncAgora], *, model: Optional[str] = MODEL) -> Agent:
+def _complete_agent(client: Agora) -> Agent:
     return (
         Agent(client=client)
-        .with_stt(_gemini_stt(model=model, mode="VERBATIM", diarization=True))
+        .with_stt(_gemini_stt(mode="VERBATIM", diarization=True))
         .with_llm(Gemini(api_key=API_KEY, model="gemini-2.0-flash"))
         .with_tts(
             GoogleTTS(
@@ -315,15 +313,14 @@ def test_gemini_stt_preserves_preview_import_paths_and_constructor_usage() -> No
     }
 
 
-def test_gemini_preview_gate_does_not_route_without_a_model() -> None:
-    from agora_agent.agentkit.preview import PreviewFeatures
+def test_retired_preview_helpers_remain_importable_without_preview_routing() -> None:
+    from agora_agent.agentkit.preview import PreviewFeatures, required_preview_features
 
     assert PreviewFeatures.GEMINI_LIVE == "gemini-live"
     assert required_preview_features({"asr": {"vendor": "gemini"}}) == []
 
 
-@pytest.mark.parametrize("model", [None, MODEL])
-def test_gemini_stt_uses_production_endpoint_and_fern_request_model(model: Optional[str]) -> None:
+def test_gemini_stt_uses_production_endpoint_and_fern_request_model() -> None:
     recorder = _Recorder()
     client = Agora(
         area=Area.US,
@@ -332,7 +329,7 @@ def test_gemini_stt_uses_production_endpoint_and_fern_request_model(model: Optio
         httpx_client=httpx.Client(transport=recorder),
     )
 
-    _complete_agent(client, model=model).create_session(
+    _complete_agent(client).create_session(
         channel="gemini-channel",
         agent_uid="1",
         remote_uids=["100"],
@@ -340,16 +337,14 @@ def test_gemini_stt_uses_production_endpoint_and_fern_request_model(model: Optio
 
     request = recorder.requests[0]
     body = json.loads(request.content)
-    assert str(request.url).startswith(client.get_current_url())
-    assert PREVIEW_FEATURE_HEADER not in request.headers
-    assert body["properties"]["asr"] == {
+    assert request.url.path.endswith("/sessions/ephemeral")
+    assert body["agent"]["pipeline"]["asr"] == {
         "vendor": "gemini",
         "language": "en-US",
+        "model": MODEL,
+        "credential": {"mode": "byok", "fields": {"api_key": API_KEY}},
         "params": {
-            "api_key": API_KEY,
-            "model": model if model is not None else "gemini-3.5-transcribe-live",
             "sample_rate": 16000,
-            "language": "en-US",
             "language_hints": ["en-US", "es-ES"],
             "custom_vocabulary": ["Agora"],
             "word_timestamp": False,
@@ -357,82 +352,3 @@ def test_gemini_stt_uses_production_endpoint_and_fern_request_model(model: Optio
             "diarization": True,
         },
     }
-
-
-@pytest.mark.parametrize("model", sorted(_GEMINI_ASR_PREVIEW_MODELS))
-def test_gemini_stt_preview_models_route_session_to_preview(model: str) -> None:
-    recorder = _Recorder()
-    with httpx.Client(transport=recorder) as http_client:
-        client = Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=http_client)
-        session = (
-            _complete_agent(client)
-            .with_stt(GeminiSTT(api_key=API_KEY, model=model, language_hints=["en-US"]))
-            .create_session(channel="gemini-channel", agent_uid="1", remote_uids=["100"])
-        )
-        session.start()
-        session.stop()
-
-    join, stop = recorder.requests
-    for request in (join, stop):
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers[PREVIEW_FEATURE_HEADER] == "gemini"
-    assert json.loads(join.content)["properties"]["asr"] == {
-        "vendor": "gemini",
-        "language": "en-US",
-        "params": {
-            "api_key": API_KEY,
-            "model": model,
-            "sample_rate": 16000,
-            "language_hints": ["en-US"],
-        },
-    }
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("model", sorted(_GEMINI_ASR_PREVIEW_MODELS))
-async def test_gemini_stt_preview_routes_async_session_to_preview(model: str) -> None:
-    recorder = _Recorder()
-    async with httpx.AsyncClient(transport=recorder) as http_client:
-        client = AsyncAgora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=http_client)
-        session = (
-            _complete_agent(client)
-            .with_stt(GeminiSTT(api_key=API_KEY, model=model))
-            .create_async_session(channel="gemini-channel", agent_uid="1", remote_uids=["100"])
-        )
-        await session.start()
-        await session.stop()
-
-    join, stop = recorder.requests
-    for request in (join, stop):
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers[PREVIEW_FEATURE_HEADER] == "gemini"
-
-
-def test_gemini_stt_preview_model_constants_route_to_preview() -> None:
-    assert GeminiSTTModels.TRANSCRIBE_LIVE_1 == "gemini-transcribe-live-1"
-    assert GeminiSTTModels.TRANSCRIBE_1 == "gemini-transcribe-1"
-    for model in (GeminiSTTModels.TRANSCRIBE_LIVE_1, GeminiSTTModels.TRANSCRIBE_1):
-        asr = GeminiSTT(api_key=API_KEY, model=model).to_config()
-        assert required_preview_features({"asr": asr}) == ["gemini"]
-
-
-@pytest.mark.parametrize("model", sorted(_GEMINI_ASR_PREVIEW_MODELS))
-def test_gemini_stt_preview_detection_matches_vendor_and_model(model: str) -> None:
-    assert required_preview_features({"asr": {"vendor": "gemini", "params": {"model": model}}}) == ["gemini"]
-    assert required_preview_features({"asr": {"vendor": "google", "params": {"model": model}}}) == []
-    assert required_preview_features({"asr": {"vendor": "gemini", "params": {"model": f"models/{model}"}}}) == []
-
-
-@pytest.mark.parametrize("model", sorted(_GEMINI_ASR_PREVIEW_MODELS))
-def test_gemini_asr_and_live_preview_share_one_feature(model: str) -> None:
-    properties = {
-        "asr": {"vendor": "gemini", "params": {"model": model}},
-        "mllm": {"vendor": "gemini", "params": {"model": "gemini-4-live"}},
-    }
-
-    assert required_preview_features(properties) == ["gemini"]
-
-
-@pytest.mark.parametrize("model", [None, 42, [], {}])
-def test_gemini_stt_preview_detection_ignores_non_string_models(model: object) -> None:
-    assert required_preview_features({"asr": {"vendor": "gemini", "params": {"model": model}}}) == []

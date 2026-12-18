@@ -18,7 +18,13 @@ class _Recorder(httpx.MockTransport):
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1"})
+
+
+def test_redact_rtzr_credentials():
+    original = {"credential": {"mode": "byok", "fields": {"client_id": "id", "client_secret": "secret"}}}
+    assert redact_secrets(original)["credential"]["fields"] == {"client_id": REDACTED, "client_secret": REDACTED}
+    assert original["credential"]["fields"]["client_secret"] == "secret"
 
 
 def test_redact_secrets_walks_nested_structures() -> None:
@@ -107,49 +113,7 @@ def test_debug_output_redacts_credentials_without_changing_request(capsys) -> No
 
     output = capsys.readouterr().out
     assert API_KEY not in output
-    assert "gemini-3.7-transcribe-live" in output
+    assert recorder.requests[0].headers["Authorization"] not in output
 
     sent = json.loads(recorder.requests[0].content)
-    assert sent["properties"]["asr"]["params"]["api_key"] == API_KEY
-
-
-def _debug_json(output: str, label: str) -> dict:
-    prefix = f"[Agora Debug] {label}: "
-    lines = [line for line in output.splitlines() if line.startswith(prefix)]
-    assert len(lines) == 1, output
-    return json.loads(lines[0][len(prefix):])
-
-
-def test_debug_output_matches_the_wire_request_and_shows_redacted_headers(capsys) -> None:
-    from agora_agent.agentkit.preview import PREVIEW_API_BASE_URL, GeminiLive
-
-    recorder = _Recorder()
-    client = Agora(
-        area=Area.US,
-        app_id=APP_ID,
-        app_certificate=APP_CERTIFICATE,
-        httpx_client=httpx.Client(transport=recorder),
-    )
-    Agent(client=client).with_mllm(GeminiLive(api_key=API_KEY, model="gemini-4-live")).create_session(
-        channel="debug-channel", agent_uid="1", remote_uids=["100"], debug=True
-    ).start()
-
-    output = capsys.readouterr().out
-    assert API_KEY not in output
-    assert APP_ID not in output
-    assert APP_CERTIFICATE not in output
-
-    request = recorder.requests[0]
-    printed_body = _debug_json(output, "Request body")
-    assert printed_body == redact_secrets(json.loads(request.content))
-    for absent in ("appid", "preset", "pipeline_id"):
-        assert absent not in printed_body
-    for absent in ("asr", "llm", "tts"):
-        assert absent not in printed_body["properties"]
-
-    printed_headers = {key.lower(): value for key, value in _debug_json(output, "Request headers").items()}
-    assert printed_headers["agora-feature"] == request.headers["agora-feature"] == "gemini"
-    assert printed_headers["content-type"] == "application/json"
-    assert printed_headers["authorization"] == f"agora {REDACTED}"
-    assert request.headers["authorization"].startswith("agora token=")
-    assert f"[Agora Debug] Request: POST {PREVIEW_API_BASE_URL}/v2/projects/{REDACTED}/join" in output
+    assert sent["agent"]["pipeline"]["asr"]["credential"]["fields"]["api_key"] == API_KEY

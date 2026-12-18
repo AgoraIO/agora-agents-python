@@ -8,6 +8,8 @@ description: The Agent builder — configure an AI agent with LLM, TTS, STT, and
 
 The `Agent` class is a fluent builder for configuring AI agent properties. Pass a bound `Agora` or `AsyncAgora` client with `client=...` — it is required for `create_session()` and `create_async_session()`. The builder collects vendor settings (LLM, TTS, STT, MLLM, avatar) and produces a fully configured `AgentSession` when you call `create_session()`. The agent instance name is set on `create_session(name=...)`, not on the `Agent` constructor.
 
+In the [v3 preview](../guides/v3-api-preview.md), the same local builder can save a stored configuration with `save()` / `save_async()`. Its stored name is passed to deploy, and the returned handle manages inbound-number assignments. This does not start a session or change the v2 `create_session()` lifecycle. Secret references require deployment; they cannot be sent to v2 sessions.
+
 ## Constructor
 
 <!-- snippet: executable -->
@@ -16,13 +18,11 @@ from agora_agent import Agent, Agora, Area, OpenAI
 
 client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-certificate')
 
-agent = Agent(client=client).with_llm(
+agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_instructions('You are a helpful voice assistant.').with_llm(
     OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful voice assistant.'}],
-        greeting_message='Hello! How can I help you?',
         failure_message='Sorry, something went wrong.',
         max_history=20,
     )
@@ -33,17 +33,11 @@ agent = Agent(client=client).with_llm(
 |---|---|---|---|
 | `client` | `Agora` / `AsyncAgora` | Yes | Authenticated client from `Agora(...)` or `AsyncAgora(...)`. Required for `create_session()` and `create_async_session()`. |
 | `pipeline_id` | `str` | No | Published AI Studio pipeline ID used as this agent's base configuration |
-| `instructions` | `str` | No | Deprecated. Use LLM vendor `system_messages` instead. |
-| `greeting` | `str` | No | Deprecated. Use LLM/MLLM vendor `greeting_message` instead. |
-| `failure_message` | `str` | No | Deprecated. Use LLM/MLLM vendor `failure_message` instead. |
-| `max_history` | `int` | No | Deprecated. Use LLM vendor `max_history` instead. |
+| `instructions` | `str` | No | Set the agent’s behavioral instructions. |
+| `greeting` | `str` | No | Text spoken when a participant joins. |
 | `turn_detection` | `TurnDetectionConfig` | No | Turn detection settings |
 | `sal` | `SalConfig` | No | SAL (Speech Activity Level) configuration |
 | `advanced_features` | `Dict[str, Any]` | No | Advanced features (e.g., `{'enable_rtm': True}`) |
-| `parameters` | `SessionParams` | No | Additional session parameters |
-| `geofence` | `GeofenceConfig` | No | Regional access restriction |
-| `labels` | `Dict[str, str]` | No | Custom key-value labels (returned in callbacks) |
-| `rtc` | `RtcConfig` | No | RTC media encryption |
 | `filler_words` | `FillerWordsConfig` | No | Filler words while waiting for LLM |
 
 When `client` is provided, `Agent(client=...)` returns `CNAgent` for `Area.CN` and `GlobalAgent` for global areas. If `with_stt()` is omitted, the bound client also determines the default ASR vendor: `Fengming` for `Area.CN`, otherwise `Ares`.
@@ -66,17 +60,11 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 
 | Method | Accepts | Purpose |
 |---|---|---|
-| `with_instructions(text)` | `str` | Deprecated. Use LLM vendor `system_messages` instead. |
-| `with_greeting(text)` | `str` | Deprecated. Use LLM/MLLM vendor `greeting_message` instead. |
-| `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use `with_interruption()` for interruption behavior |
+| `with_instructions(text)` | `str` | Set the agent’s behavioral instructions. |
+| `with_greeting(text)` | `str` | Text spoken when a participant joins. |
+| `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use the nested `interruption` field for interruption behavior |
 | `with_sal(config)` | `SalConfig` | Set SAL configuration |
 | `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |
-| `with_parameters(parameters)` | `SessionParams` | Set session parameters |
-| `with_failure_message(message)` | `str` | Deprecated. Use LLM/MLLM vendor `failure_message` instead. |
-| `with_max_history(max_history)` | `int` | Deprecated. Use LLM vendor `max_history` instead. |
-| `with_geofence(geofence)` | `GeofenceConfig` | Set geofence configuration |
-| `with_labels(labels)` | `Dict[str, str]` | Set custom labels |
-| `with_rtc(rtc)` | `RtcConfig` | Set RTC configuration |
 | `with_filler_words(filler_words)` | `FillerWordsConfig` | Set filler words configuration |
 
 ## Chaining Example
@@ -89,11 +77,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(key='your-elevenlabs-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1'))
     .with_stt(DeepgramSTT(api_key='your-deepgram-key', language='en-US'))
@@ -113,11 +100,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 
 base = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(key='your-elevenlabs-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1'))
     .with_stt(DeepgramSTT(api_key='your-deepgram-key', language='en-US'))
@@ -172,8 +158,6 @@ See [Avatar Integration](../guides/avatars.md) for details.
 |---|---|---|
 | `agent.instructions` | `Optional[str]` | System prompt |
 | `agent.greeting` | `Optional[str]` | Greeting message |
-| `agent.failure_message` | `Optional[str]` | Message spoken when LLM fails |
-| `agent.max_history` | `Optional[int]` | Max conversation history length |
 | `agent.llm` | `Optional[Dict]` | LLM configuration dict |
 | `agent.tts` | `Optional[Dict]` | TTS configuration dict |
 | `agent.stt` | `Optional[Dict]` | STT configuration dict |
@@ -182,9 +166,5 @@ See [Avatar Integration](../guides/avatars.md) for details.
 | `agent.turn_detection` | `Optional[TurnDetectionConfig]` | Turn detection settings |
 | `agent.sal` | `Optional[SalConfig]` | SAL configuration |
 | `agent.advanced_features` | `Optional[Dict]` | Advanced features |
-| `agent.parameters` | `Optional[SessionParams]` | Session parameters |
-| `agent.geofence` | `Optional[GeofenceConfig]` | Geofence configuration |
-| `agent.labels` | `Optional[Dict[str, str]]` | Custom labels |
-| `agent.rtc` | `Optional[RtcConfig]` | RTC configuration |
 | `agent.filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `agent.config` | `Dict[str, Any]` | Full configuration dict |

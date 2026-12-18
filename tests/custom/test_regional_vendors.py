@@ -1,4 +1,4 @@
-from typing import Type, Union, get_args
+from typing import get_args
 
 import pytest
 
@@ -7,8 +7,6 @@ from agora_agent import (
     AgentClient,
     Area,
     DeepgramSTT,
-    ElevenLabsSTT,
-    FishAudioSTT,
     GenericTTS,
     GradiumTTS,
     MiniMaxCNTTS,
@@ -18,37 +16,23 @@ from agora_agent import (
     RtzrSTT,
     SmallestAISTT,
     SmallestAITTS,
-    SonioxTTS,
-    SpekoLLM,
-    SpekoSTT,
-    SpekoTTS,
     SpatiusAvatar,
     TencentSTT,
     XaiGrok,
     XaiSTT,
     XaiTTS,
 )
-from agora_agent.agentkit.regional_agent import CNLLM, CNSTT, CNTTS, GlobalLLM, GlobalSTT, GlobalTTS
+from agora_agent.agentkit.regional_agent import GlobalSTT, GlobalTTS
 from agora_agent.agentkit.vendors.catalog import CN_VENDOR_NAMESPACE, GLOBAL_VENDOR_NAMESPACE
-from agora_agent.agentkit.vendors.namespaces import (
-    CNLLMVendors,
-    CNSTTVendors,
-    CNTTSVendors,
-    GlobalLLMVendors,
-    GlobalSTTVendors,
-    GlobalTTSVendors,
-)
+from agora_agent.agentkit.vendors.namespaces import CNSTTVendors, CNTTSVendors, GlobalSTTVendors, GlobalTTSVendors
 from agora_agent.agentkit.vendors.region import (
     CN_ASR_VENDORS,
     CN_AVATAR_VENDORS,
-    CN_LLM_VENDORS,
     CN_TTS_VENDORS,
     GLOBAL_ASR_VENDORS,
     GLOBAL_AVATAR_VENDORS,
-    GLOBAL_LLM_VENDORS,
     GLOBAL_TTS_VENDORS,
 )
-from agora_agent.cn import MiniMaxDuplexTTS, QwenSTT, StepFunSTT
 
 
 def _client(area: Area) -> AgentClient:
@@ -246,29 +230,6 @@ def test_xai_grok_remains_mllm_vendor() -> None:
     assert agent.mllm is not None and agent.mllm["vendor"] == "xai"
 
 
-@pytest.mark.parametrize("provider,vendor", [(ElevenLabsSTT, "elevenlabs"), (FishAudioSTT, "fishaudio")])
-def test_global_asr_catalogs(provider: Type[Union[ElevenLabsSTT, FishAudioSTT]], vendor: str) -> None:
-    assert GLOBAL_VENDOR_NAMESPACE.asr[vendor] is provider
-    assert vendor not in CN_VENDOR_NAMESPACE.asr
-    assert getattr(GlobalSTTVendors, vendor) is provider
-    assert not hasattr(CNSTTVendors, vendor)
-    assert provider in get_args(GlobalSTT)
-    assert provider not in get_args(CNSTT)
-    assert vendor in GLOBAL_ASR_VENDORS
-    assert vendor not in CN_ASR_VENDORS
-
-
-def test_qwen_is_a_cn_asr_provider() -> None:
-    assert CN_VENDOR_NAMESPACE.asr["qwen"] is QwenSTT
-    assert "qwen" not in GLOBAL_VENDOR_NAMESPACE.asr
-    assert CNSTTVendors.qwen is QwenSTT
-    assert not hasattr(GlobalSTTVendors, "qwen")
-    assert QwenSTT in get_args(CNSTT)
-    assert QwenSTT not in get_args(GlobalSTT)
-    assert "qwen" in CN_ASR_VENDORS
-    assert "qwen" not in GLOBAL_ASR_VENDORS
-
-
 def test_rtzr_is_registered_as_a_global_stt_vendor() -> None:
     assert "rtzr" in GLOBAL_ASR_VENDORS
     assert "rtzr" not in CN_ASR_VENDORS
@@ -322,71 +283,3 @@ def test_smallest_ai_configs_reach_global_request_properties() -> None:
     assert properties.asr.params.sentence_timestamps == "false"
     assert properties.asr.params.eou_timeout_ms == 480
     assert properties.tts is not None and properties.tts.vendor == "smallestai"
-
-
-def test_speko_providers_are_registered_as_global_only() -> None:
-    assert GLOBAL_VENDOR_NAMESPACE.asr["speko"] is GlobalSTTVendors.speko is SpekoSTT
-    assert GLOBAL_VENDOR_NAMESPACE.tts["speko"] is GlobalTTSVendors.speko is SpekoTTS
-    assert GLOBAL_VENDOR_NAMESPACE.llm["speko"] is GlobalLLMVendors.speko is SpekoLLM
-    assert "speko" in GLOBAL_ASR_VENDORS
-    assert "speko" in GLOBAL_TTS_VENDORS
-    assert "speko" in GLOBAL_LLM_VENDORS
-    assert SpekoSTT in get_args(GlobalSTT)
-    assert SpekoTTS in get_args(GlobalTTS)
-    assert SpekoLLM in get_args(GlobalLLM)
-
-    assert "speko" not in CN_ASR_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.asr
-    assert "speko" not in CN_TTS_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.tts
-    assert "speko" not in CN_LLM_VENDORS and "speko" not in CN_VENDOR_NAMESPACE.llm
-    assert not hasattr(CNSTTVendors, "speko") and SpekoSTT not in get_args(CNSTT)
-    assert not hasattr(CNTTSVendors, "speko") and SpekoTTS not in get_args(CNTTS)
-    assert not hasattr(CNLLMVendors, "speko") and SpekoLLM not in get_args(CNLLM)
-
-
-def test_speech_vendor_regional_catalogs_and_type_unions() -> None:
-    assert CN_VENDOR_NAMESPACE.tts["minimax_duplex"] is CNTTSVendors.minimax_duplex is MiniMaxDuplexTTS
-    assert CN_VENDOR_NAMESPACE.asr["stepfun"] is CNSTTVendors.stepfun is StepFunSTT
-    assert GLOBAL_VENDOR_NAMESPACE.tts["soniox"] is GlobalTTSVendors.soniox is SonioxTTS
-    assert "minimax_duplex" in CN_TTS_VENDORS
-    assert "minimax_duplex" not in GLOBAL_TTS_VENDORS
-    assert "minimax_duplex" not in GLOBAL_VENDOR_NAMESPACE.tts
-    assert "stepfun" in CN_ASR_VENDORS
-    assert MiniMaxDuplexTTS in get_args(CNTTS)
-    assert MiniMaxDuplexTTS not in get_args(GlobalTTS)
-    assert StepFunSTT in get_args(CNSTT)
-    assert SonioxTTS in get_args(GlobalTTS)
-
-
-def test_fish_audio_realtime_is_global_mllm_vendor() -> None:
-    from agora_agent import FishAudioRealtime
-    from agora_agent.agentkit.vendors.namespaces import GlobalMLLMVendors
-
-    assert GLOBAL_VENDOR_NAMESPACE.mllm["fishaudio"] is FishAudioRealtime
-    assert GlobalMLLMVendors.fishaudio is FishAudioRealtime
-    agent = Agent(client=_client(Area.US)).with_mllm(FishAudioRealtime(api_key="fish-key", voice="v"))
-    assert agent.__class__.__name__ == "GlobalAgent"
-    assert agent.mllm is not None and agent.mllm["vendor"] == "openai"
-
-
-def test_gemini_live_duplex_is_global_mllm_vendor() -> None:
-    from typing import get_args
-
-    from agora_agent import GeminiLiveDuplex
-    from agora_agent.agentkit.regional_agent import GlobalMLLM
-
-    assert GeminiLiveDuplex in get_args(GlobalMLLM)
-    agent = Agent(client=_client(Area.US)).with_mllm(GeminiLiveDuplex(api_key="k"))
-    assert agent.mllm is not None and agent.mllm["vendor"] == "gemini_duplex"
-
-
-def test_soniox_omnio_is_global_mllm_vendor() -> None:
-    from agora_agent import SonioxOmnio
-    from agora_agent.agentkit.regional_agent import GlobalMLLM
-    from agora_agent.agentkit.vendors.namespaces import GlobalMLLMVendors
-
-    assert GLOBAL_VENDOR_NAMESPACE.mllm["soniox"] is SonioxOmnio
-    assert GlobalMLLMVendors.soniox is SonioxOmnio
-    assert SonioxOmnio in get_args(GlobalMLLM)
-    agent = Agent(client=_client(Area.US)).with_mllm(SonioxOmnio(api_key="soniox-key"))
-    assert agent.__class__.__name__ == "GlobalAgent"
-    assert agent.mllm is not None and agent.mllm["vendor"] == "soniox"

@@ -4,6 +4,47 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+- Add `interrupt_duration_ms` (120–1200, default 160) and `prefix_padding_ms` (0–5000, default 800) to semantic start-of-speech detection (`pipeline.turn_detection.start_of_speech` with `type: "semantic"`), matching the 20261127 API preview release. The shared `openapi.json`/`openapi.yaml`, the packaged snapshot and the generated `SemanticTurnStart` / `AgentRequest_SemanticTurnStart` TypedDicts now include both fields, and they are validated locally before any request, as for VAD. AgentKit `with_turn_detection` maps them from either `semantic_config` or the flat v3 shape. The SDK injects no defaults.
+
+- Fix AgentKit turn-detection mapping rejecting `end_of_speech.max_wait_ms: -1` (wait with no timeout), which the API accepts. The 500 ms minimum now applies only to `end_of_speech` and skips `-1`; previously it also ran on `start_of_speech` and reported the error under `end_of_speech`.
+
+## [v3.0.0-alpha.4] — 2026-11-06
+
+- Add `generate_client_token` for front-end token routes. It grants RTC and RTM only, with no ConvoAI service, so client tokens cannot authenticate ConvoAI REST calls. It accepts a numeric UID or a string user account.
+- Add a structured v3 error taxonomy shared with the Go and TypeScript SDKs. Every error raised by `client.v3.*` and the AgentKit stored-agent, session and number helpers now derives from `AgoraV3Error` and is exactly one of `V3ValidationError` (input rejected before any request; also `ValueError`), `V3ConfigurationError` (invalid origin, client headers or authentication setup; also `ValueError`), `V3ConnectionError` (also `ConnectionError`) with subtype `V3TimeoutError` (also `TimeoutError`), or `V3ApiError` (non-2xx responses and 2xx responses that violate the API contract; also `ApiError`). `V3ApiError` adds `raw_body`, `detail`, `reason`, `request_id` (`Agora-Request-Id`) and `violation`. `PreconditionFailedError` now subclasses `V3ApiError` and keeps `latest()`; `UnsupportedFieldError`, `SecretRefNotSupportedError` and `NumberNotFoundError` (still a `LookupError`) now subclass `V3ValidationError`. All are exported from `agora_agent.v3` and the package root. v2 and generated (non-v3) error behavior is unchanged.
+  - **Migration:** `except ValueError`, `except ApiError` and `except PreconditionFailedError` keep working. Network failures and timeouts on v3 operations no longer leak raw `httpx` exceptions: replace `except httpx.TransportError` / `httpx.TimeoutException` with `except V3ConnectionError` / `V3TimeoutError` (the original `httpx` exception is `error.__cause__`). `str()` of a v3 HTTP error is now `v3 request failed with status <code>: <reason>: <detail> (request ID: <id>)` instead of the generated `headers: ..., status_code: ..., body: ...` dump; read `.status_code`, `.body`, `.reason`, `.detail` and `.request_id` instead of parsing the message. 2xx responses the SDK cannot use now raise `V3ApiError` with the real 2xx status and `.violation` set: a missing or repeated pagination cursor and a missing `ETag` before a guarded update (previously `ValueError`), a session start response without `agent_session_id` (previously `RuntimeError`), and a non-empty 2xx body that is not valid JSON (previously returned as the raw text); catch `V3ApiError` or `AgoraV3Error` instead.
+- Treat a blank or whitespace-only `V3Options.base_url` or `AGORA_AGENTS_V3_BASE_URL` value as unset instead of raising an origin error, and ignore surrounding whitespace. This matches the Go and TypeScript SDKs.
+
+## [v3.0.0-alpha.3] — 2026-10-30
+
+- Support Basic REST authentication with `customer_id`/`customer_secret` alongside Token007 authentication in synchronous and asynchronous clients. Optional App Certificate signing remains available for RTC transport tokens.
+
+- Include the ConvoAI service in SDK-generated authorization tokens by integrating the latest production token builder fix. Regression tests verify service grants, signatures and sync/async Platform session request headers.
+- Preserve ASR provider language parameters for AssemblyAI, Google, Microsoft, Sarvam and Speechmatics, alongside the interaction language.
+- Default Sarvam TTS to `bulbul:v3`, preserving explicit model overrides.
+- Reject malformed App ID/certificate values, including whitespace.
+
+## [v3.0.0-alpha.2] — 2026-10-29
+
+- Correct Platform provider IDs, Gemini and Bedrock credentials, ASR language/keywords/endpoints, and HeyGen mapping. Managed OpenAI model availability is validated by the service.
+- Add explicit ephemeral-session and outbound-call helpers, full inbound call policies, RTC token generation for fixed numeric UIDs, Azure resource names, optional session analysis and secret-key metadata.
+- Fix Pydantic import configuration warnings and document Windows source checkout requirements.
+- Preserve Gemini credentials during endpoint normalization and capture RTC signing identity per session. Retain generated RTC tokens across failed-start retries, refresh them for new unkeyed session lifecycles, and leave unsupported UIDs to server provisioning.
+
+## [v3.0.0-alpha.1] — 2026-10-28
+
+- Shared root OpenAPI JSON/YAML, local reproducible wire generator, sync/async/raw session PATCH, and cascaded-only preview contracts.
+- Realtime/MLLM configurations and runtime updates are rejected by preview APIs before network access; existing inline MLLM sessions remain supported.
+- BYOK `credential.fields` preserves vendor credential names; saved writes require explicit secret references, ephemeral sessions permit inline values.
+- Optional RTC UID, inbound/voicemail end-call policies, SIP IPv4 allowlists, campaign create retention, 50,000-contact / 10 MiB limits. Removed campaign retry fields are rejected.
+- Six idempotent POST operations use optional 1–256 visible ASCII keys, 24-hour replay and replay response headers. No automatic write retries or region availability gates.
+
+### Preview rollout
+
+The current stored-agent, session and campaign preview rollout is available in the US only (PM confirmation, 2026-10-27). Availability may expand as rollout progresses.
+
 ## [v2.21.0] — 2026-12-17
 
 ### Added

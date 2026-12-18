@@ -78,6 +78,6 @@ def test_preview_gemini_imports_alias_production_objects():
 
     assert PreviewGeminiLive is GeminiLive
     assert PreviewGeminiLiveModels is GeminiLiveModels
-    vendor = PreviewGeminiLive(api_key="test-key", greeting_message="Hello")
+    vendor = PreviewGeminiLive(api_key="test-key")
     assert build_gemini_preview_config(vendor) == vendor.to_config()
-    assert vendor.to_config()["greeting_message"] == "Hello"
+    assert "greeting_message" not in vendor.to_config()

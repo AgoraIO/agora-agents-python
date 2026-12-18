@@ -41,7 +41,11 @@ This is the primary developer-facing API. It provides:
 
 ### Fern-Generated Layer
 
-The auto-generated core provides typed HTTP methods for every Agora API endpoint. You rarely need this directly, but it is accessible via `session.raw` for advanced use cases or new endpoints that the agentkit layer does not yet cover.
+The auto-generated core provides typed HTTP methods for the existing v2 API endpoints. You rarely need this directly, but it is accessible via `session.raw` for advanced use cases or new endpoints that the agentkit layer does not yet cover.
+
+### v3 Preview Adapter
+
+Use `client.agents` for saved configurations and `client.sessions` for runs. The same client exposes `client.secrets`, `client.numbers` and `client.campaigns`.
 
 ## Sync vs. Async
 
@@ -51,6 +55,7 @@ The SDK provides two parallel client hierarchies:
 |---|---|---|
 | `Agora` | `AsyncAgora` | `httpx.Client` / `httpx.AsyncClient` |
 | `AgentSession` | `AsyncAgentSession` | Blocking calls / Coroutines |
+| `SavedAgent` (preview) | `AsyncSavedAgent` (preview) | Stored configuration and number assignment calls |
 
 ### When to Use Each
 

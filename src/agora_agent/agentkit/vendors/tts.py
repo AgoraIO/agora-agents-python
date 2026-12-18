@@ -413,8 +413,8 @@ class GradiumTTSOptions(BaseModel):
         default=None,
         description=(
             "Two-voice speakers, sent in order as params.speakers. Each reply starts with the first "
-            "speaker; a {Name} tag in the LLM output switches voice until the next tag. Sessions "
-            "that set speakers use the preview endpoint"
+            "speaker; a {Name} tag in the LLM output switches voice until the next tag. Confirm "
+            "multi-speaker access on the configured gateway."
         ),
     )
     sample_rate: Optional[int] = Field(default=None, description="Audio sample rate in Hz")
@@ -704,7 +704,7 @@ class SarvamTTSOptions(BaseModel):
         default=None,
         description="Normalize English words and numeric entities before synthesis",
     )
-    model: Optional[str] = Field(default=None, description="Sarvam TTS model")
+    model: Optional[str] = Field(default=None, description="Sarvam TTS model; defaults to bulbul:v3 when omitted")
     sample_rate: Optional[int] = Field(
         default=None,
         gt=0,
@@ -758,6 +758,7 @@ class SarvamTTS(SarvamTTSOptions, BaseTTS):
             params["enable_preprocessing"] = self.enable_preprocessing
         if self.model is not None:
             params["model"] = self.model
+        params.setdefault("model", "bulbul:v3")
 
         result: Dict[str, Any] = {"vendor": "sarvam", "params": params}
         if self.skip_patterns is not None:

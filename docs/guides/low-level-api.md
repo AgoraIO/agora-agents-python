@@ -10,6 +10,8 @@ Use the `Agent` builder and `AgentSession` for conversational agent starts. That
 
 Generated clients are still available for API surface that AgentKit does not wrap yet, such as telephony and phone-number management.
 
+Use `client.agents` for saved configurations and `client.sessions` for runs. The same client exposes `client.secrets`, `client.numbers` and `client.campaigns`.
+
 ## Client setup
 
 ```python

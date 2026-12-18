@@ -16,15 +16,12 @@ def test_root_exports_match_agentkit_for_common_symbols() -> None:
         "MiniMaxCNTTS",
         "TencentSTT",
         "OpenAI",
-        "SpekoLLM",
-        "SpekoSTT",
-        "SpekoTTS",
         "SpatiusAvatar",
         "AgentPresets",
         "generate_rtc_token",
         "generate_client_token",
         "CredentialMode",
-        "DataChannel",
+        "AudioScenario",
     ):
         assert getattr(agora_agent, name) is getattr(agentkit, name)
 

@@ -2,7 +2,6 @@ import json
 
 import httpx
 import pytest
-from pydantic import TypeAdapter, ValidationError
 
 from agora_agent import (
     Agent,
@@ -26,11 +25,8 @@ from agora_agent import (
     RimeTTS,
     SarvamTTS,
     SmallestAITTS,
-    SonioxTTS,
     TypecastTTS,
 )
-from agora_agent.cn import MiniMaxDuplexTTS
-from agora_agent.types.tts import Tts
 
 
 def test_smallest_ai_tts_serializes_generated_contract() -> None:
@@ -68,7 +64,9 @@ def test_tts_vendor_params_match_generated_core_shapes() -> None:
         "voice_name": "en-US-JennyNeural",
     }
 
-    assert AmazonTTS(access_key="access", secret_key="secret", region="us-east-1", voice_id="Joanna", engine="neural").to_config()["params"] == {
+    assert AmazonTTS(
+        access_key="access", secret_key="secret", region="us-east-1", voice_id="Joanna", engine="neural"
+    ).to_config()["params"] == {
         "aws_access_key_id": "access",
         "aws_secret_access_key": "secret",
         "region_name": "us-east-1",
@@ -76,13 +74,17 @@ def test_tts_vendor_params_match_generated_core_shapes() -> None:
         "engine": "neural",
     }
 
-    assert GoogleTTS(key="{}", voice_name="en-US-JennyNeural", language_code="en-US", sample_rate_hertz=24000).to_config()["params"] == {
+    assert GoogleTTS(
+        key="{}", voice_name="en-US-JennyNeural", language_code="en-US", sample_rate_hertz=24000
+    ).to_config()["params"] == {
         "credentials": "{}",
         "VoiceSelectionParams": {"name": "en-US-JennyNeural", "language_code": "en-US"},
         "AudioConfig": {"sample_rate_hertz": 24000},
     }
 
-    assert CartesiaTTS(api_key="cartesia-key", voice_id="voice", model_id="sonic-2", sample_rate=24000).to_config()["params"] == {
+    assert CartesiaTTS(api_key="cartesia-key", voice_id="voice", model_id="sonic-2", sample_rate=24000).to_config()[
+        "params"
+    ] == {
         "api_key": "cartesia-key",
         "model_id": "sonic-2",
         "voice": {"mode": "id", "id": "voice"},
@@ -101,14 +103,22 @@ def test_tts_vendor_params_match_generated_core_shapes() -> None:
         "backend": "speech-1.5",
     }
 
-    assert ElevenLabsTTS(key="eleven-key", model_id="eleven_flash_v2_5", voice_id="voice", base_url="wss://api.elevenlabs.io/v1").to_config()["params"] == {
+    assert ElevenLabsTTS(
+        key="eleven-key", model_id="eleven_flash_v2_5", voice_id="voice", base_url="wss://api.elevenlabs.io/v1"
+    ).to_config()["params"] == {
         "key": "eleven-key",
         "base_url": "wss://api.elevenlabs.io/v1",
         "model_id": "eleven_flash_v2_5",
         "voice_id": "voice",
     }
 
-    assert DeepgramTTS(api_key="deepgram-key", model="aura-2-thalia-en", base_url="wss://api.deepgram.com/v1/speak", sample_rate=24000, additional_params={"encoding": "linear16"}).to_config()["params"] == {
+    assert DeepgramTTS(
+        api_key="deepgram-key",
+        model="aura-2-thalia-en",
+        base_url="wss://api.deepgram.com/v1/speak",
+        sample_rate=24000,
+        additional_params={"encoding": "linear16"},
+    ).to_config()["params"] == {
         "api_key": "deepgram-key",
         "model": "aura-2-thalia-en",
         "base_url": "wss://api.deepgram.com/v1/speak",
@@ -144,7 +154,13 @@ def test_tts_vendor_params_match_generated_core_shapes() -> None:
         "speed": 1.1,
     }
 
-    assert OpenAITTS(api_key="openai-key", voice="coral", model="gpt-4o-mini-tts", base_url="https://api.openai.com/v1", instructions="speak clearly").to_config()["params"] == {
+    assert OpenAITTS(
+        api_key="openai-key",
+        voice="coral",
+        model="gpt-4o-mini-tts",
+        base_url="https://api.openai.com/v1",
+        instructions="speak clearly",
+    ).to_config()["params"] == {
         "voice": "coral",
         "api_key": "openai-key",
         "base_url": "https://api.openai.com/v1",
@@ -156,7 +172,9 @@ def test_tts_vendor_params_match_generated_core_shapes() -> None:
         "voice": "coral",
     }
 
-    assert MiniMaxTTS(key="minimax-key", group_id="group", model="speech-02-turbo", voice_id="voice").to_config()["params"] == {
+    assert MiniMaxTTS(key="minimax-key", group_id="group", model="speech-02-turbo", voice_id="voice").to_config()[
+        "params"
+    ] == {
         "model": "speech-02-turbo",
         "key": "minimax-key",
         "group_id": "group",
@@ -242,7 +260,10 @@ def test_tts_managed_mode_validation_matches_core_shapes() -> None:
     with pytest.raises(Exception, match="OpenAITTS requires api_key"):
         OpenAITTS(voice="coral", model="tts-1-hd")
 
-    with pytest.raises(Exception, match="MiniMaxTTS requires key unless using a supported Agora-managed model|MiniMaxTTS requires exactly one of voice_id or timber_weights"):
+    with pytest.raises(
+        Exception,
+        match="MiniMaxTTS requires key unless using a supported Agora-managed model|MiniMaxTTS requires exactly one of voice_id or timber_weights",
+    ):
         MiniMaxTTS(model="unsupported-model")
 
     with pytest.raises(Exception, match="MiniMaxTTS requires exactly one of voice_id or timber_weights"):
@@ -452,15 +473,14 @@ def _capture_start_request(tts) -> dict:
 
     def handle_request(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-id"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-id"})
 
     with httpx.Client(transport=httpx.MockTransport(handle_request)) as httpx_client:
         client = Agora(
             area=Area.US,
             app_id="0" * 32,
             app_certificate="1" * 32,
-            customer_id="customer-id",
-            customer_secret="customer-secret",
+            auth_token="test-token",
             httpx_client=httpx_client,
         )
         agent = (
@@ -486,8 +506,8 @@ def _capture_start_request(tts) -> dict:
     assert agent_id == "agent-id"
     assert len(requests) == 1
     assert requests[0].method == "POST"
-    assert requests[0].url.path == f"/api/conversational-ai-agent/v2/projects/{'0' * 32}/join"
-    return json.loads(requests[0].content)["properties"]["tts"]
+    assert requests[0].url.path == f"/conversational-ai/v1/projects/{'0' * 32}/sessions/ephemeral"
+    return json.loads(requests[0].content)["agent"]["pipeline"]["tts"]
 
 
 @pytest.mark.parametrize(
@@ -497,8 +517,8 @@ def _capture_start_request(tts) -> dict:
             TypecastTTS(api_key="typecast-key", voice_id="typecast-voice", model="nova-3"),
             {
                 "vendor": "typecast",
+                "credential": {"mode": "byok", "fields": {"api_key": "typecast-key"}},
                 "params": {
-                    "api_key": "typecast-key",
                     "voice_id": "typecast-voice",
                     "model": "nova-3",
                 },
@@ -514,9 +534,9 @@ def _capture_start_request(tts) -> dict:
             ),
             {
                 "vendor": "elevenlabs",
+                "credential": {"mode": "byok", "fields": {"key": "eleven-key"}},
+                "url": "wss://api.elevenlabs.io/v1",
                 "params": {
-                    "key": "eleven-key",
-                    "base_url": "wss://api.elevenlabs.io/v1",
                     "model_id": "eleven_flash_v2_5",
                     "voice_id": "eleven-voice",
                 },
@@ -527,8 +547,8 @@ def _capture_start_request(tts) -> dict:
             CartesiaTTS(api_key="cartesia-key", voice_id="cartesia-voice", model_id="sonic-2"),
             {
                 "vendor": "cartesia",
+                "credential": {"mode": "byok", "fields": {"api_key": "cartesia-key"}},
                 "params": {
-                    "api_key": "cartesia-key",
                     "model_id": "sonic-2",
                     "voice": {"mode": "id", "id": "cartesia-voice"},
                 },
@@ -545,8 +565,8 @@ def _capture_start_request(tts) -> dict:
             ),
             {
                 "vendor": "gradium",
+                "credential": {"mode": "byok", "fields": {"api_key": "gradium-key"}},
                 "params": {
-                    "api_key": "gradium-key",
                     "model_name": "default",
                     "voice_id": "gradium-voice",
                     "sample_rate": 16000,
@@ -564,8 +584,8 @@ def _capture_start_request(tts) -> dict:
             ),
             {
                 "vendor": "google",
+                "credential": {"mode": "byok", "fields": {"credentials": "{}"}},
                 "params": {
-                    "credentials": "{}",
                     "VoiceSelectionParams": {
                         "name": "en-US-JennyNeural",
                         "language_code": "en-US",
@@ -579,8 +599,8 @@ def _capture_start_request(tts) -> dict:
             RimeTTS(key="rime-key", speaker="speaker", model_id="mist"),
             {
                 "vendor": "rime",
+                "credential": {"mode": "byok", "fields": {"api_key": "rime-key"}},
                 "params": {
-                    "api_key": "rime-key",
                     "speaker": "speaker",
                     "modelId": "mist",
                 },
@@ -595,10 +615,9 @@ def _capture_start_request(tts) -> dict:
             ),
             {
                 "vendor": "rime",
-                "credential_mode": "managed",
+                "credential": {"mode": "managed"},
                 "params": {
                     "modelId": "mist",
-                    "base_url": "wss://users.rime.ai/ws",
                 },
             },
             id="managed-rime-applies-model-id-alias",
@@ -607,8 +626,8 @@ def _capture_start_request(tts) -> dict:
             MurfTTS(key="murf-key", voice_id="Ariana"),
             {
                 "vendor": "murf",
+                "credential": {"mode": "byok", "fields": {"api_key": "murf-key"}},
                 "params": {
-                    "api_key": "murf-key",
                     "voiceId": "Ariana",
                 },
             },
@@ -623,8 +642,8 @@ def _capture_start_request(tts) -> dict:
             ),
             {
                 "vendor": "mistral",
+                "credential": {"mode": "byok", "fields": {"api_key": "mistral-key"}},
                 "params": {
-                    "api_key": "mistral-key",
                     "model": "voxtral-mini-tts-2603",
                     "voice": "voice",
                     "speed": 1.1,
@@ -636,92 +655,3 @@ def _capture_start_request(tts) -> dict:
 )
 def test_tts_http_request_preserves_vendor_specific_wire_keys(tts, expected_tts: dict) -> None:
     assert _capture_start_request(tts) == expected_tts
-
-def test_minimax_duplex_full_config_matches_generated_schema() -> None:
-    extra = {"key": "overridden", "continuous_sound": True, "future_param": "kept"}
-    tts = MiniMaxDuplexTTS(
-        key="mm-key", model="speech-2.8-turbo", voice_id="female-shaonv",
-        url="wss://api.minimax.cn/ws/v1/t2a_v2_bidi",
-        speed=1.2, vol=0, pitch=0, emotion="happy", latex_read=False,
-        sample_rate=24000, audio_format="pcm", channels=1,
-        pronunciation_dict={"tone": ["测试/(ce4)(shi4)"]},
-        voice_modify={"pitch": 0, "intensity": 0, "timbre": 0, "sound_effects": "spacious_echo"},
-        language_boost="Chinese", text_normalization_mode="basic",
-        subtitle_enable=False, subtitle_type="word", continuous_sound=False,
-        session_id="session-1", skip_patterns=[], additional_params=extra,
-    )
-    expected = {
-        "vendor": "minimax_duplex",
-        "params": {
-            "key": "mm-key", "model": "speech-2.8-turbo", "url": "wss://api.minimax.cn/ws/v1/t2a_v2_bidi",
-            "voice_setting": {"voice_id": "female-shaonv", "speed": 1.2, "vol": 0, "pitch": 0, "emotion": "happy", "latex_read": False},
-            "audio_setting": {"sample_rate": 24000, "format": "pcm", "channels": 1},
-            "pronunciation_dict": {"tone": ["测试/(ce4)(shi4)"]},
-            "voice_modify": {"pitch": 0, "intensity": 0, "timbre": 0, "sound_effects": "spacious_echo"},
-            "language_boost": "Chinese", "text_normalization_mode": "basic",
-            "subtitle_enable": False, "subtitle_type": "word", "continuous_sound": False,
-            "session_id": "session-1", "future_param": "kept",
-        },
-        "skip_patterns": [],
-    }
-    assert tts.to_config() == expected
-    adapter: TypeAdapter[Tts] = TypeAdapter(Tts)
-    assert adapter.validate_python(expected).model_dump(exclude_none=True) == expected
-    assert tts.resolved_sample_rate == 24000
-    assert extra == {"key": "overridden", "continuous_sound": True, "future_param": "kept"}
-
-
-def test_minimax_duplex_minimal_config_omits_optional_fields() -> None:
-    assert MiniMaxDuplexTTS(key="k", model="m", voice_id="v").to_config() == {
-        "vendor": "minimax_duplex", "params": {"key": "k", "model": "m", "voice_setting": {"voice_id": "v"}},
-    }
-
-
-def test_soniox_all_options_and_parameter_precedence() -> None:
-    tts = SonioxTTS(
-        api_key="k", base_url="wss://tts.soniox.com", model="model", language="en", voice="voice",
-        sample_rate=24000, speed=0.7, reduce_silence=False, return_timestamps=False,
-        client_reference_id="ref", dump=False, skip_patterns=[1],
-        additional_params={"api_key": "overridden", "reduce_silence": True, "future_param": 42},
-    )
-    expected = {
-        "vendor": "soniox",
-        "params": {
-            "api_key": "k", "base_url": "wss://tts.soniox.com", "model": "model", "language": "en", "voice": "voice",
-            "sample_rate": 24000, "speed": 0.7, "reduce_silence": False, "return_timestamps": False,
-            "client_reference_id": "ref", "dump": False, "future_param": 42,
-        },
-        "skip_patterns": [1],
-    }
-    assert tts.to_config() == expected
-    adapter: TypeAdapter[Tts] = TypeAdapter(Tts)
-    assert adapter.validate_python(expected).model_dump(exclude_none=True) == expected
-    assert tts.resolved_sample_rate == 24000
-
-
-def test_soniox_minimal_config_omits_optional_fields() -> None:
-    assert SonioxTTS(api_key="k").to_config() == {"vendor": "soniox", "params": {"api_key": "k"}}
-
-
-@pytest.mark.parametrize("field", ["key", "model", "voice_id"])
-def test_minimax_duplex_requires_key_model_and_voice(field: str) -> None:
-    options = {"key": "k", "model": "m", "voice_id": "v"}
-    options[field] = ""
-    with pytest.raises(ValidationError):
-        MiniMaxDuplexTTS(**options)
-    del options[field]
-    with pytest.raises(ValidationError):
-        MiniMaxDuplexTTS(**options)
-
-
-def test_soniox_requires_api_key() -> None:
-    with pytest.raises(ValidationError):
-        SonioxTTS(api_key="")
-    with pytest.raises(ValidationError):
-        SonioxTTS.model_validate({})
-
-
-@pytest.mark.parametrize("speed", [0.6, 1.4, float("nan")])
-def test_soniox_rejects_invalid_speed(speed: float) -> None:
-    with pytest.raises(ValidationError):
-        SonioxTTS(api_key="k", speed=speed)

@@ -1,7 +1,6 @@
 from test_helpers import test_client
 
 from agora_agent import (
-    AdvancedFeatures,
     Agent,
     LlmToolConfig,
     LlmToolFunctionConfig,
@@ -36,7 +35,7 @@ def _typed_tool() -> LlmToolConfig:
     )
 
 
-def test_global_llm_tools_use_dict_shape_and_require_explicit_enablement() -> None:
+def test_global_llm_tools_use_dict_shape_without_a_feature_flag() -> None:
     tool = _tool()
     vendor = OpenAI(
         api_key="openai-key",
@@ -47,13 +46,7 @@ def test_global_llm_tools_use_dict_shape_and_require_explicit_enablement() -> No
 
     assert vendor.to_config()["tools"] == [tool]
     agent = Agent(test_client()).with_llm(vendor)
-    assert agent.advanced_features is None
-    enabled_agent = agent.with_tools()
-    assert enabled_agent.advanced_features is not None
-    assert enabled_agent.advanced_features.enable_tools is True
-    disabled_agent = agent.with_tools(False)
-    assert disabled_agent.advanced_features is not None
-    assert disabled_agent.advanced_features.enable_tools is False
+    assert not hasattr(agent, "with_tools")
 
 
 def test_cn_llm_uses_the_same_tools_shape_as_global_llm() -> None:
@@ -86,16 +79,6 @@ def test_global_and_cn_llms_accept_exported_typed_tools() -> None:
 
     assert global_config["tools"] == expected
     assert cn_config["tools"] == expected
-
-
-def test_with_tools_preserves_other_advanced_features() -> None:
-    agent = Agent(
-        test_client(), advanced_features=AdvancedFeatures(enable_sal=True)
-    ).with_tools()
-
-    assert agent.advanced_features is not None
-    assert agent.advanced_features.enable_sal is True
-    assert agent.advanced_features.enable_tools is True
 
 
 def test_typed_mcp_server_is_supported_by_llm() -> None:

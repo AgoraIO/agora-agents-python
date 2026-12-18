@@ -17,18 +17,7 @@ from .llm import (
     SpekoLLM,
     VertexAILLM,
 )
-from .mllm import (
-    AzureOpenAIRealtime,
-    FishAudioRealtime,
-    GeminiLive,
-    GeminiLiveDuplex,
-    OpenAIGPTLive,
-    OpenAIRealtime,
-    SonioxOmnio,
-    RimePrism,
-    VertexAI,
-    XaiGrok,
-)
+from .mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
 from .stt import (
     ElevenLabsSTT,
     FishAudioSTT,
@@ -122,13 +111,9 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
     },
     mllm={
         "openai": OpenAIRealtime,
-        "fishaudio": FishAudioRealtime,
-        "soniox": SonioxOmnio,
-        "rime": RimePrism,
         "openai_gpt_live": OpenAIGPTLive,
         "azure": AzureOpenAIRealtime,
         "gemini": GeminiLive,
-        "gemini_duplex": GeminiLiveDuplex,
         "vertexai": VertexAI,
         "xai": XaiGrok,
     },
@@ -166,9 +151,9 @@ GLOBAL_VENDOR_NAMESPACE = VendorNamespace(
 
 CN_VENDOR_NAMESPACE = VendorNamespace(
     asr={
-        "qwen": cn_vendors.QwenSTT,
         "fengming": cn_vendors.FengmingSTT,
         "stepfun": cn_vendors.StepFunSTT,
+        "qwen": cn_vendors.QwenSTT,
         "tencent": cn_vendors.TencentSTT,
         "microsoft": cn_vendors.MicrosoftSTT,
         "xfyun": cn_vendors.XfyunSTT,

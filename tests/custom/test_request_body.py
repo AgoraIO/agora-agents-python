@@ -3,14 +3,13 @@ test_request_body.py — Integration-level tests for request body shape.
 
 Covers:
   Scenario 1  — BYOK pipeline (full properties shape)
-  Scenario 2  — Preset-backed pipeline (managed vendors, field-stripping)
+  Scenario 2  — Managed pipeline (managed vendors, field-stripping)
   Scenario 3  — LLM config fields win over agent-level convenience fields
   Scenario 4  — VertexAILLM URL construction
   Scenario 5  — OpenAISTT params (5a model, 5b prompt, 5c language, 5d defaults)
   Scenario 6  — Mixed preset + BYOK (6a ASR preset + BYOK LLM/TTS, 6b TTS preset + BYOK LLM/ASR)
-  Scenario 7  — Pipeline ID (7b shape with BYOK LLM, 7c empty properties)
-  Scenario 8  — MLLM mode (8a start call, 8b/8c agent-level greeting wins/vendor wins)
-  Scenario 9  — MLLM enable flag (advanced_features.enable_mllm, never mllm.enable)
+  Scenario 7  — Reject unsupported pipeline IDs
+  Scenario 8  — MLLM mode (8a start call, 8b/8c agent greetings)
   BYOK vendor coverage matrix (all STT, LLM, TTS vendors)
   Preset coverage matrix (all inferred presets)
 """
@@ -19,16 +18,14 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
-from typing import Any, Dict, List, Type, Union
 
 import httpx
 import pytest
 from pydantic import ValidationError
-from test_helpers import test_client
+from test_helpers import start_async_session, start_session, test_client
 
 from agora_agent import (
     Agent,
-    AgentClient,
     Agora,
     AmazonBedrock,
     AmazonSTT,
@@ -46,17 +43,9 @@ from agora_agent import (
     DeepgramTTS,
     Dify,
     ElevenLabsTTS,
-    ElevenLabsSTT,
-    FishAudioSTT,
-    FillerWordsConfig,
-    FillerWordsContent,
-    FillerWordsContentGeneratedConfig,
-    FillerWordsGeneratedLlmProvider,
-    FillerWordsTrigger,
     FishAudioTTS,
     Gemini,
     GeminiLive,
-    GeminiSTT,
     GoogleSTT,
     GoogleTTS,
     Groq,
@@ -72,24 +61,14 @@ from agora_agent import (
     RimeTTS,
     SarvamSTT,
     SarvamTTS,
-    SpekoLLM,
-    SpekoSTT,
-    SpekoTTS,
     SpeechmaticsSTT,
     VertexAI,
     VertexAILLM,
     XaiGrok,
 )
 from agora_agent.agentkit import AgentSession
-from agora_agent.agentkit.debug import redact_secrets
-from agora_agent.agentkit.preview import PREVIEW_API_BASE_URL, PREVIEW_FEATURE_HEADER
 from agora_agent.agentkit.presets import resolve_session_presets
-from agora_agent.agentkit.vendors import GeminiLiveDuplex, GeminiLiveModels
-from agora_agent.agentkit.vendors.base import BaseMLLM
-from agora_agent.agents.types.start_agents_request_properties_advanced_features import (
-    StartAgentsRequestPropertiesAdvancedFeatures,
-)
-from agora_agent.cn import MiniMaxDuplexTTS, QwenOmni, QwenSTT, StepFunSTT
+from agora_agent.cn import QwenOmni
 from agora_agent.types.speechmatics_asr_params import SpeechmaticsAsrParams
 
 # ---------------------------------------------------------------------------
@@ -115,72 +94,6 @@ def dump_wire(value):
 
 
 # ---------------------------------------------------------------------------
-# Pattern 1: FakeAgentsClient — captures the full start() call
-# ---------------------------------------------------------------------------
-
-
-class StartResponse:
-    agent_id = "agent-id"
-
-
-class FakeAgentsClient:
-    def __init__(self):
-        self.calls = []
-
-    def start(self, appid, **kwargs):
-        self.calls.append({"appid": appid, **kwargs})
-        return StartResponse()
-
-
-class FakeAsyncAgentsClient:
-    def __init__(self):
-        self.calls = []
-
-    async def start(self, appid, **kwargs):
-        self.calls.append({"appid": appid, **kwargs})
-        return StartResponse()
-
-
-class FakeClient:
-    app_id = "appid"
-    app_certificate = None
-
-    def __init__(self, agents):
-        self.agents = agents
-
-
-def start_session(agent, **session_kwargs):
-    """Start agent session via FakeAgentsClient and return the captured call dict."""
-    agents = FakeAgentsClient()
-    client = FakeClient(agents)
-    agent = agent._clone()  # noqa: SLF001
-    agent._client = client  # noqa: SLF001
-    agent.create_session(
-        channel="channel",
-        token="test-token",
-        agent_uid="1",
-        remote_uids=["100"],
-        **session_kwargs,
-    ).start()
-    return agents.calls[0]
-
-
-async def start_async_session(agent, **session_kwargs):
-    """Start async agent session via FakeAsyncAgentsClient and return the captured call dict."""
-    agents = FakeAsyncAgentsClient()
-    client = FakeClient(agents)
-    agent = agent._clone()  # noqa: SLF001
-    agent._client = client  # noqa: SLF001
-    await agent.create_async_session(
-        channel="channel",
-        token="test-token",
-        agent_uid="1",
-        remote_uids=["100"],
-        **session_kwargs,
-    ).start()
-    return agents.calls[0]
-
-
 def full_agent_with_tts(tts):
     return (
         Agent(test_client())
@@ -287,9 +200,7 @@ def test_request_properties_validation_fallback_is_limited_to_preset_category() 
         )
 
 
-def test_request_properties_validation_fallback_allows_pipeline_partial_config() -> (
-    None
-):
+def test_request_properties_validation_fallback_allows_pipeline_partial_config() -> None:
     properties = invalid_google_tts_properties()
 
     request_properties = AgentSession._request_properties_for_start(  # noqa: SLF001
@@ -404,9 +315,7 @@ def test_session_start_properties_preserves_turn_detection_asr_language() -> Non
     assert props["turn_detection"] == {"language": "en-US"}
 
 
-def test_session_start_properties_turn_detection_overrides_stt_top_level_language() -> (
-    None
-):
+def test_session_start_properties_turn_detection_overrides_stt_top_level_language() -> None:
     agent = (
         Agent(test_client(), turn_detection={"language": "fr-FR"})
         .with_stt(SpeechmaticsSTT(api_key="stt-key", language="en"))
@@ -435,25 +344,23 @@ def test_session_start_properties_turn_detection_overrides_stt_top_level_languag
 
 
 # ===========================================================================
-# Scenario 2 — Preset-backed pipeline (full start request, field stripping)
+# Scenario 2 — Managed pipeline (full start request, field stripping)
 # ===========================================================================
 
 
-def test_managed_llm_and_tts_produce_preset_and_strip_fields() -> None:
-    """Managed OpenAI LLM + MiniMax TTS generate preset string and strip BYOK fields."""
+def test_managed_llm_and_tts_use_stage_credentials() -> None:
+    """Managed OpenAI LLM + MiniMax TTS use managed credentials."""
     agent = (
         Agent(test_client())
         .with_llm(OpenAI(model="gpt-4o-mini"))
-        .with_tts(
-            MiniMaxTTS(model="speech_2_8_turbo", voice_id="English_captivating_female1")
-        )
+        .with_tts(MiniMaxTTS(model="speech_2_8_turbo", voice_id="English_captivating_female1"))
     )
 
     call = start_session(agent)
-    assert "openai_gpt_4o_mini" in (call["preset"] or "")
-    assert "minimax_speech_2_8_turbo" in (call["preset"] or "")
+    assert call["agent"]["pipeline"]["llm"]["credential"] == {"mode": "managed"}
+    assert call["agent"]["pipeline"]["tts"]["credential"] == {"mode": "managed"}
 
-    properties = dump(call["properties"])
+    properties = call["agent"]["pipeline"]
     # api_key and url stripped for managed LLM
     assert "api_key" not in properties.get("llm", {})
     # vendor retained for TTS
@@ -467,8 +374,8 @@ def test_managed_llm_and_tts_produce_preset_and_strip_fields() -> None:
 # ===========================================================================
 
 
-def test_llm_config_greeting_wins_over_agent_level_greeting() -> None:
-    """When OpenAI vendor sets greeting_message it overrides agent.with_greeting()."""
+def test_agent_greeting_with_openai() -> None:
+    """Agent owns the OpenAI greeting."""
     agent = (
         Agent(test_client())
         .with_llm(
@@ -476,14 +383,13 @@ def test_llm_config_greeting_wins_over_agent_level_greeting() -> None:
                 api_key="openai-key",
                 base_url="https://api.openai.com/v1/chat/completions",
                 model="gpt-4o",
-                greeting_message="vendor greeting",
             )
         )
         .with_greeting("agent greeting")
     )
 
     props = build_properties(agent, allow_missing={"asr", "tts"})
-    assert props["llm"]["greeting_message"] == "vendor greeting"
+    assert props["llm"]["greeting_message"] == "agent greeting"
 
 
 # ===========================================================================
@@ -589,7 +495,7 @@ def test_openai_stt_5d_api_key_is_top_level_in_params() -> None:
 # ===========================================================================
 
 
-def test_6a_asr_preset_with_byok_llm_and_tts() -> None:
+def test_6a_managed_asr_with_byok_llm_and_tts() -> None:
     """6a: Managed Deepgram ASR preset + BYOK LLM + BYOK TTS."""
     agent = (
         Agent(test_client())
@@ -612,18 +518,14 @@ def test_6a_asr_preset_with_byok_llm_and_tts() -> None:
     )
 
     call = start_session(agent)
-    preset = call.get("preset") or ""
-    assert "deepgram_nova_3" in preset
-    # No LLM or TTS preset inferred
-    assert "openai_gpt" not in preset
-    assert "openai_tts" not in preset
+    assert "preset" not in call
 
-    properties = dump(call["properties"])
-    assert properties["llm"]["api_key"] == "openai-key"
+    properties = call["agent"]["pipeline"]
+    assert properties["llm"]["credential"]["fields"]["api_key"] == "openai-key"
     assert properties["tts"]["vendor"] == "elevenlabs"
 
 
-def test_6b_tts_preset_with_byok_llm_and_asr() -> None:
+def test_6b_managed_tts_with_byok_llm_and_asr() -> None:
     """6b: Managed OpenAITTS preset + BYOK LLM + BYOK Deepgram ASR."""
     agent = (
         Agent(test_client())
@@ -639,16 +541,14 @@ def test_6b_tts_preset_with_byok_llm_and_asr() -> None:
     )
 
     call = start_session(agent)
-    preset = call.get("preset") or ""
-    assert "openai_tts_1" in preset
-    assert "deepgram_nova_2" not in preset  # BYOK key present — no ASR preset inferred
+    assert "preset" not in call
 
-    properties = dump(call["properties"])
+    properties = call["agent"]["pipeline"]
     # BYOK ASR: key and model both retained (nothing stripped for BYOK path)
-    assert properties["asr"]["params"]["api_key"] == "dg-key"
-    assert properties["asr"]["params"]["model"] == "nova-2"
+    assert properties["asr"]["credential"]["fields"]["api_key"] == "dg-key"
+    assert properties["asr"]["model"] == "nova-2"
     # BYOK LLM key retained
-    assert properties["llm"]["api_key"] == "openai-key"
+    assert properties["llm"]["credential"]["fields"]["api_key"] == "openai-key"
     # TTS api_key stripped (managed)
     assert "api_key" not in properties["tts"].get("params", {})
 
@@ -668,24 +568,16 @@ def test_7b_pipeline_id_with_byok_llm_override() -> None:
         )
     )
 
-    call = start_session(agent)
-    assert call["pipeline_id"] == "studio-pipeline"
-    properties = dump(call["properties"])
-    assert properties["llm"]["api_key"] == "openai-key"
-    assert "asr" not in properties
-    assert "tts" not in properties
+    with pytest.raises(ValueError, match="pipeline_id"):
+        start_session(agent)
 
 
 def test_7c_pipeline_id_empty_properties_no_vendors() -> None:
     """7c: pipeline_id alone — no vendor keys in properties."""
     agent = Agent(test_client(), pipeline_id="studio-pipeline")
 
-    call = start_session(agent)
-    assert call["pipeline_id"] == "studio-pipeline"
-    properties = dump(call["properties"])
-    assert "asr" not in properties
-    assert "llm" not in properties
-    assert "tts" not in properties
+    with pytest.raises(ValueError, match="pipeline_id"):
+        start_session(agent)
 
 
 def test_7d_pipeline_id_with_byok_tts_only() -> None:
@@ -699,13 +591,8 @@ def test_7d_pipeline_id_with_byok_tts_only() -> None:
         )
     )
 
-    call = start_session(agent)
-    assert call["pipeline_id"] == "studio-pipeline"
-    properties = dump(call["properties"])
-    assert "asr" not in properties
-    assert "llm" not in properties
-    assert properties["tts"]["vendor"] == "elevenlabs"
-    assert properties["tts"]["params"]["key"] == "el-key"
+    with pytest.raises(ValueError, match="pipeline_id"):
+        start_session(agent)
 
 
 def test_7e_pipeline_id_with_byok_asr_and_tts() -> None:
@@ -723,12 +610,8 @@ def test_7e_pipeline_id_with_byok_asr_and_tts() -> None:
         )
     )
 
-    call = start_session(agent)
-    assert call["pipeline_id"] == "studio-pipeline"
-    properties = dump(call["properties"])
-    assert "llm" not in properties
-    assert properties["asr"]["vendor"] == "deepgram"
-    assert properties["tts"]["vendor"] == "elevenlabs"
+    with pytest.raises(ValueError, match="pipeline_id"):
+        start_session(agent)
 
 
 # ===========================================================================
@@ -739,48 +622,41 @@ def test_7e_pipeline_id_with_byok_asr_and_tts() -> None:
 def test_8a_mllm_start_call_has_correct_top_level_vendor() -> None:
     """8a: OpenAIRealtime MLLM session – start call contains mllm with vendor=openai."""
     agent = Agent(test_client()).with_mllm(
-        OpenAIRealtime(
-            api_key="realtime-key", model="gpt-4o-realtime-preview", voice="coral"
-        )
+        OpenAIRealtime(api_key="realtime-key", model="gpt-4o-realtime-preview", voice="coral")
     )
 
     call = start_session(agent)
-    properties = dump(call["properties"])
+    properties = call["agent"]["pipeline"]
     assert "mllm" in properties
     mllm = properties["mllm"]
     assert mllm["vendor"] == "openai"
-    assert mllm["api_key"] == "realtime-key"
-    assert mllm["params"]["model"] == "gpt-4o-realtime-preview"
+    assert mllm["credential"]["fields"]["api_key"] == "realtime-key"
+    assert mllm["model"] == "gpt-4o-realtime-preview"
     assert mllm["params"]["voice"] == "coral"
 
 
 def test_8b_agent_greeting_fills_mllm_when_vendor_omits_it() -> None:
     """8b: agent.with_greeting() fills mllm.greeting_message when vendor does not set it."""
-    agent = (
-        Agent(test_client())
-        .with_mllm(OpenAIRealtime(api_key="realtime-key"))
-        .with_greeting("hello from agent")
-    )
+    agent = Agent(test_client()).with_mllm(OpenAIRealtime(api_key="realtime-key")).with_greeting("hello from agent")
 
     props = build_properties(agent)
     assert props["mllm"]["greeting_message"] == "hello from agent"
 
 
-def test_8c_vendor_greeting_wins_over_agent_level_greeting_in_mllm() -> None:
-    """8c: Vendor-level greeting_message wins over agent.with_greeting() in MLLM mode."""
+def test_8c_agent_greeting_is_used_in_mllm() -> None:
+    """8c: Agent owns the MLLM greeting."""
     agent = (
         Agent(test_client())
         .with_mllm(
             OpenAIRealtime(
                 api_key="realtime-key",
-                greeting_message="vendor greeting",
             )
         )
         .with_greeting("agent greeting")
     )
 
     props = build_properties(agent)
-    assert props["mllm"]["greeting_message"] == "vendor greeting"
+    assert props["mllm"]["greeting_message"] == "agent greeting"
 
 
 # ===========================================================================
@@ -789,9 +665,7 @@ def test_8c_vendor_greeting_wins_over_agent_level_greeting_in_mllm() -> None:
 
 
 def test_byok_deepgram_stt_params() -> None:
-    agent = Agent(test_client()).with_stt(
-        DeepgramSTT(api_key="dg-key", model="nova-2", language="en")
-    )
+    agent = Agent(test_client()).with_stt(DeepgramSTT(api_key="dg-key", model="nova-2", language="en"))
     props = build_properties(agent, allow_missing={"llm", "tts"})
     assert props["asr"]["vendor"] == "deepgram"
     assert props["asr"]["params"]["api_key"] == "dg-key"
@@ -800,9 +674,7 @@ def test_byok_deepgram_stt_params() -> None:
 
 
 def test_byok_microsoft_stt_params() -> None:
-    agent = Agent(test_client()).with_stt(
-        MicrosoftSTT(key="ms-key", region="eastus", language="en-US")
-    )
+    agent = Agent(test_client()).with_stt(MicrosoftSTT(key="ms-key", region="eastus", language="en-US"))
     props = build_properties(agent, allow_missing={"llm", "tts"})
     assert props["asr"]["vendor"] == "microsoft"
     assert props["asr"]["params"]["key"] == "ms-key"
@@ -831,9 +703,7 @@ def test_byok_google_stt_params() -> None:
 
 def test_byok_amazon_stt_params() -> None:
     agent = Agent(test_client()).with_stt(
-        AmazonSTT(
-            access_key="ak", secret_key="sk", region="us-east-1", language="en-US"
-        )
+        AmazonSTT(access_key="ak", secret_key="sk", region="us-east-1", language="en-US")
     )
     props = build_properties(agent, allow_missing={"llm", "tts"})
     assert props["asr"]["vendor"] == "amazon"
@@ -956,7 +826,10 @@ def test_byok_gemini_llm_params() -> None:
     )
     props = build_properties(agent, allow_missing={"asr", "tts"})
     assert "api_key" not in props["llm"]
-    assert props["llm"]["url"] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse&key=gemini-key"
+    assert (
+        props["llm"]["url"]
+        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse&key=gemini-key"
+    )
     assert props["llm"]["style"] == "gemini"
     assert props["llm"]["params"]["model"] == "gemini-2.0-flash"
 
@@ -1040,9 +913,7 @@ def test_byok_elevenlabs_tts_params() -> None:
 
 
 def test_byok_microsoft_tts_params() -> None:
-    agent = Agent(test_client()).with_tts(
-        MicrosoftTTS(key="ms-key", region="eastus", voice_name="en-US-JennyNeural")
-    )
+    agent = Agent(test_client()).with_tts(MicrosoftTTS(key="ms-key", region="eastus", voice_name="en-US-JennyNeural"))
     props = build_properties(agent, allow_missing={"asr", "llm"})
     assert props["tts"]["vendor"] == "microsoft"
     assert props["tts"]["params"]["key"] == "ms-key"
@@ -1138,9 +1009,7 @@ def test_byok_rime_tts_params() -> None:
 
 
 def test_byok_fishaudio_tts_params() -> None:
-    agent = Agent(test_client()).with_tts(
-        FishAudioTTS(key="fish-key", reference_id="ref", backend="speech-1.5")
-    )
+    agent = Agent(test_client()).with_tts(FishAudioTTS(key="fish-key", reference_id="ref", backend="speech-1.5"))
     props = build_properties(agent, allow_missing={"asr", "llm"})
     assert props["tts"]["vendor"] == "fishaudio"
     assert props["tts"]["params"]["api_key"] == "fish-key"
@@ -1196,7 +1065,7 @@ def test_start_session_google_tts_preserves_wire_aliases() -> None:
     )
 
     call = start_session(agent)
-    properties = dump_wire(call["properties"])
+    properties = call["agent"]["pipeline"]
     params = properties["tts"]["params"]
 
     assert params["VoiceSelectionParams"]["name"] == "en-US-JennyNeural"
@@ -1207,12 +1076,10 @@ def test_start_session_google_tts_preserves_wire_aliases() -> None:
 
 
 def test_start_session_rime_tts_preserves_wire_aliases() -> None:
-    agent = full_agent_with_tts(
-        RimeTTS(key="rime-key", speaker="speaker", model_id="mist")
-    )
+    agent = full_agent_with_tts(RimeTTS(key="rime-key", speaker="speaker", model_id="mist"))
 
     call = start_session(agent)
-    properties = dump_wire(call["properties"])
+    properties = call["agent"]["pipeline"]
     params = properties["tts"]["params"]
 
     assert params["modelId"] == "mist"
@@ -1228,7 +1095,7 @@ def test_start_session_rime_tts_preserves_wire_aliases() -> None:
             ),
             {
                 "vendor": "cartesia",
-                "credential_mode": "managed",
+                "credential": {"mode": "managed"},
                 "params": {
                     "voice": {"mode": "id", "id": "voice"},
                     "model_id": "sonic-2",
@@ -1240,14 +1107,14 @@ def test_start_session_rime_tts_preserves_wire_aliases() -> None:
             FishAudioTTS(credential_mode=CredentialMode.MANAGED, reference_id="ref", backend="speech-1.5"),
             {
                 "vendor": "fishaudio",
-                "credential_mode": "managed",
+                "credential": {"mode": "managed"},
                 "params": {"reference_id": "ref", "backend": "speech-1.5"},
             },
         ),
     ],
 )
 def test_start_session_cartesia_fishaudio_managed_credentials(tts, expected) -> None:
-    properties = dump_wire(start_session(full_agent_with_tts(tts))["properties"])
+    properties = dump_wire(start_session(full_agent_with_tts(tts))["agent"]["pipeline"])
     assert properties["tts"] == expected
 
 
@@ -1261,12 +1128,11 @@ def test_start_session_rime_tts_managed_credentials() -> None:
     )
 
     call = start_session(agent)
-    properties = dump_wire(call["properties"])
+    properties = call["agent"]["pipeline"]
 
-    assert properties["tts"]["credential_mode"] == "managed"
+    assert properties["tts"]["credential"]["mode"] == "managed"
     assert properties["tts"]["params"] == {
         "modelId": "mist",
-        "base_url": "wss://users.rime.ai/ws",
     }
 
 
@@ -1274,7 +1140,7 @@ def test_start_session_murf_tts_preserves_wire_aliases() -> None:
     agent = full_agent_with_tts(MurfTTS(key="murf-key", voice_id="Ariana"))
 
     call = start_session(agent)
-    properties = dump_wire(call["properties"])
+    properties = call["agent"]["pipeline"]
     params = properties["tts"]["params"]
 
     assert params["voiceId"] == "Ariana"
@@ -1293,7 +1159,7 @@ async def test_async_start_session_google_tts_preserves_wire_aliases() -> None:
     )
 
     call = await start_async_session(agent)
-    properties = dump_wire(call["properties"])
+    properties = call["agent"]["pipeline"]
     params = properties["tts"]["params"]
 
     assert params["VoiceSelectionParams"]["name"] == "en-US-JennyNeural"
@@ -1303,21 +1169,20 @@ async def test_async_start_session_google_tts_preserves_wire_aliases() -> None:
     assert "audio_config" not in params
 
 
-def test_start_session_managed_minimax_tts_keeps_partial_preset_config() -> None:
+def test_start_session_managed_minimax_tts_keeps_model_and_voice() -> None:
     agent = (
         Agent(test_client())
         .with_llm(OpenAI(model="gpt-4o-mini"))
-        .with_tts(
-            MiniMaxTTS(model="speech_2_8_turbo", voice_id="English_captivating_female1")
-        )
+        .with_tts(MiniMaxTTS(model="speech_2_8_turbo", voice_id="English_captivating_female1"))
     )
 
     call = start_session(agent)
-    properties = dump_wire(call["properties"])
+    properties = call["agent"]["pipeline"]
 
-    assert "minimax_speech_2_8_turbo" in (call["preset"] or "")
+    assert call["agent"]["pipeline"]["tts"]["credential"] == {"mode": "managed"}
     assert properties["tts"]["vendor"] == "minimax"
     assert properties["tts"]["params"] == {
+        "model": "speech_2_8_turbo",
         "voice_setting": {"voice_id": "English_captivating_female1"},
     }
 
@@ -1329,9 +1194,7 @@ def test_start_session_managed_minimax_tts_keeps_partial_preset_config() -> None
 
 def test_byok_openai_realtime_mllm_params() -> None:
     agent = Agent(test_client()).with_mllm(
-        OpenAIRealtime(
-            api_key="realtime-key", model="gpt-4o-realtime-preview", voice="coral"
-        )
+        OpenAIRealtime(api_key="realtime-key", model="gpt-4o-realtime-preview", voice="coral")
     )
     props = build_properties(agent)
     assert props["mllm"]["vendor"] == "openai"
@@ -1342,34 +1205,32 @@ def test_byok_openai_realtime_mllm_params() -> None:
 
 
 def test_byok_azure_openai_realtime_mllm_params() -> None:
-    agent = Agent(test_client()).with_mllm(
-        AzureOpenAIRealtime(
-            url="AZURE_URL",
-            api_key="APIKEY",
-            messages=[
-                {"role": "user", "content": "can you please count to 3 after greeting。"}
-            ],
-            params={
-                "instructions": "You are a Conversational AI Agent, developed by Agora.",
-                "model": "gpt-realtime-2",
-                "voice": "alloy",
-            },
-            output_modalities=["audio"],
-            max_history=20,
-            greeting_message="Hey There Sir",
-            turn_detection={"mode": "server_vad"},
+    agent = (
+        Agent(test_client())
+        .with_messages([{"role": "user", "content": "can you please count to 3 after greeting。"}])
+        .with_mllm(
+            AzureOpenAIRealtime(
+                url="AZURE_URL",
+                api_key="APIKEY",
+                params={
+                    "instructions": "You are a Conversational AI Agent, developed by Agora.",
+                    "model": "gpt-realtime-2",
+                    "voice": "alloy",
+                },
+                output_modalities=["audio"],
+                max_history=20,
+                turn_detection={"mode": "server_vad"},
+            )
         )
     )
 
     props = build_properties(agent)
 
-    assert props["advanced_features"] == {"enable_mllm": True}
     assert props["mllm"] == {
+        "enable": True,
         "url": "AZURE_URL",
         "api_key": "APIKEY",
-        "messages": [
-            {"role": "user", "content": "can you please count to 3 after greeting。"}
-        ],
+        "messages": [{"role": "user", "content": "can you please count to 3 after greeting。"}],
         "params": {
             "instructions": "You are a Conversational AI Agent, developed by Agora.",
             "model": "gpt-realtime-2",
@@ -1377,7 +1238,6 @@ def test_byok_azure_openai_realtime_mllm_params() -> None:
         },
         "output_modalities": ["audio"],
         "max_history": 20,
-        "greeting_message": "Hey There Sir",
         "vendor": "azure",
         "turn_detection": {"mode": "server_vad"},
     }
@@ -1393,9 +1253,8 @@ def test_azure_openai_realtime_rejects_input_modalities() -> None:
         )
 
 
-def test_azure_mllm_requires_turn_detection_and_qwen_mllm_requires_url() -> None:
-    with pytest.raises(ValidationError):
-        AzureOpenAIRealtime(url="AZURE_URL", api_key="APIKEY")  # type: ignore[call-arg]
+def test_azure_mllm_has_optional_turn_detection_and_qwen_mllm_requires_url() -> None:
+    assert "turn_detection" not in AzureOpenAIRealtime(url="AZURE_URL", api_key="APIKEY").to_config()
 
     with pytest.raises(ValidationError):
         QwenOmni(  # type: ignore[call-arg]
@@ -1415,8 +1274,8 @@ def test_byok_qwen_omni_mllm_allows_omitting_turn_detection() -> None:
 
     props = build_properties(agent)
 
-    assert props["advanced_features"] == {"enable_mllm": True}
     assert props["mllm"] == {
+        "enable": True,
         "vendor": "qwen_omni",
         "url": "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
         "api_key": "xxxxxxxx",
@@ -1441,9 +1300,7 @@ def test_byok_qwen_omni_mllm_serializes_optional_turn_detection() -> None:
 
 
 def test_byok_gemini_live_mllm_params() -> None:
-    agent = Agent(test_client()).with_mllm(
-        GeminiLive(api_key="gemini-key", model="gemini-live-2.5-flash")
-    )
+    agent = Agent(test_client()).with_mllm(GeminiLive(api_key="gemini-key", model="gemini-live-2.5-flash"))
     props = build_properties(agent)
     assert props["mllm"]["vendor"] == "gemini"
     assert props["mllm"]["api_key"] == "gemini-key"
@@ -1514,9 +1371,7 @@ def test_preset_openai_gpt_4o_mini_inferred() -> None:
 
 
 def test_preset_openai_tts_1_inferred() -> None:
-    preset, properties = resolve_session_presets(
-        None, {"tts": OpenAITTS(voice="alloy").to_config()}
-    )
+    preset, properties = resolve_session_presets(None, {"tts": OpenAITTS(voice="alloy").to_config()})
     assert preset == "openai_tts_1"
     assert properties["tts"]["vendor"] == "openai"
 
@@ -1545,9 +1400,7 @@ def test_explicit_minimax_preset_strips_internal_hint() -> None:
     tts_config = MiniMaxTTS(model="speech_2_8_turbo", voice_id="voice").to_config()
     assert "_minimax_preset_model" in tts_config  # confirm the hint is set pre-strip
 
-    _, properties = resolve_session_presets(
-        "minimax_speech_2_8_turbo", {"tts": tts_config}
-    )
+    _, properties = resolve_session_presets("minimax_speech_2_8_turbo", {"tts": tts_config})
     assert "_minimax_preset_model" not in properties["tts"]
 
 
@@ -1556,7 +1409,7 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
 
     def record(request):
         requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1"})
 
     client = Agora(
         area=Area.US,
@@ -1565,400 +1418,21 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
         httpx_client=httpx.Client(transport=httpx.MockTransport(record)),
     )
     servers = [{"name": "lookup", "endpoint": "https://tools.example/mcp", "transport": "streamable_http"}]
-    silence = {"timeout_ms": 15000, "action": "think", "content": "Offer assistance"}
-    agent = (Agent(client)
-        .with_mllm(OpenAIGPTLive(api_key="test", prompt="Be brief", tool_enabled=True, mcp_servers=servers))
-        .with_turn_detection({"language": "en-US"})
-        .with_tools()
-        .with_parameters({"silence_config": silence}))
-    with pytest.warns(UserWarning, match="ignores agent-level turn_detection"):
-        agent.create_session(channel="test", agent_uid="1", remote_uids=["2"], token="token").start()
+    agent = (
+        Agent(client)
+        .with_instructions("Be brief")
+        .with_mllm(OpenAIGPTLive(api_key="test", tool_enabled=True, mcp_servers=servers))
+    )
+    agent.create_session(channel="test", agent_uid="1", remote_uids=["2"], token="token").start()
     request = requests[0]
     assert "agora-feature" not in request.headers
-    assert str(request.url).startswith("https://api-us-west-1.agora.io/")
-    props = json.loads(request.content)["properties"]
+    assert str(request.url).startswith("https://preview.ai.agora.io/conversational-ai/")
+    props = json.loads(request.content)["agent"]["pipeline"]
     assert props["mllm"]["mcp_servers"] == servers
     assert "llm" not in props
-    assert props["advanced_features"] == {"enable_tools": True, "enable_mllm": True}
-    assert props["parameters"]["silence_config"] == silence
-    assert props["mllm"]["params"]["prompt"] == "Be brief"
+    assert "prompt" not in props["mllm"]["params"]
     assert "alpha_selector" not in props["mllm"]["params"]
-    assert "enable" not in props["mllm"]
+    assert props["mode"] == "realtime"
     assert "turn_detection" not in props
     assert "mcp_servers" not in props["mllm"]["params"]
     assert "silence_config" not in props["mllm"]["params"]
-
-
-def test_generated_filler_words_context_limits_reach_request_properties() -> None:
-    filler_words = FillerWordsConfig(
-        enable=True,
-        trigger=FillerWordsTrigger(mode="fixed_time"),
-        content=FillerWordsContent(
-            mode="generated",
-            generated_config=FillerWordsContentGeneratedConfig(
-                llm_provider=FillerWordsGeneratedLlmProvider(
-                    url="https://example.com/chat/completions",
-                    api_key="key",
-                    model="gpt-4o-mini",
-                ),
-                prompt="Generate a brief acknowledgement.",
-                fallback_strategy="static",
-                context_message_limit=6,
-                history_character_limit=1200,
-            ),
-        ),
-    )
-
-    properties = Agent(test_client()).with_filler_words(filler_words).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["2"],
-        token="rtc-token",
-        allow_missing_vendor_categories={"asr", "llm", "tts"},
-    )
-
-    assert properties.filler_words is not None
-    content = properties.filler_words.content
-    assert content is not None
-    generated = content.generated_config
-    assert generated is not None
-    assert generated.context_message_limit == 6
-    assert generated.history_character_limit == 1200
-
-@pytest.mark.parametrize(
-    "provider,vendor,area",
-    [(ElevenLabsSTT, "elevenlabs", Area.US), (FishAudioSTT, "fishaudio", Area.US), (QwenSTT, "qwen", Area.CN)],
-)
-def test_asr_start_request_preserves_additional_params(
-    provider: Type[Union[ElevenLabsSTT, FishAudioSTT, QwenSTT]], vendor: str, area: Area,
-) -> None:
-    requests = []
-
-    def record(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
-
-    client = AgentClient(
-        area=area, app_id="0" * 32, app_certificate="1" * 32,
-        httpx_client=httpx.Client(transport=httpx.MockTransport(record)),
-    )
-    additional = {"api_key": "ignored", "enabled": False, "keywords": []}
-    stt = provider(api_key="asr-key", additional_params=additional)
-    agent = (
-        Agent(client, turn_detection={"language": "zh-CN"}).with_stt(stt)
-        .with_llm(OpenAI(model="gpt-4o-mini"))
-        .with_tts(ElevenLabsTTS(
-            key="tts-key", voice_id="voice", model_id="eleven_flash_v2_5", base_url="wss://api.elevenlabs.io/v1",
-        ))
-    )
-    props = agent.to_properties(
-        channel="room", token="rtc-token", agent_uid="1", remote_uids=["100"],
-    )
-    expected = {
-        "vendor": vendor, "language": "zh-CN",
-        "params": {"api_key": "asr-key", "enabled": False, "keywords": []},
-    }
-    assert props.model_dump(exclude_none=True)["asr"] == expected
-    agent.create_session(channel="room", token="rtc-token", agent_uid="1", remote_uids=["100"]).start()
-    assert len(requests) == 1
-    assert json.loads(requests[0].content)["properties"]["asr"] == expected
-    assert additional["api_key"] == "ignored"
-
-
-def test_speko_pipeline_sends_generated_join_payload() -> None:
-    requests: list[httpx.Request] = []
-
-    def record(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
-
-    with httpx.Client(transport=httpx.MockTransport(record)) as httpx_client:
-        client = AgentClient(
-            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=httpx_client,
-        )
-        agent = (
-            Agent(client, turn_detection={"language": "fr-FR"})
-            .with_stt(SpekoSTT(api_key="asr-key", additional_params={"api_key": "ignored", "flag": False}))
-            .with_llm(SpekoLLM(api_key="llm-key"))
-            .with_tts(
-                SpekoTTS(
-                    api_key="tts-key",
-                    sample_rate=24000,
-                    skip_patterns=[1],
-                    additional_params={"api_key": "ignored", "sample_rate": 8000},
-                )
-            )
-        )
-        agent.create_session(channel="room", token="rtc-token", agent_uid="1", remote_uids=["100"]).start()
-
-    assert len(requests) == 1
-    assert requests[0].method == "POST"
-    assert requests[0].url.path.endswith("/join")
-    props = json.loads(requests[0].content)["properties"]
-    assert props["asr"] == {
-        "vendor": "speko",
-        "language": "fr-FR",
-        "params": {"api_key": "asr-key", "flag": False},
-    }
-    assert props["tts"] == {
-        "vendor": "speko",
-        "params": {"api_key": "tts-key", "sample_rate": 24000},
-        "skip_patterns": [1],
-    }
-    assert props["llm"] == {
-        "vendor": "custom",
-        "style": "openai",
-        "url": "https://router.speko.dev/v1/chat/completions",
-        "api_key": "llm-key",
-        "input_modalities": ["text"],
-        "params": {"model": "auto", "reasoning_effort": "none"},
-    }
-
-
-def test_cn_agent_preserves_duplex_and_stepfun_in_generated_properties() -> None:
-    client = AgentClient(area=Area.CN, app_id="0" * 32, app_certificate="1" * 32)
-    tts = MiniMaxDuplexTTS(key="k", model="speech-2.8-turbo", voice_id="v", subtitle_enable=False)
-    props = (
-        Agent(client=client, turn_detection={"language": "zh-CN"})
-        .with_stt(StepFunSTT(api_key="step-key"))
-        .with_llm(OpenAI(model="gpt-4o-mini"))
-        .with_tts(tts)
-        .to_properties(channel="room", token="token", agent_uid="1", remote_uids=["100"])
-        .model_dump(exclude_none=True)
-    )
-    assert props["tts"] == tts.to_config()
-    assert props["asr"] == {"vendor": "stepfun", "params": {"api_key": "step-key"}, "language": "zh-CN"}
-    assert "minimax_speech_2_8_turbo" not in props.get("preset", [])
-
-
-# ---------------------------------------------------------------------------
-# Scenario 9 — MLLM enable flag
-#
-# MLLM is enabled through ``advanced_features.enable_mllm``, never ``mllm.enable``.
-# Live A/B tests showed that when ``mllm.enable`` is in the join body (alone or
-# together with ``advanced_features.enable_mllm``) RTM ``message.metrics`` never
-# arrive. Audio and transcripts are unaffected, so the SDK must never send it.
-# ---------------------------------------------------------------------------
-
-MLLM_API_KEY = "test-mllm-api-key"
-
-
-class _MllmRecorder(httpx.MockTransport):
-    def __init__(self) -> None:
-        self.requests: List[httpx.Request] = []
-        super().__init__(self._handle)
-
-    def _handle(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
-
-
-class _RawEnableMLLM(BaseMLLM):
-    """A custom vendor whose raw config still carries the old ``enable`` flag."""
-
-    def to_config(self) -> Dict[str, Any]:
-        return {"enable": True, "vendor": "openai", "api_key": MLLM_API_KEY, "params": {"model": "gpt-realtime"}}
-
-
-def _mllm_start(agent_factory, area: Area = Area.US, debug: bool = False) -> httpx.Request:
-    recorder = _MllmRecorder()
-    client = Agora(
-        area=area, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=httpx.Client(transport=recorder)
-    )
-    agent_factory(Agent(client=client)).create_session(
-        name="enable-fix", channel="enable-fix-channel", agent_uid="1", remote_uids=["100"], debug=debug
-    ).start()
-    assert len(recorder.requests) == 1
-    return recorder.requests[0]
-
-
-def _mllm_properties(request: httpx.Request) -> Dict[str, Any]:
-    return json.loads(request.content)["properties"]
-
-
-MLLM_ENABLE_VENDORS = {
-    "gemini-ga": lambda: GeminiLive(api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_38),
-    "gemini-ga-extended-thinking": lambda: GeminiLive(
-        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_38_EXTENDED_THINKING, thinking_level="low"
-    ),
-    "gemini-preview-4-live": lambda: GeminiLive(api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4),
-    "gemini-preview-4-live-thinking": lambda: GeminiLive(
-        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4, thinking_level="high"
-    ),
-    "gemini-preview-live-1": lambda: GeminiLive(
-        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_1, thinking_level="low"
-    ),
-    "gemini-live-duplex": lambda: GeminiLiveDuplex(api_key=MLLM_API_KEY),
-    "gemini-preview-4-live-translate": lambda: GeminiLive(
-        api_key=MLLM_API_KEY, model=GeminiLiveModels.LIVE_4_TRANSLATE, translate_to="es"
-    ),
-    "openai-realtime": lambda: OpenAIRealtime(api_key=MLLM_API_KEY),
-    "openai-gpt-live": lambda: OpenAIGPTLive(api_key=MLLM_API_KEY),
-    "azure-openai-realtime": lambda: AzureOpenAIRealtime(
-        url="wss://azure.example/realtime", api_key=MLLM_API_KEY, turn_detection={"mode": "server_vad"}
-    ),
-    "xai-grok": lambda: XaiGrok(api_key=MLLM_API_KEY),
-    "vertex-ai": lambda: VertexAI(
-        model="gemini-live", project_id="project", location="us-central1", adc_credentials_string="{}"
-    ),
-    "raw-config-with-enable": lambda: _RawEnableMLLM(),
-}
-
-
-@pytest.mark.parametrize("vendor", sorted(MLLM_ENABLE_VENDORS))
-def test_every_mllm_vendor_sends_enable_mllm_and_never_mllm_enable(vendor: str) -> None:
-    properties = _mllm_properties(_mllm_start(lambda agent: agent.with_mllm(MLLM_ENABLE_VENDORS[vendor]())))
-
-    assert properties["advanced_features"] == {"enable_mllm": True}
-    assert "enable" not in properties["mllm"]
-    for absent in ("asr", "llm", "tts"):
-        assert absent not in properties
-
-
-def test_cn_mllm_vendor_sends_enable_mllm_and_never_mllm_enable() -> None:
-    properties = _mllm_properties(
-        _mllm_start(lambda agent: agent.with_mllm(QwenOmni(api_key=MLLM_API_KEY, url="wss://qwen.example/realtime")), Area.CN)
-    )
-
-    assert properties["advanced_features"] == {"enable_mllm": True}
-    assert "enable" not in properties["mllm"]
-
-
-def test_raw_mllm_enable_is_dropped_from_builder_and_session_paths() -> None:
-    agent = Agent(client=Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE)).with_mllm(_RawEnableMLLM())
-    properties = agent.to_properties(channel="c", agent_uid="1", remote_uids=["100"], token="rtc-token")
-
-    assert properties.mllm is not None and properties.mllm.enable is None
-    assert properties.advanced_features is not None and properties.advanced_features.enable_mllm is True
-
-
-@pytest.mark.parametrize(
-    "features",
-    [
-        {"enable_rtm": True},
-        {"enable_rtm": True, "enable_mllm": False},
-        StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True),
-        StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True, enable_mllm=False),
-    ],
-    ids=["dict", "dict-with-false", "model", "model-with-false"],
-)
-def test_enable_mllm_merges_with_caller_advanced_features(features: Any) -> None:
-    properties = _mllm_properties(
-        _mllm_start(lambda agent: agent.with_advanced_features(features).with_mllm(OpenAIRealtime(api_key=MLLM_API_KEY)))
-    )
-
-    assert properties["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
-    assert properties["parameters"]["data_channel"] == "rtm"
-    assert "enable" not in properties["mllm"]
-
-
-def test_enable_mllm_merges_regardless_of_builder_order() -> None:
-    properties = _mllm_properties(
-        _mllm_start(
-            lambda agent: agent.with_mllm(GeminiLive(api_key=MLLM_API_KEY))
-            .with_advanced_features({"enable_rtm": True})
-            .with_tools()
-        )
-    )
-
-    assert properties["advanced_features"] == {"enable_rtm": True, "enable_tools": True, "enable_mllm": True}
-
-
-def test_builder_keeps_the_caller_advanced_features_unchanged() -> None:
-    agent = Agent(client=Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE))
-    features = StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True)
-    agent = agent.with_advanced_features(features).with_mllm(OpenAIRealtime(api_key=MLLM_API_KEY))
-
-    assert agent.advanced_features == StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True)
-    assert agent.mllm is not None and "enable" not in agent.mllm
-
-
-def _mllm_cascading(agent: Agent) -> Agent:
-    return (
-        agent.with_stt(GeminiSTT(api_key=MLLM_API_KEY, model="gemini-3.7-transcribe-live", language="en-US"))
-        .with_llm(Gemini(api_key=MLLM_API_KEY, model="gemini-2.0-flash"))
-        .with_tts(GoogleTTS(key=MLLM_API_KEY, voice_name="en-US-Chirp3-HD-Charon", language_code="en-US"))
-    )
-
-
-def test_mllm_cascading_path_never_gets_enable_mllm() -> None:
-    properties = _mllm_properties(_mllm_start(_mllm_cascading))
-
-    assert "advanced_features" not in properties
-    assert "mllm" not in properties
-    for present in ("asr", "llm", "tts"):
-        assert present in properties
-
-
-@pytest.mark.parametrize(
-    "features",
-    [
-        {"enable_rtm": True, "enable_mllm": True},
-        StartAgentsRequestPropertiesAdvancedFeatures(enable_rtm=True, enable_mllm=True),
-    ],
-    ids=["dict", "model"],
-)
-def test_mllm_cascading_path_keeps_caller_flags_and_drops_enable_mllm(features: Any) -> None:
-    properties = _mllm_properties(_mllm_start(lambda agent: _mllm_cascading(agent.with_advanced_features(features))))
-
-    assert properties["advanced_features"] == {"enable_rtm": True}
-    assert "mllm" not in properties
-
-
-def test_mllm_cascading_path_omits_advanced_features_left_empty() -> None:
-    properties = _mllm_properties(_mllm_start(lambda agent: _mllm_cascading(agent.with_advanced_features({"enable_mllm": True}))))
-
-    assert "advanced_features" not in properties
-
-
-@pytest.mark.parametrize(
-    "model",
-    [
-        GeminiLiveModels.LIVE_4,
-        GeminiLiveModels.LIVE_4_TRANSLATE,
-        GeminiLiveModels.LIVE_1,
-    ],
-)
-def test_preview_models_route_to_preview_with_the_ga_body_apart_from_model(model: str) -> None:
-    def factory(model_name: str):
-        return lambda agent: agent.with_advanced_features({"enable_rtm": True}).with_mllm(
-            GeminiLive(api_key=MLLM_API_KEY, model=model_name)
-        )
-
-    ga = _mllm_start(factory(GeminiLiveModels.LIVE_38))
-    preview = _mllm_start(factory(model))
-
-    assert str(preview.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-    assert preview.headers[PREVIEW_FEATURE_HEADER] == "gemini"
-    assert PREVIEW_FEATURE_HEADER not in ga.headers
-    assert not str(ga.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-
-    ga_body = json.loads(ga.content)
-    preview_body = json.loads(preview.content)
-    assert preview_body["properties"]["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
-    assert "enable" not in preview_body["properties"]["mllm"]
-    assert preview_body["properties"]["mllm"]["params"]["model"] == model
-    preview_body["properties"]["mllm"]["params"]["model"] = GeminiLiveModels.LIVE_38
-    for body in (ga_body, preview_body):
-        body["properties"].pop("token")
-    assert preview_body == ga_body
-
-
-def _mllm_debug_body(output: str) -> Dict[str, Any]:
-    prefix = "[Agora Debug] Request body: "
-    lines = [line for line in output.splitlines() if line.startswith(prefix)]
-    assert len(lines) == 1, output
-    return json.loads(lines[0][len(prefix) :])
-
-
-@pytest.mark.parametrize("vendor", ["gemini-ga", "gemini-preview-4-live", "openai-realtime", "raw-config-with-enable"])
-def test_debug_output_equals_the_wire_body(vendor: str, capsys: pytest.CaptureFixture[str]) -> None:
-    request = _mllm_start(
-        lambda agent: agent.with_advanced_features({"enable_rtm": True}).with_mllm(MLLM_ENABLE_VENDORS[vendor]()),
-        debug=True,
-    )
-    printed = _mllm_debug_body(capsys.readouterr().out)
-
-    assert printed == redact_secrets(json.loads(request.content))
-    assert printed["properties"]["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
-    assert "enable" not in printed["properties"]["mllm"]

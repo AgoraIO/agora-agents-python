@@ -14,18 +14,7 @@ from .llm import (
     SpekoLLM,
     VertexAILLM,
 )
-from .mllm import (
-    AzureOpenAIRealtime,
-    FishAudioRealtime,
-    GeminiLive,
-    GeminiLiveDuplex,
-    OpenAIGPTLive,
-    OpenAIRealtime,
-    SonioxOmnio,
-    RimePrism,
-    VertexAI,
-    XaiGrok,
-)
+from .mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
 from .stt import (
     ElevenLabsSTT,
     FishAudioSTT,
@@ -89,9 +78,9 @@ class GlobalSTTVendors:
 
 
 class CNSTTVendors:
-    qwen = cn_vendors.QwenSTT
-    stepfun = cn_vendors.StepFunSTT
     fengming = cn_vendors.FengmingSTT
+    stepfun = cn_vendors.StepFunSTT
+    qwen = cn_vendors.QwenSTT
     tencent = cn_vendors.TencentSTT
     microsoft = cn_vendors.MicrosoftSTT
     xfyun = cn_vendors.XfyunSTT
@@ -121,13 +110,9 @@ class CNLLMVendors:
 
 class GlobalMLLMVendors:
     openai = OpenAIRealtime
-    fishaudio = FishAudioRealtime
-    soniox = SonioxOmnio
-    rime = RimePrism
     openai_gpt_live = OpenAIGPTLive
     azure = AzureOpenAIRealtime
     gemini = GeminiLive
-    gemini_duplex = GeminiLiveDuplex
     vertexai = VertexAI
     xai = XaiGrok
 
@@ -161,8 +146,8 @@ class GlobalTTSVendors:
 
 
 class CNTTSVendors:
-    minimax_duplex = cn_vendors.MiniMaxDuplexTTS
     minimax = cn_vendors.MiniMaxTTS
+    minimax_duplex = cn_vendors.MiniMaxDuplexTTS
     tencent = cn_vendors.TencentTTS
     bytedance = cn_vendors.BytedanceTTS
     microsoft = cn_vendors.MicrosoftTTS

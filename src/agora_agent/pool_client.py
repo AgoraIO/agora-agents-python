@@ -2,24 +2,27 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import typing
 
 import httpx
 import typing_extensions
-
+from .agentkit.debug import redact_headers, redact_secrets, redact_url
 from .agentkit.regional_agent import RegionalAgent
 from .agentkit.vendors.region import AreaScope, area_to_scope
 from .client import Agora as BaseAgora
 from .client import AsyncAgora as BaseAsyncAgora
 from .core.api_error import ApiError
 from .core.domain import Area, Pool
-from .agentkit.debug import redact_headers, redact_secrets, redact_url
-from .agentkit.token import generate_convo_ai_token
+from .v3 import AsyncV3Client, V3Client, V3Options
+from .v3.campaigns import AsyncCampaignsClient, CampaignsClient
+from .v3.client import (
+    AgentsClient, AsyncAgentsClient, AsyncNumbersClient, AsyncSecretsClient,
+    AsyncSessionsClient, NumbersClient, SecretsClient, SessionsClient,
+)
 
-_AUTH_MODE = typing.Literal["app-credentials", "basic", "token"]
+_AUTH_MODE = typing.Literal["app-credentials", "token", "basic"]
 _DEBUG_LOGGER = logging.getLogger("agora_agent")
 _AreaT = typing.TypeVar("_AreaT", bound=Area)
 _GlobalArea = typing_extensions.Literal[Area.US, Area.EU, Area.AP]
@@ -107,10 +110,6 @@ def _create_debug_async_client(
     )
 
 
-def _basic_auth_header(customer_id: str, customer_secret: str) -> str:
-    encoded = base64.b64encode(f"{customer_id}:{customer_secret}".encode()).decode()
-    return f"Basic {encoded}"
-
 
 class Agora(BaseAgora, typing.Generic[_AreaT]):
     """
@@ -133,21 +132,17 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     app_certificate : str
         Your Agora App Certificate.
 
-    customer_id : typing.Optional[str]
-        Customer ID for Basic auth. When provided together with
-        ``customer_secret``, the client uses
-        ``Authorization: Basic base64(customer_id:customer_secret)``.
-        When omitted the client operates in *app-credentials* mode and
-        auto-generates a ConvoAI token per request.
-
-    customer_secret : typing.Optional[str]
-        Customer secret for Basic auth (required when ``customer_id`` is set).
-
     auth_token : typing.Optional[str]
         Pre-built raw token for REST API authentication. Pass the raw token
         string — the SDK automatically sets the header as
         ``Authorization: agora token=<auth_token>``.
-        Mutually exclusive with ``customer_id``/``customer_secret``.
+
+    customer_id : typing.Optional[str]
+        Customer ID for Basic REST authentication; requires customer_secret.
+
+    customer_secret : typing.Optional[str]
+        Customer Secret for Basic REST authentication. Cannot be combined with auth_token.
+        An optional app_certificate remains available for RTC token signing.
 
     headers : typing.Optional[typing.Dict[str, str]]
         Additional headers to send with every request.
@@ -184,15 +179,14 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         app_certificate="YOUR_APP_CERTIFICATE",
     )
 
-    # Basic auth mode
+    # Prebuilt token mode
     from agora_agent import Agora, Area
 
     client = Agora(
         area=Area.US,
         app_id="YOUR_APP_ID",
         app_certificate="YOUR_APP_CERTIFICATE",
-        customer_id="YOUR_CUSTOMER_ID",
-        customer_secret="YOUR_CUSTOMER_SECRET",
+        auth_token="YOUR_TOKEN",
     )
 
     # Pre-built token mode (for debugging or custom token lifecycles)
@@ -214,15 +208,16 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         *,
         area: typing_extensions.Literal[Area.CN],
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.Client] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> "CNAgora": ...
 
     @typing.overload
@@ -231,15 +226,16 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         *,
         area: _GlobalArea,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.Client] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> "GlobalAgoraClient": ...
 
     @typing.overload
@@ -248,15 +244,16 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         *,
         area: _AreaT,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.Client] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> "Agora[_AreaT]": ...
 
     def __new__(cls, **kwargs: typing.Any) -> typing.Any:
@@ -274,15 +271,16 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         *,
         area: typing_extensions.Literal[Area.CN],
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.Client] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> None: ...
 
     @typing.overload
@@ -291,15 +289,16 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         *,
         area: _GlobalArea,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.Client] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> None: ...
 
     @typing.overload
@@ -308,15 +307,16 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         *,
         area: _AreaT,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.Client] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> None: ...
 
     def __init__(
@@ -324,34 +324,25 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         *,
         area: typing.Any,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.Client] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ):
+        from .core.public_auth import resolve_client_auth, validate_public_headers
+        validate_public_headers(headers)
+        self.auth_mode, authorization = resolve_client_auth(app_certificate, auth_token, customer_id, customer_secret)
+        self._v3_options = v3
         self._pool = Pool(area)
         self._area = area
         self.app_id = app_id
         self.app_certificate = app_certificate
-
-        if customer_id is not None:
-            if customer_secret is None:
-                raise ValueError("customer_secret is required when customer_id is provided")
-            if auth_token is not None:
-                raise ValueError("auth_token and customer_id/customer_secret are mutually exclusive")
-            self.auth_mode: _AUTH_MODE = "basic"
-            authorization = _basic_auth_header(customer_id, customer_secret)
-        elif auth_token is not None:
-            self.auth_mode = "token"
-            authorization = f"agora token={auth_token}"
-        else:
-            self.auth_mode = "app-credentials"
-            authorization = ""
 
         if debug and httpx_client is None:
             _DEBUG_LOGGER.setLevel(logging.DEBUG)
@@ -367,13 +358,42 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         super().__init__(
             base_url=self._pool.get_current_url(),
             authorization=authorization,
-            username="",
-            password="",
             headers=headers,
             timeout=timeout,
             follow_redirects=follow_redirects,
             httpx_client=httpx_client,
         )
+
+    @property
+    def _resources(self) -> V3Client:
+        if not hasattr(self, "_v3_client"):
+            self._v3_client = V3Client(self, self._v3_options)
+        return self._v3_client
+
+    @property
+    def agents(self) -> AgentsClient:
+        """Reusable agent configurations."""
+        return self._resources.agents
+
+    @property
+    def sessions(self) -> SessionsClient:
+        """Running and completed sessions."""
+        return self._resources.sessions
+
+    @property
+    def campaigns(self) -> CampaignsClient:
+        """Project campaign operations using the shared token transport."""
+        return self._resources.campaigns
+
+    @property
+    def secrets(self) -> SecretsClient:
+        """Project secret provisioning with the shared client transport."""
+        return self._resources.secrets
+
+    @property
+    def numbers(self) -> NumbersClient:
+        """Project number provisioning with the shared client transport."""
+        return self._resources.numbers
 
     @property
     def pool(self) -> Pool:
@@ -446,18 +466,8 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         client = Agora(area=Area.US, app_id="...", app_certificate="...")
         client.stop_agent(agent_id)
         """
-        request_options: typing.Optional[typing.Dict[str, typing.Any]] = None
-        if self.auth_mode == "app-credentials":
-            token = generate_convo_ai_token(
-                app_id=self.app_id,
-                app_certificate=self.app_certificate,
-                channel_name="stop",
-                uid=0,
-            )
-            request_options = {"additional_headers": {"Authorization": f"agora token={token}"}}
-
         try:
-            self.agents.stop(self.app_id, agent_id, request_options=request_options)
+            self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
             if e.status_code == 404:
                 return  # Agent already stopped — treat as success
@@ -485,21 +495,17 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     app_certificate : str
         Your Agora App Certificate.
 
-    customer_id : typing.Optional[str]
-        Customer ID for Basic auth. When provided together with
-        ``customer_secret``, the client uses
-        ``Authorization: Basic base64(customer_id:customer_secret)``.
-        When omitted the client operates in *app-credentials* mode and
-        auto-generates a ConvoAI token per request.
-
-    customer_secret : typing.Optional[str]
-        Customer secret for Basic auth (required when ``customer_id`` is set).
-
     auth_token : typing.Optional[str]
         Pre-built raw token for REST API authentication. Pass the raw token
         string — the SDK automatically sets the header as
         ``Authorization: agora token=<auth_token>``.
-        Mutually exclusive with ``customer_id``/``customer_secret``.
+
+    customer_id : typing.Optional[str]
+        Customer ID for Basic REST authentication; requires customer_secret.
+
+    customer_secret : typing.Optional[str]
+        Customer Secret for Basic REST authentication. Cannot be combined with auth_token.
+        An optional app_certificate remains available for RTC token signing.
 
     headers : typing.Optional[typing.Dict[str, str]]
         Additional headers to send with every request.
@@ -532,15 +538,14 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         app_certificate="YOUR_APP_CERTIFICATE",
     )
 
-    # Basic auth mode
+    # Prebuilt token mode
     from agora_agent import AsyncAgora, Area
 
     client = AsyncAgora(
         area=Area.US,
         app_id="YOUR_APP_ID",
         app_certificate="YOUR_APP_CERTIFICATE",
-        customer_id="YOUR_CUSTOMER_ID",
-        customer_secret="YOUR_CUSTOMER_SECRET",
+        auth_token="YOUR_TOKEN",
     )
     """
 
@@ -550,15 +555,16 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         *,
         area: typing_extensions.Literal[Area.CN],
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.AsyncClient] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> "CNAsyncAgora": ...
 
     @typing.overload
@@ -567,15 +573,16 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         *,
         area: _GlobalArea,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.AsyncClient] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> "GlobalAsyncAgoraClient": ...
 
     @typing.overload
@@ -584,15 +591,16 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         *,
         area: _AreaT,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.AsyncClient] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> "AsyncAgora[_AreaT]": ...
 
     def __new__(cls, **kwargs: typing.Any) -> typing.Any:
@@ -610,15 +618,16 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         *,
         area: typing_extensions.Literal[Area.CN],
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.AsyncClient] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> None: ...
 
     @typing.overload
@@ -627,15 +636,16 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         *,
         area: _GlobalArea,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.AsyncClient] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> None: ...
 
     @typing.overload
@@ -644,15 +654,16 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         *,
         area: _AreaT,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.AsyncClient] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ) -> None: ...
 
     def __init__(
@@ -660,34 +671,25 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         *,
         area: typing.Any,
         app_id: str,
-        app_certificate: str,
+        app_certificate: typing.Optional[str] = None,
+        auth_token: typing.Optional[str] = None,
         customer_id: typing.Optional[str] = None,
         customer_secret: typing.Optional[str] = None,
-        auth_token: typing.Optional[str] = None,
         headers: typing.Optional[typing.Dict[str, str]] = None,
         timeout: typing.Optional[float] = None,
         follow_redirects: typing.Optional[bool] = True,
         httpx_client: typing.Optional[httpx.AsyncClient] = None,
         debug: bool = False,
+        v3: typing.Optional[V3Options] = None,
     ):
+        from .core.public_auth import resolve_client_auth, validate_public_headers
+        validate_public_headers(headers)
+        self.auth_mode, authorization = resolve_client_auth(app_certificate, auth_token, customer_id, customer_secret)
+        self._v3_options = v3
         self._pool = Pool(area)
         self._area = area
         self.app_id = app_id
         self.app_certificate = app_certificate
-
-        if customer_id is not None:
-            if customer_secret is None:
-                raise ValueError("customer_secret is required when customer_id is provided")
-            if auth_token is not None:
-                raise ValueError("auth_token and customer_id/customer_secret are mutually exclusive")
-            self.auth_mode: _AUTH_MODE = "basic"
-            authorization = _basic_auth_header(customer_id, customer_secret)
-        elif auth_token is not None:
-            self.auth_mode = "token"
-            authorization = f"agora token={auth_token}"
-        else:
-            self.auth_mode = "app-credentials"
-            authorization = ""
 
         if debug and httpx_client is None:
             _DEBUG_LOGGER.setLevel(logging.DEBUG)
@@ -703,13 +705,42 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         super().__init__(
             base_url=self._pool.get_current_url(),
             authorization=authorization,
-            username="",
-            password="",
             headers=headers,
             timeout=timeout,
             follow_redirects=follow_redirects,
             httpx_client=httpx_client,
         )
+
+    @property
+    def _resources(self) -> AsyncV3Client:
+        if not hasattr(self, "_v3_client"):
+            self._v3_client = AsyncV3Client(self, self._v3_options)
+        return self._v3_client
+
+    @property
+    def agents(self) -> AsyncAgentsClient:
+        """Reusable agent configurations."""
+        return self._resources.agents
+
+    @property
+    def sessions(self) -> AsyncSessionsClient:
+        """Running and completed sessions."""
+        return self._resources.sessions
+
+    @property
+    def campaigns(self) -> AsyncCampaignsClient:
+        """Project campaign operations using the shared token transport."""
+        return self._resources.campaigns
+
+    @property
+    def secrets(self) -> AsyncSecretsClient:
+        """Async project secret provisioning with the shared transport."""
+        return self._resources.secrets
+
+    @property
+    def numbers(self) -> AsyncNumbersClient:
+        """Async project number provisioning with the shared transport."""
+        return self._resources.numbers
 
     @property
     def pool(self) -> Pool:
@@ -782,18 +813,8 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         client = AsyncAgora(area=Area.US, app_id="...", app_certificate="...")
         await client.stop_agent(agent_id)
         """
-        request_options: typing.Optional[typing.Dict[str, typing.Any]] = None
-        if self.auth_mode == "app-credentials":
-            token = generate_convo_ai_token(
-                app_id=self.app_id,
-                app_certificate=self.app_certificate,
-                channel_name="stop",
-                uid=0,
-            )
-            request_options = {"additional_headers": {"Authorization": f"agora token={token}"}}
-
         try:
-            await self.agents.stop(self.app_id, agent_id, request_options=request_options)
+            await self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
             if e.status_code == 404:
                 return  # Agent already stopped — treat as success
