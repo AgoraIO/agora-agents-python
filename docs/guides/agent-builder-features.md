@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Agent Builder Features
-description: Configure SAL, advanced features, filler words, and more.
+description: Configure tools, filler words, and more.
 ---
 
 # Agent Builder Features
@@ -24,66 +24,14 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 | Feature | Method | Description |
 |---|---|---|
 | `sal` | `with_sal(config)` | Selective Attention Locking — speaker recognition and noise suppression |
-| `advanced_features` | `with_advanced_features(features)` | Enable MLLM, RTM, SAL, tools |
-| `tools` | `with_tools(enabled=True)` | Enable MCP and inline LLM tool invocation |
 | `pipeline.silence_config` | `with_silence` | Prompt the participant after silence |
 | `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
 
-## SAL (Selective Attention Locking)
+## Tool configuration
 
-SAL helps the agent focus on the primary speaker and suppress background noise. Enable it via `advanced_features` and configure with `with_sal`:
-
-```python
-from agora_agent import (
-    Agent,
-    Agora,
-    Area,
-    AdvancedFeatures,
-    SalConfig,
-    SalModeValues,
-    OpenAI,
-    ElevenLabsTTS,
-    DeepgramSTT,
-)
-
-agent = (
-    Agent(client=client,
-        advanced_features=AdvancedFeatures(enable_sal=True),
-    )
-    .with_sal(SalConfig(
-        sal_mode=SalModeValues.LOCKING,
-        sample_urls={'primary-speaker': 'https://example.com/voiceprint.pcm'},
-    ))
-    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
-        api_key='your-key',
-        base_url='https://api.openai.com/v1/chat/completions',
-        model='gpt-4o-mini',
-    ))
-    .with_tts(ElevenLabsTTS(key='your-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='your-key', model='nova-2', language='en-US'))
-)
-```
-
-Use `SalModeValues.LOCKING` or `SalModeValues.RECOGNITION` for type safety.
-
-## Advanced Features
-
-Enable MLLM, RTM, SAL, or tools:
-
-```python
-from agora_agent import Agent, AdvancedFeatures, OpenAIRealtime
-
-# MLLM mode (see mllm-flow guide)
-agent = Agent(client=client).with_mllm(OpenAIRealtime(api_key='...'))
-
-# RTM signaling for custom data delivery
-agent = Agent(client=client, advanced_features=AdvancedFeatures(enable_rtm=True))
-
-# Enable tool invocation via MCP
-agent = Agent(client=client).with_tools()
-```
+Pass inline function tools and MCP servers to the LLM or realtime vendor. AgentKit sends them with the model. The platform enables client signaling automatically. SAL has a dedicated configuration helper, but the current v3 contract has no SAL field.
 
 ## Silence handling
 
@@ -151,7 +99,6 @@ from agora_agent import Agent
 agent = Agent(client=client)
 
 agent.sal            # SalConfig | None
-agent.advanced_features
 agent.filler_words
 agent.config         # Full read-only snapshot
 ```
@@ -163,7 +110,6 @@ from agora_agent import Agora, Area
 import time
 from agora_agent import (
     Agent,
-    AdvancedFeatures,
     SilenceConfig,
     SilenceActionValues,
 )
@@ -186,7 +132,6 @@ agent = (
     ))
     .with_tts(ElevenLabsTTS(key='your-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
     .with_stt(DeepgramSTT(api_key='your-key', model='nova-2', language='en-US'))
-    .with_advanced_features(AdvancedFeatures(enable_rtm=True))
     .with_silence(SilenceConfig(
         timeout_ms=8000,
         action=SilenceActionValues.SPEAK,

@@ -60,7 +60,7 @@ async def test_new_runtime_update_and_auto_uid(async_):
     assert requests[-1].method == "PATCH"
     assert json.loads(requests[-1].content) == {"transport": {"token": "renewed"}, "agent": {"overrides": {"messages": properties["messages"], "pipeline": {"llm": properties["llm"]}}}}
     assert properties == before
-    for invalid in ({"mllm": {"params": {"temperature": 0.2}}}, {"llm": {"params": {}}, "mllm": {"params": {}}}, {"llm": {"params": {"url": "https://other"}}}, {"mllm": {"params": {"endpoint": "https://other"}}}, {"token": None}, {"instructions": "no"}):
+    for invalid in ({"mllm": {"params": {"model": "other"}}}, {"llm": {"params": {}}, "mllm": {"params": {}}}, {"llm": {"params": {"url": "https://other"}}}, {"mllm": {"params": {"endpoint": "https://other"}}}, {"token": None}, {"instructions": "no"}):
         count = len(requests)
         with pytest.raises(ValueError):
             result = session.update(invalid)
@@ -259,43 +259,43 @@ def test_llm_params_with_legacy_messages_spelling_is_supported():
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_preview_rejects_mllm_before_network(async_):
-    from agora_agent import OpenAIRealtime, UnsupportedFieldError
-    client = make_client(lambda _: pytest.fail("unsupported MLLM must not reach HTTP"), async_)
-    agent = Agent(client=client).with_mllm(OpenAIRealtime(api_key="inline"))
-    with pytest.raises(UnsupportedFieldError, match="realtime pipelines are not supported"):
-        result = agent.save_async(name="realtime") if async_ else agent.save(name="realtime")
-        if async_:
-            await result
-    create = agent.create_async_session if async_ else agent.create_session
-    for options in ({}, {"agent_uid": "1", "values": {}}, {"agent_uid": "1", "idempotency_key": "start"}):
-        with pytest.raises(UnsupportedFieldError, match="realtime pipelines are not supported"):
-            create(channel="r", remote_uids=["2"], **options)
-    for pipeline in ({"mode": "realtime"}, {"mode": "cascaded", "mllm": {}}, {"mllm": None}):
-        for method, kwargs in ((client.agents.create, {"agent_name": "realtime", "pipeline": pipeline}),
-                               (client.agents.update, {"agent_id": "a", "if_match": '"e"', "pipeline": pipeline}),
-                               (client.sessions.start_ephemeral, {"agent": {"pipeline": pipeline}, "transport": {"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}})):
-            with pytest.raises(ValueError):
-                result = method(**kwargs)
-                if async_:
-                    await result
-    with pytest.raises(ValueError):
-        result = client.sessions.update(agent_session_id="s", agent={"overrides": {"pipeline": {"mllm": {"params": {}}}}})
-        if async_:
-            await result
-
-
-@pytest.mark.parametrize("async_", [False, True])
-@pytest.mark.asyncio
-async def test_inline_mllm_never_falls_back_to_join(async_):
+async def test_realtime_saved_and_inline(async_):
     from agora_agent import OpenAIRealtime
-    from agora_agent.agentkit.v3 import UnsupportedFieldError
-    client = make_client(lambda _: pytest.fail("no v2 fallback"), async_)
-    agent = Agent(client=client).with_mllm(OpenAIRealtime(api_key="inline"))
-    with pytest.raises(UnsupportedFieldError, match="mllm"):
-        (agent.create_async_session if async_ else agent.create_session)(
-            channel="r", agent_uid="1", remote_uids=["2"], token="rtc"
-        )
+    paths = []
+    def handle(request):
+        paths.append(request.url.path)
+        payload = json.loads(request.content)
+        assert request.url.host == "stage.example"
+        if request.url.path.endswith("/agents"):
+            assert payload["pipeline"]["mllm"]["credential"]["fields"]["api_key"] == "$secrets.prod.key"
+            return httpx.Response(201, headers={"etag": '"e"'}, json={"agent_id":"a","agent_name":"test","create_ts":1,"update_ts":1})
+        if request.method == "PATCH":
+            assert payload["agent"]["overrides"]["pipeline"] == {"mllm":{"params":{"temperature":0.4}}}
+        else:
+            assert request.url.path.endswith("/sessions/ephemeral")
+            pipeline = payload["agent"]["pipeline"]
+            assert pipeline["mode"] == "realtime"
+            assert pipeline["mllm"]["model"] == "gpt-realtime"
+            assert pipeline["mllm"]["credential"] == {"mode":"byok","fields":{"api_key":"inline"}}
+            assert "enable" not in pipeline["mllm"]
+        return httpx.Response(200, json={"agent_session_id":"session","status":"RUNNING","create_ts":1})
+
+    client = make_client(handle, async_)
+    agent = Agent(client=client).with_mllm(OpenAIRealtime(api_key="inline", model="gpt-realtime"))
+    saved = agent.with_mllm(OpenAIRealtime(api_key=secret_ref("prod", "key")))
+    if async_:
+        await saved.save_async(name="test")
+    else:
+        saved.save(name="test")
+    session = (agent.create_async_session if async_ else agent.create_session)(
+        channel="r", agent_uid="1", remote_uids=["2"], token="rtc")
+    if async_:
+        await session.start()
+        await session.update({"mllm":{"params":{"temperature":0.4}}})
+    else:
+        session.start()
+        session.update({"mllm":{"params":{"temperature":0.4}}})
+    assert len(paths) == 3
 
 
 def test_platform_provider_credentials():
@@ -338,3 +338,39 @@ def test_gemini_asr_preview_routing():
     for model in ("gemini-transcribe-live-1", "gemini-transcribe-1", "gemini-3.5-transcribe-live"):
         features = required_preview_features({"asr": {"vendor": "gemini", "params": {"model": model}}})
         assert features == ([] if model == "gemini-3.5-transcribe-live" else ["gemini"])
+
+
+def test_realtime_vendor_profiles_and_gateway(monkeypatch):
+    from agora_agent import Agora, Area
+    from agora_agent.agentkit.vendors.mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
+
+    key = secret_ref("prod", "key")
+    def handle(request):
+        assert str(request.url) == "https://agents.api.agora.io/v1/projects/app/agents"
+        stage = json.loads(request.content)["pipeline"]["mllm"]
+        assert list(stage["credential"]["fields"].values()) == [key]
+        assert key not in json.dumps(stage.get("params"))
+        if stage["vendor"] in {"vertexai", "gemini"}:
+            assert "url" not in stage
+        if stage["vendor"] == "openai":
+            assert stage["tools"][0]["name"] == "lookup"
+            assert stage["tools"][0]["execution"] == {"mode":"sync"}
+            assert stage["mcp_servers"][0]["transport"] == "streamable_http"
+        return httpx.Response(201, headers={"etag": '"e"'}, json={"agent_id":"a","agent_name":"test","create_ts":1,"update_ts":1})
+
+    monkeypatch.setenv("AGORA_AGENTS_V3_BASE_URL", "https://agents.api.agora.io")
+    client = Agora(area=Area.US, app_id="app", auth_token="token", httpx_client=httpx.Client(transport=httpx.MockTransport(handle)))
+    tool = {"type":"function","function":{"name":"lookup","description":"Lookup","parameters":{"type":"object","properties":{}}},"server":{"method":"GET","url":"https://example.com"}}
+    for vendor in [
+        OpenAIRealtime(api_key=key, tools=[tool], mcp_servers=[{"name":"catalog","endpoint":"https://example.com/mcp"}]),
+        AzureOpenAIRealtime(api_key=key, url="wss://example.com/realtime"),
+        GeminiLive(api_key=key, model="gemini-3.1-flash-live-preview"),
+        VertexAI(api_key=key, model="live", project_id="p", location="us-central1"),
+        VertexAI(adc_credentials_string=key, model="live", project_id="p", location="us-central1"),
+        OpenAIGPTLive(api_key=key),
+        XaiGrok(api_key=key),
+    ]:
+        Agent(client=client).with_mllm(vendor).save(name="test")
+
+    desired = {"pipeline":{"mode":"realtime","mllm":{"vendor":"openai"}}}
+    assert replacement_patch({"pipeline":{"mode":"cascaded","llm":{},"tts":{}}}, desired) == desired

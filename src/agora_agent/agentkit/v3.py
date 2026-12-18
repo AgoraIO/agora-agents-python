@@ -142,6 +142,7 @@ def module(config, category, errors):
         config["url"] = urlunsplit(parts._replace(query=urlencode(query)))
     provider_fields = {
         ("asr", "amazon"): ("access_key_id", "secret_access_key"),
+        ("mllm", "vertexai"): ("api_key", "adc_credentials_string"),
         ("asr", "google"): ("adc_credentials_string",),
         ("asr", "microsoft"): ("key",),
         ("asr", "speechmatics"): ("key",),
@@ -169,6 +170,7 @@ def module(config, category, errors):
                 fields[target] = value
     result = {"credential": {"mode": "byok", "fields": fields} if fields else {"mode": "managed"}}
     allowed = {
+        "mllm": {"vendor", "model", "url", "turn_detection", "input_modalities", "output_modalities", "tools", "mcp_servers"},
         "asr": {"vendor", "url", "model", "language"},
         "llm": {"vendor", "url", "style", "model", "input_modalities", "output_modalities", "max_history", "failure_message", "tools", "mcp_servers", "headers"},
         "tts": {"vendor", "url", "skip_patterns", "headers"},
@@ -180,6 +182,18 @@ def module(config, category, errors):
             result[field] = params.pop(field)
     if "base_url" in params and "url" not in result:
         result["url"] = params.pop("base_url")
+    if category == "mllm":
+        config.pop("enable", None)
+        turn = config.get("turn_detection") or {}
+        if "mode" in turn:
+            mode = turn["mode"]
+            config["turn_detection"] = {**(turn.get(mode + "_config") or {}), "type": mode}
+        if len(fields) != 1:
+            errors.append("mllm.credential")
+        if vendor in {"gemini", "vertexai"} or not config.get("url"):
+            config.pop("url", None)
+        if vendor == "azure" and not config.get("url"):
+            errors.append("mllm.url")
     if category == "avatar" and "enable" in config:
         config["enabled"] = config.pop("enable")
     for field, value in config.items():
@@ -187,6 +201,9 @@ def module(config, category, errors):
             errors.append(category + "." + field)
         else:
             result[field] = value
+    for tool in result.get("tools", []):
+        tool.update(tool.pop("function", {}))
+        tool.setdefault("execution", {"mode": "sync"})
     if category == "tts" and any(not isinstance(v, str) for v in result.get("skip_patterns", [])):
         errors.append("tts.skip_patterns (numeric v2 patterns have no confirmed v3 mapping)")
     if not fields:
@@ -211,16 +228,18 @@ def _turn(config, errors):
 
 
 def build_body(agent, name=None):
-    if agent._mllm is not None:
-        raise UnsupportedFieldError(["mllm (realtime pipelines are not supported by the preview API)"])
     errors = []
-    for field in ("sal", "advanced_features", "pipeline_id"):
+    for field in ("sal", "pipeline_id"):
         if getattr(agent, "_" + field, None) is not None:
             errors.append(field)
     result = {"agent_name": name if name is not None else f"agent-{time.time_ns()}"}
     if not isinstance(result["agent_name"], str) or not result["agent_name"].strip():
         raise V3ValidationError("name must be nonempty")
     pipeline = {"mode": "cascaded"}
+    if agent._mllm is not None:
+        if any(getattr(agent, "_" + key, None) is not None for key in ("stt", "tts", "llm", "turn_detection", "silence")):
+            raise UnsupportedFieldError(["realtime cannot include cascaded stages, turn detection or silence"])
+        pipeline = {"mode": "realtime", "mllm": module(agent._mllm, "mllm", errors)}
     conversational = dump(agent._resolve_llm_config(platform=True)) or {}
     if agent._messages is not None:
         result["messages"] = agent.messages
@@ -279,6 +298,7 @@ def replacement_patch(previous, desired, category=None):
     if isinstance(previous.get("credential"), dict) and isinstance(desired.get("credential"), dict) and desired["credential"].get("mode") == "byok":
         old_fields = {
             ("asr", "amazon"): {"access_key_id", "secret_access_key"},
+            ("mllm", "vertexai"): {"api_key", "adc_credentials_string"},
             ("asr", "google"): {"adc_credentials_string"},
             ("asr", "microsoft"): {"key"}, ("asr", "speechmatics"): {"key"},
             ("llm", "amazon"): {"api_key", "access_key", "secret_key"},
@@ -289,6 +309,8 @@ def replacement_patch(previous, desired, category=None):
         }.get((category, previous.get("vendor")), {"api_key"})
         result["credential"]["fields"] = {**{field: None for field in old_fields}, **result["credential"].get("fields", {})}
     for key, old in previous.items():
+        if category == "pipeline" and key in ({"asr", "llm", "tts", "turn_detection", "silence_config"} if desired.get("mode") == "realtime" else {"mllm"}):
+            continue
         if key not in result:
             result[key] = None
         elif isinstance(old, dict) and isinstance(result[key], dict):
@@ -296,7 +318,7 @@ def replacement_patch(previous, desired, category=None):
                 if result[key].get("mode") == "managed":
                     result[key]["fields"] = None
                 continue  # Resolved credentials have read-only metadata and hide API keys.
-            result[key] = replacement_patch(old, result[key], key if key in {"asr", "llm", "tts", "avatar"} else category)
+            result[key] = replacement_patch(old, result[key], key if key in {"pipeline", "asr", "llm", "mllm", "tts", "avatar"} else category)
     return result
 
 

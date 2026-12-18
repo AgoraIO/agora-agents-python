@@ -1367,9 +1367,8 @@ def test_azure_openai_realtime_rejects_input_modalities() -> None:
         )
 
 
-def test_azure_mllm_requires_turn_detection_and_qwen_mllm_requires_url() -> None:
-    with pytest.raises(ValidationError):
-        AzureOpenAIRealtime(url="AZURE_URL", api_key="APIKEY")  # type: ignore[call-arg]
+def test_azure_mllm_has_optional_turn_detection_and_qwen_mllm_requires_url() -> None:
+    assert "turn_detection" not in AzureOpenAIRealtime(url="AZURE_URL", api_key="APIKEY").to_config()
 
     with pytest.raises(ValidationError):
         QwenOmni(  # type: ignore[call-arg]
@@ -1543,7 +1542,7 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
         .with_instructions("Be brief")
         .with_mllm(OpenAIGPTLive(api_key="test", tool_enabled=True, mcp_servers=servers))
         .with_turn_detection({"language": "en-US"})
-        .with_tools())
+        )
     with pytest.warns(UserWarning, match="ignores agent-level turn_detection"):
         agent.create_session(channel="test", agent_uid="1", remote_uids=["2"], token="token").start()
     request = requests[0]
@@ -1552,7 +1551,6 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
     props = json.loads(request.content)["properties"]
     assert props["mllm"]["mcp_servers"] == servers
     assert props["llm"] is None
-    assert props["advanced_features"]["enable_tools"] is True
     assert "prompt" not in props["mllm"]["params"]
     assert "alpha_selector" not in props["mllm"]["params"]
     assert props["mllm"]["enable"] is True

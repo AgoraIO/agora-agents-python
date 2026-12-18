@@ -95,14 +95,18 @@ def update_body(properties):
     """Map the existing runtime-update convenience shape to the public PATCH."""
     from ..v3.contract import validate_write
     value = properties.model_dump(exclude_unset=True) if hasattr(properties, "model_dump") else copy.deepcopy(properties)
-    if not isinstance(value, dict) or set(value) - {"token", "messages", "llm"}:
-        raise V3ValidationError("Preview session update supports token, messages and llm.params only; MLLM is not supported")
+    if not isinstance(value, dict) or set(value) - {"token", "messages", "llm", "mllm"}:
+        raise V3ValidationError("Unsupported session update field")
     result = {}
     if "token" in value:
         result["transport"] = {"token": value["token"]}
     overrides = {}
     if "messages" in value:
         overrides["messages"] = value["messages"]
+    if "mllm" in value:
+        if "llm" in value:
+            raise V3ValidationError("Choose either llm or mllm")
+        overrides["pipeline"] = {"mllm": value["mllm"]}
     if "llm" in value:
         module = value["llm"]
         if not isinstance(module, dict) or set(module) - {"params", "system_messages"}:

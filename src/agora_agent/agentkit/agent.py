@@ -37,9 +37,6 @@ from ..agents.types.list_agents_response_data_list_item import ListAgentsRespons
 from ..agents.types.list_agents_response_data_list_item_status import ListAgentsResponseDataListItemStatus
 from ..agents.types.speak_agents_request_priority import SpeakAgentsRequestPriority
 from ..agents.types.start_agents_request_properties import StartAgentsRequestProperties
-from ..agents.types.start_agents_request_properties_advanced_features import (
-    StartAgentsRequestPropertiesAdvancedFeatures,
-)
 from ..agents.types.start_agents_request_properties_avatar import StartAgentsRequestPropertiesAvatar
 from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
@@ -76,7 +73,6 @@ AvatarConfig = StartAgentsRequestPropertiesAvatar
 AvatarVendor = StartAgentsRequestPropertiesAvatarVendor
 SalConfig = StartAgentsRequestPropertiesSal
 SalMode = StartAgentsRequestPropertiesSalSalMode
-AdvancedFeatures = StartAgentsRequestPropertiesAdvancedFeatures
 
 SilenceAction = typing.Literal["speak", "think"]
 
@@ -436,7 +432,6 @@ class Agent:
         turn_detection: typing.Optional[TurnDetectionInput] = None,
         *,
         sal: typing.Optional[SalConfig] = None,
-        advanced_features: typing.Optional[AdvancedFeatures] = None,
         greeting: typing.Optional[str] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
         pipeline_id: typing.Optional[str] = None,
@@ -460,7 +455,6 @@ class Agent:
         self._silence: typing.Optional[SilenceConfig] = None
         self._turn_detection = turn_detection
         self._sal = sal
-        self._advanced_features = advanced_features
         self._filler_words = filler_words
 
     def with_llm(self, vendor: BaseLLM) -> "Agent":
@@ -501,22 +495,6 @@ class Agent:
         new_agent._mllm = vendor.to_config()
         if isinstance(new_agent._mllm, dict):
             new_agent._mllm["enable"] = True
-        if isinstance(new_agent._advanced_features, dict):
-            advanced_features = {key: value for key, value in new_agent._advanced_features.items() if key != "enable_mllm"}
-            new_agent._advanced_features = typing.cast(AdvancedFeatures, advanced_features) if advanced_features else None
-        elif isinstance(new_agent._advanced_features, StartAgentsRequestPropertiesAdvancedFeatures):
-            advanced_features_model = self._copy_model_update(
-                new_agent._advanced_features,
-                {"enable_mllm": None},
-            )
-            if (
-                advanced_features_model.enable_rtm is None
-                and advanced_features_model.enable_sal is None
-                and advanced_features_model.enable_tools is None
-            ):
-                new_agent._advanced_features = None
-            else:
-                new_agent._advanced_features = advanced_features_model
         return new_agent
 
     def with_avatar(self, vendor: BaseAvatar) -> "Agent":
@@ -587,32 +565,6 @@ class Agent:
         """Returns a new Agent with the specified SAL (Selective Attention Locking) configuration."""
         new_agent = self._clone()
         new_agent._sal = config
-        return new_agent
-
-    def with_advanced_features(self, features: AdvancedFeatures) -> "Agent":
-        """Returns a new Agent with the specified advanced features configuration.
-
-        Use this to enable RTM and other advanced features.
-        """
-        new_agent = self._clone()
-        new_agent._advanced_features = features
-        return new_agent
-
-    def with_tools(self, enabled: bool = True) -> "Agent":
-        """Returns a new Agent with MCP and inline tool invocation enabled or disabled."""
-        new_agent = self._clone()
-        if new_agent._advanced_features is None:
-            new_agent._advanced_features = StartAgentsRequestPropertiesAdvancedFeatures(enable_tools=enabled)
-        elif isinstance(new_agent._advanced_features, dict):
-            new_agent._advanced_features = typing.cast(
-                AdvancedFeatures,
-                {**new_agent._advanced_features, "enable_tools": enabled},
-            )
-        else:
-            new_agent._advanced_features = self._copy_model_update(
-                new_agent._advanced_features,
-                {"enable_tools": enabled},
-            )
         return new_agent
 
     def with_filler_words(self, filler_words: FillerWordsConfig) -> "Agent":
@@ -686,10 +638,6 @@ class Agent:
         return self._sal
 
     @property
-    def advanced_features(self) -> typing.Optional[AdvancedFeatures]:
-        return self._advanced_features
-
-    @property
     def filler_words(self) -> typing.Optional[FillerWordsConfig]:
         return self._filler_words
 
@@ -713,7 +661,6 @@ class Agent:
             "silence": self._silence.copy() if self._silence is not None else None,
             "sal": self._sal,
             "avatar": self._avatar,
-            "advanced_features": self._advanced_features,
             "filler_words": self._filler_words,
             "greeting_options": dict(self._greeting_options),
         }
@@ -852,8 +799,7 @@ class Agent:
             if app_id is None or app_certificate is None:
                 raise ValueError("Either token or app_id+app_certificate must be provided")
             validated_expires_in = _validate_expires_in(expires_in) if expires_in is not None else None
-            # Use generate_convo_ai_token (RTC + RTM + ConvoAI) so the token works whether or
-            # not the caller enables advanced_features.enable_rtm.
+            # Include RTC, RTM and ConvoAI services in the signed token.
             token_kwargs: typing.Dict[str, typing.Any] = {}
             if validated_expires_in is not None:
                 token_kwargs["token_expire"] = validated_expires_in
@@ -884,8 +830,6 @@ class Agent:
             base_kwargs["sal"] = self._sal
         if self._avatar is not None:
             base_kwargs["avatar"] = self._avatar
-        if self._advanced_features is not None:
-            base_kwargs["advanced_features"] = self._advanced_features
         if is_mllm_mode:
             if self._mllm is not None:
                 mllm_config = self._resolve_mllm_config()
@@ -996,7 +940,6 @@ class Agent:
         new_agent._silence = self._silence
         new_agent._turn_detection = self._turn_detection
         new_agent._sal = self._sal
-        new_agent._advanced_features = self._advanced_features
         new_agent._instructions = self._instructions
         new_agent._messages = self._messages
         new_agent._greeting = self._greeting

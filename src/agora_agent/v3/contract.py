@@ -159,6 +159,21 @@ def validate_write(method, path, body):
                 if tail in {"sessions", "sessions/ephemeral"} and isinstance(checking.get("transport"), dict):
                     checking["transport"].pop("geofence", None)
                 validate(checking, schema)
+                if method == "POST" and tail in {"agents", "sessions/ephemeral"}:
+                    agent = checking.get("agent", checking)
+                    stage = (agent.get("pipeline") or {}).get("mllm")
+                    if stage:
+                        from urllib.parse import urlsplit
+                        vendor = stage["vendor"]
+                        fields = stage["credential"].get("fields", {})
+                        if len(fields) != 1 or not (fields.get("api_key") or vendor == "vertexai" and fields.get("adc_credentials_string")):
+                            raise V3ValidationError("Expected one MLLM provider credential")
+                        if vendor == "azure" and not stage.get("url"):
+                            raise V3ValidationError("Azure requires a realtime endpoint")
+                        if stage.get("url"):
+                            endpoint = urlsplit(stage["url"])
+                            if vendor in {"gemini", "vertexai"} or endpoint.scheme != "wss" or not endpoint.hostname or endpoint.username is not None or endpoint.port not in (None, 443):
+                                raise V3ValidationError("Invalid realtime endpoint")
                 if tail.startswith("campaigns") and isinstance(checking.get("lifecycle"), dict):
                     life = checking["lifecycle"]
                     if life.get("idle_timeout_ms", 0) > life.get("max_duration_ms", 300000):
@@ -168,6 +183,8 @@ def validate_write(method, path, body):
                     raise V3ValidationError("Campaign create body exceeds 10 MiB")
                 if tail.startswith("sessions/") and method == "PATCH":
                     pipeline = body.get("agent", {}).get("overrides", {}).get("pipeline", {})
+                    if "mllm" in pipeline and ("llm" in pipeline or {"model", "api_key", "credential", "adc_credentials_string", "location", "project_id", "translate_to", "echo_target_language"} & pipeline["mllm"].get("params", {}).keys()):
+                        raise V3ValidationError("Invalid realtime update")
                     for module in pipeline.values():
                         if {"url", "base_url", "api_base_url", "endpoint"}.intersection(module.get("params", {})):
                             raise V3ValidationError("Session update cannot change endpoint aliases")

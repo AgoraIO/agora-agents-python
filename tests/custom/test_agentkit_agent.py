@@ -122,32 +122,10 @@ def test_avatar_sample_rate_validation_uses_wrapper_sample_rate():
     assert agent.tts_sample_rate == 16000
 
 
-def test_with_mllm_removes_deprecated_advanced_features_enable_mllm():
-    properties = (
-        Agent(
-            test_client(),
-            advanced_features={"enable_mllm": True, "enable_rtm": True},
-            greeting="hello from agent",
-        )
-        .with_mllm(OpenAIRealtime(api_key="openai-key", failure_message="try again"))
-        .to_properties(
-            channel="room",
-            agent_uid="1",
-            remote_uids=["100"],
-            token="rtc-token",
-        )
-    )
-
-    assert properties.mllm is not None
-    assert properties.mllm.enable is True
-    assert properties.mllm.greeting_message == "hello from agent"
-    assert properties.mllm.failure_message == "try again"
-    mllm_dump = properties.mllm.model_dump(exclude_none=True)
-    assert "max_history" not in mllm_dump
-    assert properties.advanced_features is not None
-    af_dump = properties.advanced_features.model_dump(exclude_none=True)
-    assert "enable_mllm" not in af_dump
-    assert af_dump.get("enable_rtm") is True
+def test_realtime_needs_no_feature_flags():
+    agent = Agent(test_client()).with_mllm(OpenAIRealtime(api_key="openai-key"))
+    assert "advanced_features" not in agent.config
+    assert not hasattr(agent, "with_advanced_features")
 
 
 def test_bound_client_allows_region_incompatible_llm_at_builder_time():

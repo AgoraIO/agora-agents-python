@@ -184,6 +184,8 @@ class Resource:
         # Retrying these POSTs can create duplicate resources; staging ignores number idempotency.
         if method != "GET":
             options["max_retries"] = 0
+        if parsed.hostname in {"agents.api.agora.io", "jp.agents.api.agora.io"}:
+            path = path[len("/conversational-ai"):]
         return dict(path=path, method=method, base_url=base, json=_body(body),
                     headers=merged, params=params, request_options=options)
 

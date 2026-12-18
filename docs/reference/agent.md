@@ -31,7 +31,6 @@ Agent(
     turn_detection: Optional[TurnDetectionConfig] = None,
     *,
     sal: Optional[SalConfig] = None,
-    advanced_features: Optional[Dict[str, Any]] = None,
     greeting: Optional[str] = None,
     filler_words: Optional[FillerWordsConfig] = None,
     pipeline_id: Optional[str] = None,
@@ -44,12 +43,11 @@ Agent(
 | `instructions` | `Optional[str]` | `None` | Set the agent’s behavioral instructions. |
 | `turn_detection` | `Optional[TurnDetectionConfig]` | `None` | Interaction language and turn detection configuration |
 | `sal` | `Optional[SalConfig]` | `None` | Speech Activity Level configuration |
-| `advanced_features` | `Optional[Dict[str, Any]]` | `None` | Advanced features dict (e.g., `{'enable_rtm': True}`) |
 | `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
 | `filler_words` | `Optional[FillerWordsConfig]` | `None` | Filler words while waiting for LLM |
 | `pipeline_id` | `Optional[str]` | `None` | Published AI Studio pipeline ID used as this agent's base configuration |
 
-`pipeline_id` is an AI Studio base configuration. Explicit Agent config such as `with_llm()`, `with_tts()`, `with_stt()`, `with_mllm()`, `advanced_features`, and other builder options may send fields in `properties` that override the saved pipeline settings. Session-level `pipeline_id` overrides the agent-level value.
+`pipeline_id` is an AI Studio base configuration. Explicit Agent config such as `with_llm()`, `with_tts()`, `with_stt()`, `with_mllm()`, and other builder options may send fields in `properties` that override the saved pipeline settings. Session-level `pipeline_id` overrides the agent-level value.
 
 
 ## Builder Methods
@@ -148,16 +146,6 @@ Sets the agent greeting. Choose `each_join` (default) or `first_join` and an opt
 ### `with_sal(config: SalConfig) -> Agent`
 
 Set SAL (Selective Attention Locking) configuration.
-
-### `with_advanced_features(features: AdvancedFeatures) -> Agent`
-
-Set advanced features (e.g. `{'enable_rtm': True}`).
-
-V3 manages RTM signaling automatically.
-
-### `with_tools(enabled: bool = True) -> Agent`
-
-Enable or disable MCP and inline REST tool invocation by setting `advanced_features.enable_tools`.
 
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`
 
@@ -284,7 +272,6 @@ to_properties(
 | `avatar` | `Optional[Dict[str, Any]]` | Avatar config dict |
 | `turn_detection` | `Optional[TurnDetectionConfig]` | Interaction language and turn detection settings |
 | `sal` | `Optional[SalConfig]` | SAL configuration |
-| `advanced_features` | `Optional[Dict[str, Any]]` | Advanced features |
 | `filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `config` | `Dict[str, Any]` | Full configuration dict |
 

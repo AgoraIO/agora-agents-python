@@ -33,7 +33,6 @@ from .agent import (
     EndOfSpeechMode,
     SalConfig,
     SalMode,
-    AdvancedFeatures,
     SilenceConfig,
     SilenceAction,
     MllmTurnDetectionConfig,
@@ -266,7 +265,6 @@ __all__ = [
     "SalConfig",
     "SalMode",
     # Advanced features
-    "AdvancedFeatures",
     # Session parameters types
     "SilenceConfig",
     "SilenceAction",

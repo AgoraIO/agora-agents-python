@@ -928,7 +928,7 @@ All CN TTS vendor classes support `skip_patterns` and `additional_params`.
 
 ### Inline REST LLM tools
 
-`LlmConfig.tools` accepts a list of dictionaries for synchronous pass-through REST tools, using the same public shape as `mcp_servers`. This is the inline equivalent of `mcp_servers`, and it requires `advanced_features.enable_tools=True` to execute. Enable it explicitly with `Agent.with_tools()`.
+Configure synchronous REST tools on the model.
 
 Each tool requires `function.name`, an object-shaped `function.parameters`, `server.method` (`GET` or `POST`), and `server.url`.
 
@@ -956,12 +956,12 @@ llm = OpenAI(
         },
     }],
 )
-agent = Agent(client=client).with_llm(llm).with_tools()
+agent = Agent(client=client).with_llm(llm)
 ```
 
 `server.body` is only valid for `POST`. Template values may use `{{args.name}}` in URLs and bodies, and `{{template_variables.name}}` or `{{tool_call_id}}` in URLs, headers, and bodies. `execution.mode` currently supports only `sync`; `timeout_ms` must be between `1000` and `100000`.
 
-The same `tools` and `mcp_servers` fields are available on all AgentKit MLLM vendors. They serialize at the top level of `mllm`, not inside `mllm.params`. Use `LlmToolConfig` and `McpServerConfig` for typed configuration; dictionaries remain supported for backward compatibility. MCP transport defaults to `streamable_http` when omitted. Tool execution still requires `Agent.with_tools()`.
+The same `tools` and `mcp_servers` fields are available on all AgentKit MLLM vendors. They serialize at the top level of `mllm`, not inside `mllm.params`. Use `LlmToolConfig` and `McpServerConfig` for typed configuration; dictionaries remain supported for backward compatibility. MCP transport defaults to `streamable_http` when omitted.
 ### OpenAIGPTLive
 
 GPT Live v3 uses `mllm.vendor: "openai_gpt_live"`, model `gpt-live-1`, and `wss://api.openai.com/v1/live/sessions`. Sessions use the production gateway. The historical import from `agora_agent.agentkit.preview` remains a compatibility alias.
@@ -989,8 +989,8 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `responses_model` | `str` | `params.responses_model`. Tool delegate model; provider default gpt-5.6-sol. |
 | `interrupt_on_user_turn` | `bool` | `params.interrupt_on_user_turn`. Interrupt playback on caller speech; provider default false. |
 | `session_params` | `Dict[str, Any]` | `params.session_params`. Unmodelled v3 session fields. Cannot override model, delegation, audio, instructions, prompt or input. |
-| `mcp_servers` | list | `mllm.mcp_servers`; MCP servers exposed to GPT Live. Requires `Agent.with_tools()`. |
-| `tools` | list | `mllm.tools`; inline REST tools exposed to GPT Live. Requires `Agent.with_tools()`. |
+| `mcp_servers` | list | `mllm.mcp_servers`; MCP servers exposed to GPT Live. |
+| `tools` | list | `mllm.tools`; inline REST tools exposed to GPT Live. |
 | `failure_message` | string | `mllm.failure_message` |
 | `input_modalities / output_modalities` | string lists | Agora outer `mllm.input_modalities` / `mllm.output_modalities` |
 | `params` | object | Additional snake_case provider parameters. |
@@ -1022,7 +1022,7 @@ Global Azure OpenAI Realtime vendor (`mllm.vendor`: `"azure"`).
 
 CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Import it with `from agora_agent.cn import QwenOmni`.
 
-`QwenOmni` accepts both `tools` and `mcp_servers`. Both fields serialize at the top level of `mllm`; typed `LlmToolConfig`/`McpServerConfig` values and dictionaries are supported. Enable execution with `Agent.with_tools()`.
+`QwenOmni` accepts both `tools` and `mcp_servers`. Both fields serialize at the top level of `mllm`; typed `LlmToolConfig`/`McpServerConfig` values and dictionaries are supported.
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|

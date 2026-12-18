@@ -1,10 +1,7 @@
 """Generated wire types from root openapi.json; constraints live in the shared contract."""
 from __future__ import annotations
-
 from typing import Any, Dict, List, Union
-
 from typing_extensions import Literal, Required, TypedDict
-
 
 class AgentDeleteResponse(TypedDict, total=False):
     deleted: Required[Literal[True]]
@@ -301,7 +298,7 @@ class PublicAgentInput(TypedDict, total=False):
     messages: Union[List[Message], None]
     greeting: Union[TextGreeting, None]
     variables: Union[Dict[str, VariableDefinition], None]
-    pipeline: Union[CascadedPipelineInput, None]
+    pipeline: Union[CascadedPipelineInput, RealtimePipeline, None]
     filler_words: Union[FillerWords, None]
 
 class PublicByokCredential(TypedDict, total=False):
@@ -331,13 +328,14 @@ class ResolvedAvatar(TypedDict, total=False):
     params: Union[Dict[str, JsonValue], None]
 
 class ResolvedCascadedPipeline(TypedDict, total=False):
-    mode: Required[Literal['cascaded']]
+    mode: Required[Literal['cascaded', 'realtime']]
     avatar: Union[ResolvedAvatar, None]
     turn_detection: Union[TurnDetection, None]
     asr: Union[ResolvedAsr, None]
     tts: Union[ResolvedTts, None]
     llm: Union[ResolvedLlm, None]
     silence_config: Union[SilenceConfig, None]
+    mllm: Mllm
 
 class ResolvedCredential(TypedDict, total=False):
     mode: Required[Literal['managed', 'byok']]
@@ -466,6 +464,7 @@ class SessionPatch(TypedDict, total=False):
 
 class SessionPipelinePatch(TypedDict, total=False):
     llm: SessionModulePatch
+    mllm: Dict[str, Any]
 
 class SessionResponse(TypedDict, total=False):
     agent_session_id: str
@@ -596,7 +595,7 @@ class AgentRequest_AgentCreateInput(TypedDict, total=False):
     messages: Union[List[AgentRequest_Message], None]
     greeting: Union[AgentRequest_TextGreeting, None]
     variables: Union[Dict[str, AgentRequest_VariableDefinition], None]
-    pipeline: Union[AgentRequest_CascadedPipelineInput, None]
+    pipeline: Union[AgentRequest_CascadedPipelineInput, AgentRequest_RealtimePipeline, None]
     filler_words: Union[AgentRequest_FillerWords, None]
 
 class AgentRequest_AgentPatch(TypedDict, total=False):
@@ -646,13 +645,14 @@ class AgentRequest_CascadedPipelineInput(TypedDict, total=False):
     silence_config: Union[AgentRequest_SilenceConfig, None]
 
 class AgentRequest_CascadedPipelinePatch(TypedDict, total=False):
-    mode: Union[Literal['cascaded'], None]
+    mode: Literal['cascaded', 'realtime']
     avatar: Union[AgentRequest_AvatarPatch, None]
     turn_detection: Union[AgentRequest_CascadedTurnDetectionPatch, None]
     asr: Union[AgentRequest_AsrPatch, None]
     tts: Union[AgentRequest_TtsPatch, None]
     llm: Union[AgentRequest_LlmPatch, None]
     silence_config: Union[AgentRequest_SilenceConfigPatch, None]
+    mllm: Dict[str, Any]
 
 class AgentRequest_CascadedTurnDetectionPatch(TypedDict, total=False):
     speech_threshold: Union[float, int, None]
@@ -893,6 +893,81 @@ class SessionAnalysis(TypedDict, total=False):
     result: Required[Union[Dict[str, Union[str, int, float, bool, None]], None]]
     error: Required[Union[str, None]]
 
+class RealtimeServerVad(TypedDict, total=False):
+    type: Required[Literal['server_vad']]
+    threshold: float
+    prefix_padding_ms: int
+    silence_duration_ms: int
+    idle_timeout_ms: int
+    start_of_speech_sensitivity: Literal['START_SENSITIVITY_HIGH', 'START_SENSITIVITY_LOW']
+    end_of_speech_sensitivity: Literal['END_SENSITIVITY_HIGH', 'END_SENSITIVITY_LOW']
+
+class RealtimeSemanticVad(TypedDict, total=False):
+    type: Required[Literal['semantic_vad']]
+    eagerness: Literal['auto', 'low', 'medium', 'high']
+
+class RealtimeAgoraVad(TypedDict, total=False):
+    type: Required[Literal['agora_vad']]
+    threshold: float
+    interrupt_duration_ms: int
+    prefix_padding_ms: int
+    silence_duration_ms: int
+
+class MllmParams(TypedDict, total=False):
+    voice: str
+    language: str
+    input_audio_transcription: Dict[str, Any]
+    transcribe_user: bool
+    transcribe_agent: bool
+    transcription_mode: str
+    thinking_level: str
+    media_resolution: str
+    affective_dialog: bool
+    proactive_audio: bool
+    temperature: float
+    speed: float
+    max_tokens: int
+    max_output_tokens: Union[int, Literal['inf']]
+    sample_rate: int
+    project_id: str
+    location: str
+    translate_to: str
+    echo_target_language: bool
+
+class Mllm(TypedDict, total=False):
+    vendor: Required[Literal['openai', 'azure', 'gemini', 'vertexai', 'openai_gpt_live', 'xai']]
+    model: str
+    credential: Required[PublicByokCredential]
+    url: str
+    params: MllmParams
+    turn_detection: RealtimeTurnDetection
+    input_modalities: List[Literal['text', 'audio']]
+    output_modalities: List[Literal['text', 'audio']]
+    tools: List[FunctionTool]
+    mcp_servers: List[McpServer]
+
+class RealtimePipeline(TypedDict, total=False):
+    mode: Required[Literal['realtime']]
+    mllm: Required[Mllm]
+    avatar: Union[AvatarInput, None]
+
+class AgentRequest_Mllm(TypedDict, total=False):
+    vendor: Required[Literal['openai', 'azure', 'gemini', 'vertexai', 'openai_gpt_live', 'xai']]
+    model: str
+    credential: Required[AgentRequest_PublicByokCredential]
+    url: str
+    params: MllmParams
+    turn_detection: RealtimeTurnDetection
+    input_modalities: List[Literal['text', 'audio']]
+    output_modalities: List[Literal['text', 'audio']]
+    tools: List[FunctionTool]
+    mcp_servers: List[McpServer]
+
+class AgentRequest_RealtimePipeline(TypedDict, total=False):
+    mode: Required[Literal['realtime']]
+    mllm: Required[AgentRequest_Mllm]
+    avatar: Union[AgentRequest_AvatarInput, None]
+
 AvatarVendor = Literal['akool', 'liveavatar', 'anam', 'sensetime', 'spatius', 'generic']
 ErrorReason = Literal['InvalidRequestBody', 'MissingRequiredField', 'InvalidFieldValue', 'InvalidModuleParameter', 'UnknownSecretReference', 'NotImplemented', 'InvalidPermission', 'ServiceNotEnabled', 'AccountSuspended', 'TaskNotFound', 'ResourceNotFound', 'AgentNotFound', 'NumberNotFound', 'NumberAlreadyExists', 'ResourceConflict', 'MethodNotAllowed', 'PayloadTooLarge', 'UnsupportedMediaType', 'TaskConflict', 'CampaignActive', 'CampaignInvalidState', 'CampaignNotEditable', 'IdempotencyKeyConflict', 'SecretSetAlreadyExists', 'SecretSetInUse', 'SecretSetEmpty', 'TaskNotRunning', 'RateLimitExceeded', 'PreconditionFailed', 'PreconditionRequired', 'ResourceQuotaLimitExceeded', 'ConcurrencyLimitExceeded', 'InternalError', 'ServiceUnavailable', 'ResourceAllocationFailed', 'TaskOperationTimeout']
 JSONObject = Dict[str, 'JsonValue']
@@ -904,6 +979,7 @@ AgentRequest_JsonValue = Any
 AgentRequest_SkipPattern = Literal['fullwidth_parentheses', 'lenticular_brackets', 'parentheses', 'square_brackets', 'curly_braces']
 AgentCreateInput = AgentRequest_AgentCreateInput
 AgentPatch = AgentRequest_AgentPatch
+RealtimeTurnDetection = Union[RealtimeServerVad, RealtimeSemanticVad, RealtimeAgoraVad]
 
 # Compatibility names retained for the additive preview namespace.
 AgentCreateModel = AgentCreateInput
@@ -918,4 +994,4 @@ class RtcSessionTransport(RtcTransport, total=False):
     geofence: RtcGeofence
 SessionTransport = Union[RtcSessionTransport, TelephonyTransport]
 
-__all__ = ['AgentDeleteResponse', 'AgentListData', 'AgentListItem', 'AgentListResponse', 'AgentResponse', 'AsrInput', 'AvatarInput', 'AvatarVendor', 'CallPolicy', 'CallingDay', 'CampaignCallPolicy', 'CampaignCounts', 'CampaignCreate', 'CampaignDeleteResponse', 'CampaignEndCallPolicy', 'CampaignFailure', 'CampaignLifecycle', 'CampaignListData', 'CampaignListResponse', 'CampaignPatch', 'CampaignResponse', 'CampaignTransferPolicy', 'CampaignTransport', 'CampaignTransportPatch', 'CampaignTransportResponse', 'CampaignVoicemailPolicy', 'CascadedPipelineInput', 'ContactInput', 'DataPolicy', 'DisabledInterruption', 'ErrorReason', 'ErrorResponse', 'FillerTrigger', 'FillerWords', 'FunctionTool', 'GeneratedFillerContent', 'GracefulStop', 'ImmediateSchedule', 'InboundCallPolicy', 'InboundInput', 'InboundOutput', 'JSONObject', 'JsonValue', 'KeywordInterruption', 'Lifecycle', 'LlmInput', 'ManagedCredential', 'ManualTurnBoundary', 'McpServer', 'Message', 'NumberCreate', 'NumberDeleteResponse', 'NumberListData', 'NumberListResponse', 'NumberPatch', 'NumberResponse', 'Pacing', 'PacingPatch', 'PublicAgentInput', 'PublicByokCredential', 'PublicEphemeralSessionCreate', 'ResolvedAsr', 'ResolvedAvatar', 'ResolvedCascadedPipeline', 'ResolvedCredential', 'ResolvedLlm', 'ResolvedTts', 'RtcEncryption', 'RtcTransport', 'ScheduledSchedule', 'SecretCreate', 'SecretDeleted', 'SecretKey', 'SecretKeyWrite', 'SecretList', 'SecretPage', 'SecretReplace', 'SecretSet', 'SecretUpdate', 'SemanticTurnEnd', 'SemanticTurnStart', 'SessionAgentOverridesPatch', 'SessionAgentPatch', 'SessionCreate', 'SessionData', 'SessionList', 'SessionModulePatch', 'SessionPatch', 'SessionPipelinePatch', 'SessionResponse', 'SessionStartResponse', 'SessionStopResponse', 'SessionSummary', 'SessionTransportPatch', 'SessionUpdateResponse', 'SilenceConfig', 'SipAuth', 'SipTrunkInput', 'SipTrunkOutput', 'SkipPattern', 'SpeechInterruption', 'StaticFillerContent', 'TelephonyTransport', 'TextGreeting', 'TimeRange', 'ToolExecution', 'ToolServer', 'TransferPolicy', 'TtsInput', 'TurnDetection', 'VadTurnEnd', 'VadTurnStart', 'VariableDefinition', 'VoicemailPolicy', 'AgentRequest_AgentCreateInput', 'AgentRequest_AgentPatch', 'AgentRequest_AsrInput', 'AgentRequest_AsrPatch', 'AgentRequest_AvatarInput', 'AgentRequest_AvatarPatch', 'AgentRequest_AvatarVendor', 'AgentRequest_CascadedPipelineInput', 'AgentRequest_CascadedPipelinePatch', 'AgentRequest_CascadedTurnDetectionPatch', 'AgentRequest_DisabledInterruption', 'AgentRequest_FillerContentPatch', 'AgentRequest_FillerTrigger', 'AgentRequest_FillerTriggerPatch', 'AgentRequest_FillerWords', 'AgentRequest_FillerWordsPatch', 'AgentRequest_FunctionTool', 'AgentRequest_GeneratedFillerContent', 'AgentRequest_GreetingPatch', 'AgentRequest_InterruptionPatch', 'AgentRequest_JSONObject', 'AgentRequest_JsonValue', 'AgentRequest_KeywordInterruption', 'AgentRequest_LlmInput', 'AgentRequest_LlmPatch', 'AgentRequest_ManagedCredential', 'AgentRequest_ManualTurnBoundary', 'AgentRequest_McpServer', 'AgentRequest_Message', 'AgentRequest_PublicByokCredential', 'AgentRequest_PublicCredentialPatch', 'AgentRequest_SemanticTurnEnd', 'AgentRequest_SemanticTurnStart', 'AgentRequest_SilenceConfig', 'AgentRequest_SilenceConfigPatch', 'AgentRequest_SkipPattern', 'AgentRequest_SpeechInterruption', 'AgentRequest_StaticFillerContent', 'AgentRequest_TextGreeting', 'AgentRequest_ToolExecution', 'AgentRequest_ToolServer', 'AgentRequest_TtsInput', 'AgentRequest_TtsPatch', 'AgentRequest_TurnBoundaryPatch', 'AgentRequest_TurnDetection', 'AgentRequest_VadTurnEnd', 'AgentRequest_VadTurnStart', 'AgentRequest_VariableDefinition', 'AgentRequest_VariableDefinitionPatch', 'AgentCreateInput', 'AgentPatch', 'SessionEndCallPolicy', 'InboundEndCallPolicy', 'SessionAnalysis', 'AgentCreateModel', 'AgentPatchRequest', 'SessionLifecycle', 'EphemeralSessionAgent', 'StartSessionResponse', 'RtcGeofence', 'RtcSessionTransport', 'SessionTransport']
+__all__ = ['AgentDeleteResponse', 'AgentListData', 'AgentListItem', 'AgentListResponse', 'AgentResponse', 'AsrInput', 'AvatarInput', 'AvatarVendor', 'CallPolicy', 'CallingDay', 'CampaignCallPolicy', 'CampaignCounts', 'CampaignCreate', 'CampaignDeleteResponse', 'CampaignEndCallPolicy', 'CampaignFailure', 'CampaignLifecycle', 'CampaignListData', 'CampaignListResponse', 'CampaignPatch', 'CampaignResponse', 'CampaignTransferPolicy', 'CampaignTransport', 'CampaignTransportPatch', 'CampaignTransportResponse', 'CampaignVoicemailPolicy', 'CascadedPipelineInput', 'ContactInput', 'DataPolicy', 'DisabledInterruption', 'ErrorReason', 'ErrorResponse', 'FillerTrigger', 'FillerWords', 'FunctionTool', 'GeneratedFillerContent', 'GracefulStop', 'ImmediateSchedule', 'InboundCallPolicy', 'InboundInput', 'InboundOutput', 'JSONObject', 'JsonValue', 'KeywordInterruption', 'Lifecycle', 'LlmInput', 'ManagedCredential', 'ManualTurnBoundary', 'McpServer', 'Message', 'NumberCreate', 'NumberDeleteResponse', 'NumberListData', 'NumberListResponse', 'NumberPatch', 'NumberResponse', 'Pacing', 'PacingPatch', 'PublicAgentInput', 'PublicByokCredential', 'PublicEphemeralSessionCreate', 'ResolvedAsr', 'ResolvedAvatar', 'ResolvedCascadedPipeline', 'ResolvedCredential', 'ResolvedLlm', 'ResolvedTts', 'RtcEncryption', 'RtcTransport', 'ScheduledSchedule', 'SecretCreate', 'SecretDeleted', 'SecretKey', 'SecretKeyWrite', 'SecretList', 'SecretPage', 'SecretReplace', 'SecretSet', 'SecretUpdate', 'SemanticTurnEnd', 'SemanticTurnStart', 'SessionAgentOverridesPatch', 'SessionAgentPatch', 'SessionCreate', 'SessionData', 'SessionList', 'SessionModulePatch', 'SessionPatch', 'SessionPipelinePatch', 'SessionResponse', 'SessionStartResponse', 'SessionStopResponse', 'SessionSummary', 'SessionTransportPatch', 'SessionUpdateResponse', 'SilenceConfig', 'SipAuth', 'SipTrunkInput', 'SipTrunkOutput', 'SkipPattern', 'SpeechInterruption', 'StaticFillerContent', 'TelephonyTransport', 'TextGreeting', 'TimeRange', 'ToolExecution', 'ToolServer', 'TransferPolicy', 'TtsInput', 'TurnDetection', 'VadTurnEnd', 'VadTurnStart', 'VariableDefinition', 'VoicemailPolicy', 'AgentRequest_AgentCreateInput', 'AgentRequest_AgentPatch', 'AgentRequest_AsrInput', 'AgentRequest_AsrPatch', 'AgentRequest_AvatarInput', 'AgentRequest_AvatarPatch', 'AgentRequest_AvatarVendor', 'AgentRequest_CascadedPipelineInput', 'AgentRequest_CascadedPipelinePatch', 'AgentRequest_CascadedTurnDetectionPatch', 'AgentRequest_DisabledInterruption', 'AgentRequest_FillerContentPatch', 'AgentRequest_FillerTrigger', 'AgentRequest_FillerTriggerPatch', 'AgentRequest_FillerWords', 'AgentRequest_FillerWordsPatch', 'AgentRequest_FunctionTool', 'AgentRequest_GeneratedFillerContent', 'AgentRequest_GreetingPatch', 'AgentRequest_InterruptionPatch', 'AgentRequest_JSONObject', 'AgentRequest_JsonValue', 'AgentRequest_KeywordInterruption', 'AgentRequest_LlmInput', 'AgentRequest_LlmPatch', 'AgentRequest_ManagedCredential', 'AgentRequest_ManualTurnBoundary', 'AgentRequest_McpServer', 'AgentRequest_Message', 'AgentRequest_PublicByokCredential', 'AgentRequest_PublicCredentialPatch', 'AgentRequest_SemanticTurnEnd', 'AgentRequest_SemanticTurnStart', 'AgentRequest_SilenceConfig', 'AgentRequest_SilenceConfigPatch', 'AgentRequest_SkipPattern', 'AgentRequest_SpeechInterruption', 'AgentRequest_StaticFillerContent', 'AgentRequest_TextGreeting', 'AgentRequest_ToolExecution', 'AgentRequest_ToolServer', 'AgentRequest_TtsInput', 'AgentRequest_TtsPatch', 'AgentRequest_TurnBoundaryPatch', 'AgentRequest_TurnDetection', 'AgentRequest_VadTurnEnd', 'AgentRequest_VadTurnStart', 'AgentRequest_VariableDefinition', 'AgentRequest_VariableDefinitionPatch', 'AgentCreateInput', 'AgentPatch', 'SessionEndCallPolicy', 'InboundEndCallPolicy', 'SessionAnalysis', 'RealtimeTurnDetection', 'RealtimeServerVad', 'RealtimeSemanticVad', 'RealtimeAgoraVad', 'MllmParams', 'Mllm', 'RealtimePipeline', 'AgentRequest_Mllm', 'AgentRequest_RealtimePipeline', 'AgentCreateModel', 'AgentPatchRequest', 'SessionLifecycle', 'EphemeralSessionAgent', 'StartSessionResponse', 'RtcGeofence', 'RtcSessionTransport', 'SessionTransport']

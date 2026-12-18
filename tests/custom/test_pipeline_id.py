@@ -168,13 +168,12 @@ def test_pipeline_id_is_not_sent_inside_properties() -> None:
 
 
 def test_pipeline_id_survives_builder_clone() -> None:
-    agent = Agent(test_client(), pipeline_id="studio-pipeline-id").with_tools(True)
+    agent = Agent(test_client(), pipeline_id="studio-pipeline-id")
 
     assert agent.pipeline_id == "studio-pipeline-id"
     call = start_agent(agent)
 
     assert call["pipeline_id"] == "studio-pipeline-id"
-    assert dump(call["properties"])["advanced_features"] == {"enable_tools": True}
 
 
 @pytest.mark.asyncio

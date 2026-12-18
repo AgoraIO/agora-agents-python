@@ -193,7 +193,7 @@ class AzureOpenAIRealtimeOptions(BaseModel):
     )
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Azure OpenAI parameters")
-    turn_detection: MllmTurnDetectionConfig = Field(..., description="MLLM turn detection configuration")
+    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -224,7 +224,8 @@ class AzureOpenAIRealtime(AzureOpenAIRealtimeOptions, BaseMLLM):
             config["output_modalities"] = self.output_modalities
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
-        config["turn_detection"] = self.turn_detection
+        if self.turn_detection is not None:
+            config["turn_detection"] = self.turn_detection
         _add_tool_configs(config, self.mcp_servers, self.tools)
         return config
 
@@ -291,7 +292,8 @@ class VertexAIOptions(BaseModel):
     url: Optional[str] = Field(default=None, description="WebSocket URL")
     project_id: str = Field(..., description="Google Cloud project ID")
     location: str = Field(..., description="Google Cloud location/region")
-    adc_credentials_string: str = Field(..., description="Application Default Credentials JSON string")
+    adc_credentials_string: Optional[str] = None
+    api_key: Optional[str] = None
     voice: Optional[str] = Field(default=None, description="Voice name (e.g., Aoede, Charon)")
     affective_dialog: Optional[bool] = Field(default=None, description="Enable affective dialog")
     proactive_audio: Optional[bool] = Field(default=None, description="Enable proactive audio")
@@ -315,7 +317,12 @@ class VertexAI(VertexAIOptions, BaseMLLM):
         inner_params["model"] = self.model
         inner_params["project_id"] = self.project_id
         inner_params["location"] = self.location
-        inner_params["adc_credentials_string"] = self.adc_credentials_string
+        if bool(self.api_key) == bool(self.adc_credentials_string):
+            raise ValueError("VertexAI requires exactly one of api_key or adc_credentials_string")
+        if self.api_key:
+            inner_params["api_key"] = self.api_key
+        else:
+            inner_params["adc_credentials_string"] = self.adc_credentials_string
         if self.voice is not None:
             inner_params["voice"] = self.voice
         if self.affective_dialog is not None:
