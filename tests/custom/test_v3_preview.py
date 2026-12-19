@@ -13,11 +13,11 @@ from agora_agent import (
     AsyncAgora,
     AsyncSavedAgent,
     DeepgramSTT,
-    SavedAgent,
     NumberNotFoundError,
     OpenAI,
     OpenAITTS,
     PreconditionFailedError,
+    SavedAgent,
     SecretRefNotSupportedError,
     UnsupportedFieldError,
     V3Options,
@@ -32,7 +32,7 @@ OPERATIONS = [
     ("agents", "get", {"agent_id": "agent/a"}, "GET", "agents/agent%2Fa", None),
     ("agents", "update", {"agent_id": "a", "if_match": '"1"', "instructions": None}, "PATCH", "agents/a", {"instructions": None}),
     ("agents", "delete", {"agent_id": "a"}, "DELETE", "agents/a", None),
-    ("secrets", "create", {"name": "prod", "secrets": {"key": "private"}}, "POST", "secrets", {"name": "prod", "secrets": {"key": "private"}}),
+    ("secrets", "create", {"name": "prod", "secrets": {"key": "private"}, "idempotency_key": "sec-key"}, "POST", "secrets", {"name": "prod", "secrets": {"key": "private"}}),
     ("secrets", "list", {}, "GET", "secrets", None),
     ("secrets", "get", {"name": "prod"}, "GET", "secrets/prod", None),
     ("secrets", "replace", {"name": "prod", "if_match": '"1"', "secrets": {"k": "v"}}, "PUT", "secrets/prod", {"secrets": {"k": "v"}}),
@@ -43,14 +43,17 @@ OPERATIONS = [
     ("numbers", "create", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}}, "POST", "numbers", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}}),
     ("numbers", "list", {}, "GET", "numbers", None),
     ("numbers", "get", {"number_id": "n"}, "GET", "numbers/n", None),
-    ("numbers", "update", {"number_id": "n", "if_match": '"1"', "inbound": {"agent": None}}, "PATCH", "numbers/n", {"inbound": {"agent": None}}),
+    ("numbers", "update", {"number_id": "n", "if_match": '"1"', "inbound": {"agent_id": None}}, "PATCH", "numbers/n", {"inbound": {"agent_id": None}}),
     ("numbers", "delete", {"number_id": "n"}, "DELETE", "numbers/n", None),
-    ("sessions", "list", {"channel": "room", "status": "ACTIVE", "started_after": 12, "started_before": 25}, "GET", "sessions", None),
+    ("sessions", "list", {"channel": "room", "status": "running,stopping", "started_after": 12, "started_before": 25}, "GET", "sessions", None),
     ("sessions", "get", {"agent_session_id": "s"}, "GET", "sessions/s", None),
     ("sessions", "start", {"agent_id": "saved", "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "labels": {"owner": "test"}}, "POST", "sessions", {"agent_id": "saved", "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "labels": {"owner": "test"}}),
     ("sessions", "start_ephemeral", {"agent": {"instructions": "Help"}, "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "lifecycle": {"max_duration_ms": 120000}}, "POST", "sessions/ephemeral", {"agent": {"instructions": "Help"}, "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "lifecycle": {"max_duration_ms": 120000}}),
     ("sessions", "update", {"agent_session_id": "s", "transport": {"token": "new-token"}, "agent": {"overrides": {"pipeline": {"llm": {"params": {"temperature": 0.2}}}}}}, "PATCH", "sessions/s", {"transport": {"token": "new-token"}, "agent": {"overrides": {"pipeline": {"llm": {"params": {"temperature": 0.2}}}}}}),
     ("sessions", "stop", {"agent_session_id": "session/a"}, "POST", "sessions/session%2Fa:stop", None),
+    ("sessions", "speak", {"agent_session_id": "session/a", "text": "Hello caller", "if_busy": "queue", "interruption": "off"}, "POST", "sessions/session%2Fa:speak", {"text": "Hello caller", "if_busy": "queue", "interruption": "off"}),
+    ("sessions", "inject", {"agent_session_id": "session/a", "messages": [{"role": "user", "content": "Check status"}], "if_busy": {"listening": "merge", "thinking": "interrupt", "speaking": "drop"}, "interruption": "inherit"}, "POST", "sessions/session%2Fa:inject", {"messages": [{"role": "user", "content": "Check status"}], "if_busy": {"listening": "merge", "thinking": "interrupt", "speaking": "drop"}, "interruption": "inherit"}),
+    ("sessions", "interrupt", {"agent_session_id": "session/a"}, "POST", "sessions/session%2Fa:interrupt", None),
     ('campaigns', 'create', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}, 'idempotency_key': 'key'}, 'POST', 'campaigns', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}}),
     ('campaigns', 'list', {'limit': 5, 'status': 'running'}, 'GET', 'campaigns', None),
     ('campaigns', 'get', {'campaign_id': 'c/a'}, 'GET', 'campaigns/c%2Fa', None),
@@ -285,7 +288,7 @@ def test_update_recursively_clears_readable_fields_and_writeonly_key():
     assert "agent_id" not in patch and "create_ts" not in patch and "update_ts" not in patch
     assert patch["pipeline"]["asr"] is None
     assert patch["pipeline"]["llm"]["params"]["stale"] is None
-    assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed", "fields": None}
+    assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed"}
 
 
 @pytest.mark.parametrize("settings", [
@@ -428,9 +431,9 @@ def test_number_resolution_pagination_conflict_retry_and_unassign():
     saved_handle = SavedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     assert saved_handle.assign_number("+12025550123", max_call_duration_seconds=900)["number_id"] == "n"
     assert len(calls) == 6  # Two list pages, two GETs and two PATCH attempts.
-    assert patches[-1] == {"inbound": {"agent": "a", "call_policy": {"max_call_duration_seconds": 900}}}
+    assert patches[-1] == {"inbound": {"agent_id": "a", "call_policy": {"max_call_duration_ms": 900000}}}
     saved_handle.unassign_number({"number_id": "n"})
-    assert patches[-1] == {"inbound": {"agent": None}}
+    assert patches[-1] == {"inbound": {"agent_id": None}}
 
 
 def test_number_not_found_scoped_to_project():
@@ -630,10 +633,10 @@ async def test_list_numbers_scans_pages_filters_agent_and_avoids_detail_gets(asy
         assert request.method == "GET" and request.url.path.endswith("/numbers")
         assert request.url.params["limit"] == "100"
         second = request.url.params.get("cursor") == "second"
-        numbers = ([{"number_id": "match2", "inbound": {"agent": "a"}},
-                    {"number_id": "unassigned", "inbound": {"agent": None}}] if second else
-                   [{"number_id": "match1", "inbound": {"agent": "a"}},
-                    {"number_id": "other", "inbound": {"agent": "b"}},
+        numbers = ([{"number_id": "match2", "inbound": {"agent_id": "a"}},
+                    {"number_id": "unassigned", "inbound": {"agent_id": None}}] if second else
+                   [{"number_id": "match1", "inbound": {"agent_id": "a"}},
+                    {"number_id": "other", "inbound": {"agent_id": "b"}},
                     {"number_id": "null", "inbound": None}, {"number_id": "missing"}])
         return httpx.Response(200, json={"data": {"count": len(numbers), "list": numbers},
                                         "has_more": not second, "next_cursor": None if second else "second"})
@@ -838,7 +841,7 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
     def handler(request):
         calls.append(request)
         path = request.url.path
-        if request.method == "POST" and not path.endswith(":stop"):
+        if request.method == "POST" and not path.endswith((":stop", ":speak", ":inject", ":interrupt")):
             body = json.loads(request.content)
             assert body["transport"] == {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}
             assert body["lifecycle"] == {"idle_timeout_ms": 1500, "max_duration_ms": 120000}
@@ -869,12 +872,14 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
                 assert "max_history" not in body["agent"]
                 assert body["agent"]["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
                 assert "variables" in body["agent"]
-            return httpx.Response(201, json={"agent_session_id": "new-session-id", "status": "running", "created_at": "unspecified"})
+            return httpx.Response(201, json={"agent_session_id": "new-session-id", "status": "running", "create_ts": 1, "stop_ts": None, "failure": None})
+        if path.endswith((":speak", ":inject", ":interrupt")):
+            return httpx.Response(200, json={"agent_session_id": "new-session-id", "channel": "room", "start_ts": 1})
         assert path.endswith("/sessions/new-session-id" + (":stop" if request.method == "POST" else ""))
         if request.method == "POST":
             assert request.content == b""
-            return httpx.Response(200, json={})
-        return httpx.Response(200, json={"agent_session_id": "new-session-id", "status": "RUNNING", "start_ts": 1})
+            return httpx.Response(200, json={"agent_session_id": "new-session-id", "status": "stopped", "create_ts": 1, "start_ts": None, "stop_ts": 2, "failure": None})
+        return httpx.Response(200, json={"agent_session_id": "new-session-id", "status": "running", "create_ts": 1, "start_ts": 1, "stop_ts": None, "failure": None})
     client = make_client(handler, async_)
     if stored:
         cls = AsyncSavedAgent if async_ else SavedAgent
@@ -898,18 +903,17 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
     assert session.raw_agent_management is None
     if async_:
         assert await session.start() == "new-session-id"
-        assert (await session.get_info())["status"] == "RUNNING"
-        with pytest.raises(NotImplementedError):
-            await session.say("No unsupported controls")
+        assert (await session.get_info())["status"] == "running"
+        assert (await session.say("Hello caller", priority="APPEND", interruptable=False))["agent_session_id"] == "new-session-id"
         await session.stop()
     else:
         assert session.start() == "new-session-id"
-        assert session.get_info()["status"] == "RUNNING"
-        with pytest.raises(NotImplementedError):
-            session.say("No unsupported controls")
+        assert session.get_info()["status"] == "running"
+        assert session.say("Hello caller", priority="APPEND", interruptable=False)["agent_session_id"] == "new-session-id"
         session.stop()
     assert session.status == "stopped"
-    assert len(calls) == 3
+    assert len(calls) == 4
+    assert json.loads(calls[2].content) == {"text": "Hello caller", "if_busy": "queue", "interruption": "off"}
 
 
 @pytest.mark.parametrize("option,value", [("preset", "test"), ("pipeline_id", "id"), ("expires_in", 60), ("enable_string_uid", False), ("client_reference", "removed")])
@@ -934,7 +938,7 @@ async def test_new_session_stop_404_propagates_and_controls_never_request(async_
         await session.start()
     else:
         session.start()
-    for method, args in (("interrupt", ()), ("think", ("test",)), ("get_history", ()), ("get_turns", ()), ("get_all_turns", ())):
+    for method, args in (("think", ("test",)), ("get_history", ()), ("get_turns", ()), ("get_all_turns", ())):
         with pytest.raises(NotImplementedError):
             result = getattr(session, method)(*args)
             if async_:
@@ -998,7 +1002,7 @@ def test_new_sessions_reference_precedence_and_whitespace_uids():
 
 
 @pytest.mark.parametrize("async_", [False, True])
-@pytest.mark.parametrize("status,http_status,timestamp", [("STARTING", 200, "create_ts"), ("running", 201, "created_at")])
+@pytest.mark.parametrize("status,http_status,timestamp", [("starting", 201, "create_ts"), ("running", 201, "created_at")])
 @pytest.mark.asyncio
 async def test_corrected_sessions_supported_fields_and_rollout(async_, status, http_status, timestamp):
     calls = []
@@ -1008,7 +1012,7 @@ async def test_corrected_sessions_supported_fields_and_rollout(async_, status, h
             assert request.content == b""
             return httpx.Response(200, json={})
         if request.method == "GET":
-            return httpx.Response(200, json={"agent_session_id": "s", "status": "FAILED", "start_ts": 1})
+            return httpx.Response(200, json={"agent_session_id": "s", "status": "failed", "create_ts": 1, "start_ts": 1, "stop_ts": 2, "failure": {"code": "runtime_error", "message": "failed", "ts": 2}})
         body = json.loads(request.content)
         assert "client_reference" not in body
         assert body["values"] == {"customer": "Ada"}
@@ -1020,7 +1024,7 @@ async def test_corrected_sessions_supported_fields_and_rollout(async_, status, h
         assert body["lifecycle"]["graceful_stop"] == {"enabled": True, "timeout_ms": 10000}
         assert request.headers["Idempotency-Key"] == "session-key"
         assert "rtc-only" not in request.headers["Authorization"]
-        return httpx.Response(http_status, json={"agent_session_id": "s", "status": status, timestamp: 1}, headers={"Idempotent-Replayed": "true"})
+        return httpx.Response(http_status, json={"agent_session_id": "s", "status": status, timestamp: 1, "stop_ts": None, "failure": None}, headers={"Idempotent-Replayed": "true"})
     client = make_client(handler, async_)
     agent = configured(client)
     method = agent.create_async_session if async_ else agent.create_session
@@ -1029,12 +1033,12 @@ async def test_corrected_sessions_supported_fields_and_rollout(async_, status, h
         await session.start()
         assert session.status == status.lower()
         await session.stop()
-        assert (await session.get_info())["status"] == "FAILED"
+        assert (await session.get_info())["status"] == "failed"
     else:
         session.start()
         assert session.status == status.lower()
         session.stop()
-        assert session.get_info()["status"] == "FAILED"
+        assert session.get_info()["status"] == "failed"
     assert session.status == "error"
 
 
@@ -1180,7 +1184,7 @@ async def test_async_stop_cancellation_clears_transition_and_allows_refresh():
     with pytest.raises(asyncio.CancelledError):
         await stopping
     assert session.status == "error"
-    assert await session.get_info() == {"agent_session_id": "s", "status": "STOPPED"}
+    assert await session.get_info() == {"agent_session_id": "s", "status": "stopped"}
     assert session.status == "stopped"
 
 
@@ -1315,7 +1319,7 @@ async def test_generated_client_requires_effective_token_before_http(async_):
         http.close()
 
 
-@pytest.mark.parametrize("resource,kwargs", [("secrets", {"name": "s", "secrets": {"k": "v"}}), ("numbers", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}})])
+@pytest.mark.parametrize("resource,kwargs", [("agents", {"agent_name": "a"}), ("numbers", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}})])
 def test_unsupported_provisioning_idempotency_rejected(resource, kwargs):
     method = getattr(make_client(lambda _: pytest.fail("must not send")), resource).create
     with pytest.raises(TypeError):
@@ -1437,10 +1441,10 @@ def test_session_schema_limits_reject_before_network(extra):
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
 async def test_session_raw_rollout_normalizes_data_preserves_http_and_replay(async_):
-    client = make_client(lambda _: httpx.Response(201, json={"agent_session_id": "s", "created_at": 42, "status": "starting"}, headers={"Idempotent-Replayed": "true"}), async_)
+    client = make_client(lambda _: httpx.Response(201, json={"agent_session_id": "s", "created_at": 42, "status": "STARTING"}, headers={"Idempotent-Replayed": "true"}), async_)
     result = client.sessions.with_raw_response.start(agent_id="a", transport={"type": "rtc", "channel": "r", "uid": "1", "subscribe_uids": ["2"]}, idempotency_key="same")
     raw = await result if async_ else result
-    assert raw.data == {"agent_session_id": "s", "create_ts": 42, "status": "STARTING"}
+    assert raw.data == {"agent_session_id": "s", "create_ts": 42, "status": "starting"}
     assert raw.status_code == 201
     assert raw.response.json()["created_at"] == 42
     assert raw.headers["Idempotent-Replayed"] == "true"
@@ -1495,7 +1499,7 @@ async def test_unknown_start_can_retry_original_idempotency_key(async_):
 async def test_lowlevel_telephony_session_transport_union(async_, ephemeral):
     calls = []
     source = "7b1e4c2d-5a6f-4e8b-9c0d-1f2a3b4c5d6e"
-    transport = {"type": "telephony", "from": source, "to": "+16505550188", "call_policy": {"max_ring_duration_ms": 30000, "max_call_duration_seconds": 900, "max_silence_duration_ms": 5000, "end_call": {"on_user_request": True, "on_voicemail": True}}}
+    transport = {"type": "telephony", "from": source, "to": "+16505550188", "call_policy": {"max_ring_duration_ms": 30000, "max_call_duration_ms": 900000, "max_silence_duration_ms": 5000, "end_call": {"on_user_request": True, "on_voicemail": True}, "transfer_enabled": True, "transfer": [{"to": "+14155550199", "condition": "Transfer to billing"}]}}
     def handler(request):
         calls.append(request)
         assert json.loads(request.content)["transport"] == transport

@@ -32,20 +32,26 @@ def make_agent(client, model, tts_type=GeminiTTS):
 def transport(requests):
     def handle(request):
         requests.append(request)
+        if request.url.path.endswith((":speak", ":inject", ":interrupt")):
+            return httpx.Response(200, json={"agent_session_id": "agent-1", "channel": "test", "start_ts": 1})
+        status_code = 201 if request.method == "POST" and not request.url.path.endswith(":stop") else 200
         return httpx.Response(
-            200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1", "data": {"list": []}}
+            status_code, json={"status": "running", "create_ts": 1, "agent_session_id": "agent-1", "stop_ts": None, "failure": None}
         )
 
     return httpx.MockTransport(handle)
 
 
 def assert_requests(requests, model, production_url):
-    assert len(requests) == 4
+    assert len(requests) == 7
     assert json.loads(requests[0].content)["agent"]["pipeline"]["tts"] == {
         "vendor": "gemini",
         "credential": {"mode": "byok", "fields": {"api_key": "test-key"}},
         "params": {"model": model, "voice": "Puck", "style": "warm and reassuring"},
     }
+    assert requests[1].url.path.endswith("/sessions/agent-1:speak")
+    assert requests[2].url.path.endswith("/sessions/agent-1:interrupt")
+    assert requests[3].url.path.endswith("/sessions/agent-1:inject")
     for request in requests:
         assert str(request.url).startswith("https://preview.ai.agora.io/conversational-ai/")
         assert "agora-feature" not in request.headers
@@ -70,10 +76,9 @@ def test_sync_lifecycle(model, area, tts_type):
         production_url = client.get_current_url()
         session = make_agent(client, model, tts_type).create_session(channel="test", agent_uid="1", remote_uids=["100"])
         session.start()
-        with pytest.raises(NotImplementedError):
-            session.say("hello")
-        with pytest.raises(NotImplementedError):
-            session.interrupt()
+        assert session.say("hello")["agent_session_id"] == "agent-1"
+        assert session.interrupt()["agent_session_id"] == "agent-1"
+        assert session.inject([{"role": "user", "content": "think"}])["agent_session_id"] == "agent-1"
         with pytest.raises(NotImplementedError):
             session.think("think")
         session.update({})
@@ -111,10 +116,9 @@ async def test_async_lifecycle(model, area, tts_type):
             channel="test", agent_uid="1", remote_uids=["100"]
         )
         await session.start()
-        with pytest.raises(NotImplementedError):
-            await session.say("hello")
-        with pytest.raises(NotImplementedError):
-            await session.interrupt()
+        assert (await session.say("hello"))["agent_session_id"] == "agent-1"
+        assert (await session.interrupt())["agent_session_id"] == "agent-1"
+        assert (await session.inject([{"role": "user", "content": "think"}]))["agent_session_id"] == "agent-1"
         with pytest.raises(NotImplementedError):
             await session.think("think")
         await session.update({})

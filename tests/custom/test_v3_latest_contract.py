@@ -82,7 +82,7 @@ async def test_latest_campaign_number_policy_and_retention(async_):
         await result
     assert len(json.loads(requests[-1].content)["contacts"]) == 2001
     assert json.loads(requests[-1].content)["data_policy"] == {"retention": "none"}
-    result = client.numbers.create(number="+12025550123", sip_trunk={"hostname": "sip.example", "allowed_ips": ["*", "192.0.2.1/24"]}, inbound={"agent": "a", "call_policy": {"end_call": {"on_voicemail": True}}})
+    result = client.numbers.create(number="+12025550123", sip_trunk={"hostname": "sip.example", "allowed_ips": ["*", "192.0.2.1/24"]}, inbound={"agent_id": "a", "call_policy": {"end_call": {"on_voicemail": True}, "max_call_duration_ms": 900000, "transfer_enabled": True, "transfer": [{"to": "+14155550199", "condition": "Caller asks for human"}]}})
     if async_:
         await result
     assert json.loads(requests[-1].content)["inbound"]["call_policy"]["end_call"]["on_voicemail"]
@@ -114,7 +114,7 @@ def test_redeploy_clears_hidden_previous_vendor_fields_and_managed_fields():
     assert patch["pipeline"]["tts"]["credential"]["fields"] == {"aws_access_key_id": None, "aws_secret_access_key": None, "credentials": "$secrets.prod.google"}
     validate_write("PATCH", "/conversational-ai/v1/projects/p/agents/a", patch)
     managed = replacement_patch(previous, {"pipeline": {"mode": "cascaded", "tts": {"vendor": "google", "credential": {"mode": "managed"}}}})
-    assert managed["pipeline"]["tts"]["credential"] == {"mode": "managed", "fields": None}
+    assert managed["pipeline"]["tts"]["credential"] == {"mode": "managed"}
     validate_write("PATCH", "/conversational-ai/v1/projects/p/agents/a", managed)
 
 
@@ -299,9 +299,9 @@ async def test_realtime_saved_and_inline(async_):
 
 
 def test_platform_provider_credentials():
-    from agora_agent import ElevenLabsSTT, FishAudioSTT, SpekoSTT, SpekoTTS, SpekoLLM, SonioxTTS
-    from agora_agent.cn import QwenSTT, StepFunSTT, MiniMaxDuplexTTS
+    from agora_agent import ElevenLabsSTT, FishAudioSTT, SonioxTTS, SpekoLLM, SpekoSTT, SpekoTTS
     from agora_agent.agentkit.v3 import module
+    from agora_agent.cn import MiniMaxDuplexTTS, QwenSTT, StepFunSTT
 
     ref = secret_ref("prod", "key")
     for stage, provider in [
@@ -324,9 +324,9 @@ def test_platform_provider_credentials():
 def test_platform_numeric_uid_and_encryption():
     from agora_agent.v3.session_contract import validate_session
 
-    transport = {"type": "rtc", "uid": 0, "channel": "room", "subscribe_uids": [4294967295]}
+    transport = {"type": "rtc", "uid": 0, "channel": "room", "subscribe_uids": [2147483647]}
     validate_session({"agent_id": "a", "transport": transport})
-    for uid in (0, -1, True, 1.5, 4294967296):
+    for uid in (0, -1, True, 1.5, 2147483648, 4294967296):
         with pytest.raises(ValueError):
             validate_session({"agent_id": "a", "transport": {**transport, "subscribe_uids": [uid]}})
     with pytest.raises(ValueError, match="salt"):
@@ -342,7 +342,14 @@ def test_gemini_asr_preview_routing():
 
 def test_realtime_vendor_profiles_and_gateway(monkeypatch):
     from agora_agent import Agora, Area
-    from agora_agent.agentkit.vendors.mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
+    from agora_agent.agentkit.vendors.mllm import (
+        AzureOpenAIRealtime,
+        GeminiLive,
+        OpenAIGPTLive,
+        OpenAIRealtime,
+        VertexAI,
+        XaiGrok,
+    )
 
     key = secret_ref("prod", "key")
     def handle(request):

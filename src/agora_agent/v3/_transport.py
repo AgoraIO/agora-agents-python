@@ -175,19 +175,28 @@ class Resource:
         with _reclassify(V3ValidationError):
             _validate_public_headers(merged)
             _validate_public_headers(options.get("additional_headers", {}))
-        if method == "POST" and path.endswith(("/secrets", "/numbers", "/agents")):
-            message = "Idempotency-Key is not supported for agent, secret or number creation"
+        if method == "POST" and path.endswith(("/numbers", "/agents")):
+            message = "Idempotency-Key is not supported for agent or number creation"
             if any(k.lower() == "idempotency-key" for k in wrapper.get_headers()):
                 raise V3ConfigurationError(message)
             if any(k.lower() == "idempotency-key" for source in (merged, options.get("additional_headers", {})) for k in source):
                 raise V3ValidationError(message)
+        query_params = dict(params or {})
+        if method == "GET" and resource == "sessions" and query_params.get("status") is not None:
+            status_val = query_params["status"]
+            if isinstance(status_val, (list, tuple, set)):
+                if not status_val or any(not isinstance(item, str) or not item.strip() for item in status_val):
+                    raise V3ValidationError("sessions list status filter must contain nonempty status strings")
+                query_params["status"] = ",".join(item.strip() for item in status_val)
+            elif not isinstance(status_val, str) or not status_val.strip():
+                raise V3ValidationError("sessions list status filter must be a nonempty string or sequence of statuses")
         # Retrying these POSTs can create duplicate resources; staging ignores number idempotency.
         if method != "GET":
             options["max_retries"] = 0
         if parsed.hostname in {"agents.api.agora.io", "jp.agents.api.agora.io"}:
             path = path[len("/conversational-ai"):]
         return dict(path=path, method=method, base_url=base, json=_body(body),
-                    headers=merged, params=params, request_options=options)
+                    headers=merged, params=query_params, request_options=options)
 
     @staticmethod
     def _parse(response):
@@ -207,8 +216,15 @@ class Resource:
             data = dict(data)
             if "created_at" in data and "create_ts" not in data:
                 data["create_ts"] = data.pop("created_at")
-            if isinstance(data.get("status"), str) and not response.request.url.path.endswith(":stop"):
-                data["status"] = data["status"].upper()
+            if isinstance(data.get("status"), str):
+                data["status"] = data["status"].lower()
+        elif isinstance(data, dict) and isinstance(data.get("data"), dict) and isinstance(data["data"].get("list"), list):
+            items = data["data"]["list"]
+            if any(isinstance(item, dict) and "agent_session_id" in item and isinstance(item.get("status"), str) and item["status"] != item["status"].lower() for item in items):
+                data = {**data, "data": {**data["data"], "list": [
+                    {**item, "status": item["status"].lower()} if isinstance(item, dict) and "agent_session_id" in item and isinstance(item.get("status"), str) else item
+                    for item in items
+                ]}}
         return RawResponse(data=data, headers=response.headers, status_code=response.status_code, response=response)
 
     def _request(self, method, path, *, body, headers, params, request_options):

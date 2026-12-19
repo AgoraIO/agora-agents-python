@@ -37,6 +37,7 @@ class OpenAIGPTLive(BaseMLLM):
     output_modalities: Optional[List[str]] = None
     mcp_servers: Optional[List[McpServerInput]] = None
     tools: Optional[List[MllmToolInput]] = None
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     params: Optional[Dict[str, Any]] = None
     input_audio_transcription: Optional[Dict[str, Any]] = None
     turn_detection: Optional[Any] = None
@@ -45,7 +46,7 @@ class OpenAIGPTLive(BaseMLLM):
     base_url: Optional[str] = None
     path: Optional[str] = None
     alpha_selector: Optional[str] = None
-    headers: Optional[str] = None
+    headers: Optional[Union[str, Dict[str, str]]] = None
     output_idle_end_ms: Optional[int] = None
     input_idle_end_ms: Optional[int] = None
     output_silence_peak: Optional[int] = None
@@ -61,7 +62,7 @@ class OpenAIGPTLive(BaseMLLM):
     def to_config(self) -> Dict[str, Any]:
         params: Dict[str, Any] = {"model": "gpt-live-1", **(self.params or {})}
         for name in (
-            "model", "voice", "base_url", "path", "alpha_selector", "headers",
+            "model", "voice", "base_url", "path", "alpha_selector",
             "output_idle_end_ms", "input_idle_end_ms", "output_silence_peak", "output_sample_rate",
             "output_buffer_ms", "input_batch_ms", "tool_enabled", "delegation", "responses_model",
             "interrupt_on_user_turn", "session_params",
@@ -69,6 +70,8 @@ class OpenAIGPTLive(BaseMLLM):
             value = getattr(self, name)
             if value is not None:
                 params[name] = value
+        if isinstance(self.headers, str):
+            params["headers"] = self.headers
         if self.input_audio_transcription is not None or "input_audio_transcription" in params:
             raise ValueError("GPT Live v3 does not support input_audio_transcription")
         if self.turn_detection is not None or "turn_detection" in params:
@@ -100,6 +103,10 @@ class OpenAIGPTLive(BaseMLLM):
         if parsed.hostname == "api.openai.com" and parsed.path == "/v1/live":
             url = urlunsplit(parsed._replace(path="/v1/live/sessions"))
         config: Dict[str, Any] = {"vendor": "openai_gpt_live", "api_key": self.api_key, "url": url, "params": params}
+        if isinstance(self.headers, dict):
+            config["headers"] = dict(self.headers)
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         for name in ("failure_message", "input_modalities", "output_modalities"):
             value = getattr(self, name)
             if value is not None:
@@ -132,8 +139,10 @@ class OpenAIRealtimeOptions(BaseModel):
     )
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
+    headers: Optional[Dict[str, str]] = Field(default=None, description="Non-sensitive WebSocket metadata headers")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -163,6 +172,10 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
             if self.input_audio_transcription is not None:
                 inner_params["input_audio_transcription"] = self.input_audio_transcription
             config["params"] = inner_params
+        if self.headers is not None:
+            config["headers"] = dict(self.headers)
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
@@ -188,12 +201,13 @@ class AzureOpenAIRealtimeOptions(BaseModel):
     input_audio_transcription: Optional[Dict[str, Any]] = Field(
         default=None, description="Audio transcription settings"
     )
+    headers: Optional[Dict[str, str]] = Field(default=None, description="Non-sensitive WebSocket metadata headers")
     max_history: Optional[int] = Field(
-        default=None, gt=0, description="Number of conversation history messages to cache"
+        default=None, ge=1, le=1024, description="Number of conversation history messages to cache"
     )
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Azure OpenAI parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -218,6 +232,8 @@ class AzureOpenAIRealtime(AzureOpenAIRealtimeOptions, BaseMLLM):
         }
         if inner_params:
             config["params"] = inner_params
+        if self.headers is not None:
+            config["headers"] = dict(self.headers)
         if self.max_history is not None:
             config["max_history"] = self.max_history
         if self.output_modalities is not None:
@@ -244,10 +260,12 @@ class XaiGrokOptions(BaseModel):
     voice: Optional[str] = Field(default=None, description="Voice identifier (e.g., eve or rex)")
     language: Optional[str] = Field(default=None, description="Language code (e.g., en)")
     sample_rate: Optional[int] = Field(default=None, description="Audio sample rate in Hz")
+    headers: Optional[Dict[str, str]] = Field(default=None, description="Non-sensitive WebSocket metadata headers")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional xAI parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -271,7 +289,10 @@ class XaiGrok(XaiGrokOptions, BaseMLLM):
             "url": self.url,
             "params": inner_params,
         }
-
+        if self.headers is not None:
+            config["headers"] = dict(self.headers)
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
@@ -300,10 +321,11 @@ class VertexAIOptions(BaseModel):
     transcribe_agent: Optional[bool] = Field(default=None, description="Transcribe agent speech")
     transcribe_user: Optional[bool] = Field(default=None, description="Transcribe user speech")
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -341,6 +363,8 @@ class VertexAI(VertexAIOptions, BaseMLLM):
             "url": self.url if self.url is not None else "",
             "params": inner_params,
         }
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
@@ -370,10 +394,11 @@ class GeminiLiveOptions(BaseModel):
     transcribe_agent: Optional[bool] = Field(default=None, description="Transcribe agent speech")
     transcribe_user: Optional[bool] = Field(default=None, description="Transcribe user speech")
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -428,6 +453,8 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
             ),
             "params": inner_params,
         }
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:

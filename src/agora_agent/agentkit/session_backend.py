@@ -79,7 +79,7 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
     signing = None
     if _telephony is None and token is None and certificate and agent_uid:
         numeric = agent_uid.isascii() and agent_uid.isdigit()
-        if not numeric or 0 < int(agent_uid) <= 4294967295:
+        if not numeric or 0 < int(agent_uid) <= 2147483647:
             signing = {
                 "app_id": client.app_id, "app_certificate": certificate,
                 "channel_name": channel, "uid": int(agent_uid) if numeric else agent_uid,

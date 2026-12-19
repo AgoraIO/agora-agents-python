@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Fix AgentKit turn-detection mapping rejecting `end_of_speech.max_wait_ms: -1` (wait with no timeout), which the API accepts. The 500 ms minimum now applies only to `end_of_speech` and skips `-1`; previously it also ran on `start_of_speech` and reported the error under `end_of_speech`.
 
+- Fix `SavedAgent.update` / `AsyncSavedAgent.update` (and `save(agent_id=...)`) sending managed credentials as `{"mode": "managed", "fields": null}`, which `PATCH /agents/{id}` rejects with `400 InvalidFieldValue`. Managed credentials are now sent as `{"mode": "managed"}`, matching Go and TypeScript. Switching to BYOK still clears the previous vendor's write-only keys.
+
+- Fix saved-agent updates sending `variables.<name>.extract: null` when the new definition omits `extract`. The update now sends `false`, the documented default, because the schema only allows a boolean.
+
+- Default MiniMax TTS `voice_setting.speed` to `1` on Platform agents and sessions when it isn't set, matching Go and TypeScript and the documented managed pipeline. An explicit `speed` is kept.
+
+- Fix the HTTP client ignoring the `retry-after-ms` response header. It compared the header string with `0`, raised `TypeError` and silently discarded the value, so `Retry-After` seconds or exponential backoff applied instead. A valid `retry-after-ms` now takes precedence; malformed values fall back to `Retry-After`.
+
 ## [v3.0.0-alpha.4] — 2026-11-06
 
 - Add `generate_client_token` for front-end token routes. It grants RTC and RTM only, with no ConvoAI service, so client tokens cannot authenticate ConvoAI REST calls. It accepts a numeric UID or a string user account.

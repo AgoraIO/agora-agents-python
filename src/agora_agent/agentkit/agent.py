@@ -4,7 +4,6 @@ import typing
 import warnings
 
 import typing_extensions
-
 from ..v3.types import DataPolicy, RtcEncryption, RtcGeofence
 from .constants import AudioScenarioValue
 
@@ -41,7 +40,6 @@ from ..agents.types.start_agents_request_properties_avatar import StartAgentsReq
 from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
-from ..v3 import types as platform_types
 from ..agents.types.update_agents_request_properties import UpdateAgentsRequestProperties
 from ..core.pydantic_utilities import parse_obj_as
 from ..types.asr import Asr
@@ -58,6 +56,7 @@ from ..types.mllm_turn_detection import MllmTurnDetection
 from ..types.mllm_turn_detection_mode import MllmTurnDetectionMode as GeneratedMllmTurnDetectionMode
 from ..types.mllm_vendor import MllmVendor as GeneratedMllmVendor
 from ..types.tts import Tts
+from ..v3 import types as platform_types
 from .vendors.base import BaseAvatar, BaseLLM, BaseMLLM, BaseSTT, BaseTTS
 
 # Top-level aliases
@@ -248,7 +247,7 @@ class TurnDetectionConfig(platform_types.AgentRequest_TurnDetection, total=False
     language: TurnDetectionLanguage
 
 
-TurnDetectionInput = TurnDetectionConfig
+TurnDetectionInput = typing.Union[TurnDetectionConfig, platform_types.RealtimeTurnDetection]
 DEFAULT_TURN_DETECTION_LANGUAGE: TurnDetectionLanguage = "en-US"
 TURN_DETECTION_LANGUAGE_VALUES: typing.Tuple[TurnDetectionLanguage, ...] = (
     "ar-EG",
@@ -923,7 +922,7 @@ class Agent:
             else DEFAULT_TURN_DETECTION_LANGUAGE
         )
         language = _validate_turn_detection_language(language)
-        return {**(self._turn_detection or {}), "language": language}
+        return typing.cast(TurnDetectionConfig, {**(self._turn_detection or {}), "language": language})
 
     def _clone(self) -> "Agent":
         new_agent = self.__class__.__new__(self.__class__, self._client)
