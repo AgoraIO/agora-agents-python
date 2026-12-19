@@ -290,6 +290,15 @@ paths:
                     vendor: openai
                     style: openai
                     model: <model_name>
+                  tts:
+                    credential:
+                      mode: managed
+                    vendor: minimax
+                    params:
+                      model: speech-2.6-turbo
+                      voice_setting:
+                        voice_id: English_captivating_female1
+                        speed: 1
                 create_ts: 1786543331
                 update_ts: 1787733713
         "401":
@@ -4538,7 +4547,9 @@ components:
         sip_trunk:
           $ref: "#/components/schemas/SipTrunk"
         inbound:
-          $ref: "#/components/schemas/Inbound"
+          oneOf:
+            - $ref: "#/components/schemas/Inbound"
+            - type: "null"
     Number:
       type: object
       properties:
