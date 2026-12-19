@@ -288,7 +288,7 @@ def test_update_recursively_clears_readable_fields_and_writeonly_key():
     assert "agent_id" not in patch and "create_ts" not in patch and "update_ts" not in patch
     assert patch["pipeline"]["asr"] is None
     assert patch["pipeline"]["llm"]["params"]["stale"] is None
-    assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed", "fields": None}
+    assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed"}
 
 
 @pytest.mark.parametrize("settings", [

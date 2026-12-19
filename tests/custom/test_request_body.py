@@ -1183,7 +1183,7 @@ def test_start_session_managed_minimax_tts_keeps_model_and_voice() -> None:
     assert properties["tts"]["vendor"] == "minimax"
     assert properties["tts"]["params"] == {
         "model": "speech_2_8_turbo",
-        "voice_setting": {"voice_id": "English_captivating_female1"},
+        "voice_setting": {"voice_id": "English_captivating_female1", "speed": 1},
     }
 
 

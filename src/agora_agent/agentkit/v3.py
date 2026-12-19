@@ -106,6 +106,12 @@ def module(config, category, errors):
         preset_model = config.pop("_minimax_preset_model", None)
         if preset_model is not None:
             params.setdefault("model", preset_model)
+        # Match Go and TypeScript: always send voice_setting.speed (default 1),
+        # as in the documented managed MiniMax pipeline.
+        voice_setting = params.get("voice_setting")
+        voice_setting = dict(voice_setting) if isinstance(voice_setting, dict) else {}
+        voice_setting.setdefault("speed", 1)
+        params["voice_setting"] = voice_setting
     if category == "llm" and config.get("style") == "bedrock":
         config.setdefault("vendor", "amazon")
         if "region" in config:
@@ -347,11 +353,16 @@ def replacement_patch(previous, desired, category=None):
             if desired.get("mode") == "cascaded" and key in {"mllm", "turn_detection", "silence_config"}:
                 continue
         if key not in result:
-            result[key] = None
+            # A variable's `extract` is a boolean (default false) in the GA
+            # schema; reset it with its default instead of a schema-invalid null.
+            result[key] = False if category == "variable" and key == "extract" else None
         elif isinstance(old, dict) and isinstance(result[key], dict):
             if key == "credential":
                 if result[key].get("mode") == "managed":
-                    result[key]["fields"] = None
+                    # Managed credentials have no fields. Clause GA rejects
+                    # "fields": null on PATCH /agents/{id}; {"mode": "managed"}
+                    # replaces any previous BYOK credential as a whole.
+                    result[key].pop("fields", None)
                 continue  # Resolved credentials have read-only metadata and hide API keys.
             if (
                 category == "pipeline"
@@ -361,7 +372,13 @@ def replacement_patch(previous, desired, category=None):
             ):
                 # Switching realtime turn_detection.type replaces the variant as a whole.
                 continue
-            result[key] = replacement_patch(old, result[key], key if key in {"pipeline", "asr", "llm", "mllm", "tts", "avatar"} else category)
+            if category == "variables":
+                next_category = "variable"  # one variable definition, whatever its name
+            elif key in {"pipeline", "asr", "llm", "mllm", "tts", "avatar", "variables"}:
+                next_category = key
+            else:
+                next_category = category
+            result[key] = replacement_patch(old, result[key], next_category)
     return result
 
 

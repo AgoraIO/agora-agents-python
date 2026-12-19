@@ -114,7 +114,7 @@ def test_redeploy_clears_hidden_previous_vendor_fields_and_managed_fields():
     assert patch["pipeline"]["tts"]["credential"]["fields"] == {"aws_access_key_id": None, "aws_secret_access_key": None, "credentials": "$secrets.prod.google"}
     validate_write("PATCH", "/conversational-ai/v1/projects/p/agents/a", patch)
     managed = replacement_patch(previous, {"pipeline": {"mode": "cascaded", "tts": {"vendor": "google", "credential": {"mode": "managed"}}}})
-    assert managed["pipeline"]["tts"]["credential"] == {"mode": "managed", "fields": None}
+    assert managed["pipeline"]["tts"]["credential"] == {"mode": "managed"}
     validate_write("PATCH", "/conversational-ai/v1/projects/p/agents/a", managed)
 
 
