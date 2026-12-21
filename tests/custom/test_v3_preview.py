@@ -214,6 +214,15 @@ def test_cursor_pagination_and_loop_guard():
     assert calls[-1].url.params["cursor"] == "second"
 
 
+def managed_llm():
+    return OpenAI(model="gpt-5-mini")
+
+
+def any_tts():
+    """The TTS stage every cascaded agent needs, for tests about something else."""
+    return OpenAITTS(api_key=secret_ref("prod", "tts"), base_url="https://api.openai.com/v1/audio/speech", voice="alloy", model="tts-1")
+
+
 def configured(client):
     return (Agent(client=client)
         .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3"))
@@ -724,7 +733,8 @@ async def test_save_preserves_interaction_and_provider_languages(async_):
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "German"}, headers={"ETag": '"1"'})
     agent = (Agent(client=make_client(handler, async_))
              .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3", language="fr"))
-             .with_turn_detection({"language": "de-DE"}))
+             .with_turn_detection({"language": "de-DE"})
+             .with_llm(managed_llm()).with_tts(any_tts()))
     if async_:
         await agent.save_async(name="German")
     else:
@@ -733,7 +743,7 @@ async def test_save_preserves_interaction_and_provider_languages(async_):
     assert pipeline["asr"]["language"] == "de-DE"
     assert "language" not in pipeline["asr"].get("params", {})
     assert "language" not in pipeline.get("turn_detection", {})
-    v2 = agent.with_stt(DeepgramSTT(api_key="inline", model="nova-3", language="fr")).to_properties(channel="room", agent_uid="1", remote_uids=["*"], token="rtc",
+    v2 = Agent(client=agent._client).with_turn_detection({"language": "de-DE"}).with_stt(DeepgramSTT(api_key="inline", model="nova-3", language="fr")).to_properties(channel="room", agent_uid="1", remote_uids=["*"], token="rtc",
                              allow_missing_vendor_categories={"llm", "tts"}).model_dump(exclude_none=True)
     assert v2["asr"]["language"] == pipeline["asr"]["language"]
     assert v2["asr"]["params"]["language"] == "fr"
@@ -745,7 +755,7 @@ def test_explicit_interaction_language_uses_existing_managed_asr_fallback():
         requests.append(request)
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "Japanese"}, headers={"ETag": '"1"'})
     client = make_client(handler)
-    Agent(client=client).with_turn_detection({"language": "ja-JP"}).save(name="Japanese")
+    Agent(client=client).with_turn_detection({"language": "ja-JP"}).with_llm(managed_llm()).with_tts(any_tts()).save(name="Japanese")
     pipeline = json.loads(requests[0].content)["pipeline"]
     assert pipeline["asr"] == {"vendor": "ares", "language": "ja-JP", "credential": {"mode": "managed"}}
     assert "language" not in pipeline.get("turn_detection", {})

@@ -151,8 +151,8 @@ class CascadedPipelineInput(TypedDict, total=False):
     avatar: Union[AvatarInput, None]
     turn_detection: Union[TurnDetection, None]
     asr: Union[AsrInput, None]
-    tts: Union[TtsInput, None]
-    llm: Union[LlmInput, None]
+    tts: Required[TtsInput]
+    llm: Required[LlmInput]
     silence_config: Union[SilenceConfig, None]
 
 class ContactInput(TypedDict, total=False):
@@ -235,8 +235,8 @@ class LlmInput(TypedDict, total=False):
     style: Union[str, None]
     model: Union[str, None]
     headers: Union[Dict[str, str], None]
-    input_modalities: Union[List[str], None]
-    output_modalities: Union[List[str], None]
+    input_modalities: Union[List[Literal['text', 'image', 'audio']], None]
+    output_modalities: Union[List[Literal['text', 'audio']], None]
     max_history: Union[int, None]
     failure_message: Union[str, None]
 
@@ -664,8 +664,8 @@ class AgentRequest_CascadedPipelineInput(TypedDict, total=False):
     avatar: Union[AgentRequest_AvatarInput, None]
     turn_detection: Union[AgentRequest_TurnDetection, None]
     asr: Union[AgentRequest_AsrInput, None]
-    tts: Union[AgentRequest_TtsInput, None]
-    llm: Union[AgentRequest_LlmInput, None]
+    tts: Required[AgentRequest_TtsInput]
+    llm: Required[AgentRequest_LlmInput]
     silence_config: Union[AgentRequest_SilenceConfig, None]
 
 class AgentRequest_CascadedPipelinePatch(TypedDict, total=False):
@@ -751,8 +751,8 @@ class AgentRequest_LlmInput(TypedDict, total=False):
     style: Union[str, None]
     model: Union[str, None]
     headers: Union[Dict[str, str], None]
-    input_modalities: Union[List[str], None]
-    output_modalities: Union[List[str], None]
+    input_modalities: Union[List[Literal['text', 'image', 'audio']], None]
+    output_modalities: Union[List[Literal['text', 'audio']], None]
     max_history: Union[int, None]
     failure_message: Union[str, None]
 

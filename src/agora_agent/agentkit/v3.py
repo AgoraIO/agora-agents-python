@@ -339,6 +339,19 @@ def build_body(agent, name=None):
 _MUTABLE = {"agent_name", "instructions", "messages", "greeting", "variables", "pipeline", "filler_words"}
 
 
+def require_stages(body):
+    """Name the stages a new cascaded agent or session is missing. Updates may send only what changed."""
+    pipeline = body.get("pipeline") or {}
+    if pipeline.get("mode") != "cascaded":
+        return
+    missing = [stage for stage in ("llm", "tts") if stage not in pipeline]
+    if missing:
+        raise V3ValidationError(
+            f"The agent is missing {' and '.join(stage.upper() for stage in missing)}. "
+            f"Add {' and '.join(f'with_{stage}(...)' for stage in missing)}, or use with_mllm(...) for a realtime agent."
+        )
+
+
 def replacement_patch(previous, desired, category=None):
     """Clear readable stale keys recursively. Never echo IDs or credential metadata."""
     result = copy.deepcopy(desired)
@@ -444,6 +457,8 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     body = build_body(agent, name)
     _reject_preview(body, "create_session")
     from ..v3.contract import _extras
+    if agent_id is None:
+        require_stages(body)
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
     if agent_id is None:
@@ -461,6 +476,8 @@ async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     body = build_body(agent, name)
     _reject_preview(body, "create_async_session")
     from ..v3.contract import _extras
+    if agent_id is None:
+        require_stages(body)
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
     if agent_id is None:

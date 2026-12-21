@@ -185,6 +185,7 @@ def test_debug_logging_skips_secrets_writes_and_redacts_credential_fields_sync(c
                 "instructions": "Help",
                 "pipeline": {
                     "mode": "cascaded",
+                    "llm": {"model": "gpt-5-mini", "credential": {"mode": "managed"}},
                     "tts": {
                         "vendor": "sarvam",
                         "credential": {"mode": "byok", "fields": {"api_subscription_key": sarvam_secret}},
@@ -244,6 +245,7 @@ async def test_debug_logging_skips_secrets_writes_and_redacts_credential_fields_
                 "instructions": "Help",
                 "pipeline": {
                     "mode": "cascaded",
+                    "llm": {"model": "gpt-5-mini", "credential": {"mode": "managed"}},
                     "tts": {
                         "vendor": "sarvam",
                         "credential": {"mode": "byok", "fields": {"api_subscription_key": sarvam_secret}},

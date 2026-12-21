@@ -83,6 +83,10 @@ def validate(value, schema, path="body"):
         for key in schema.get("required", []):
             if key not in value:
                 raise V3ValidationError(path + "." + key + " is required")
+        for key, others in schema.get("dependentRequired", {}).items():
+            for other in others if key in value else ():
+                if other not in value:
+                    raise V3ValidationError(f"{path}.{other} is required when {key} is set")
         for limit, compare in (("minProperties", lambda a, b: a < b), ("maxProperties", lambda a, b: a > b)):
             if limit in schema and compare(len(value), schema[limit]):
                 raise V3ValidationError(path + " has an invalid number of properties")
