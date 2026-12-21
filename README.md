@@ -199,7 +199,7 @@ gemini_agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_
 ))
 ```
 
-Use `models/gemini-3.8-live` without `thinking_level` for the lower-latency model.
+Use `models/gemini-3.8-live` without `thinking_level` for the lower-latency model. Some newer models are in early access. See [early access providers](./docs/guides/preview-endpoint.md).
 
 See the [MLLM Flow guide](./docs/guides/mllm-flow.md) for full examples with Gemini Live and Vertex AI.
 

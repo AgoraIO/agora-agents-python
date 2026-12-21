@@ -308,19 +308,9 @@ class GeminiSTTModels:
     """Gemini transcription models."""
 
     TRANSCRIBE_35_LIVE = "gemini-3.5-transcribe-live"
-    # Preview models: these route to the preview endpoint.
+    # Preview models, available for ephemeral sessions only.
     TRANSCRIBE_LIVE_1 = "gemini-transcribe-live-1"
     TRANSCRIBE_1 = "gemini-transcribe-1"
-
-
-_GEMINI_ASR_PREVIEW_MODELS = frozenset({
-    GeminiSTTModels.TRANSCRIBE_1,
-    GeminiSTTModels.TRANSCRIBE_LIVE_1,
-})
-
-
-def _is_gemini_asr_preview_model(model: Any) -> bool:
-    return isinstance(model, str) and model in _GEMINI_ASR_PREVIEW_MODELS
 
 
 class GeminiSTTOptions(BaseModel):

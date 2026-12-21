@@ -45,7 +45,7 @@ from .presets import (
     normalize_preset_input,
     resolve_session_presets,
 )
-from .preview.client import apply_preview_shape, create_preview_session_clients, required_preview_features
+from ..v3.preview import preview_matches
 from .token import _parse_numeric_uid, generate_convo_ai_token
 
 # A new session can be "starting" until the agent joins. The API decides which operations it accepts then.
@@ -233,19 +233,15 @@ class _AgentSessionBase:
             )
         return self._agent_management
 
-    def _bind_session_clients(self, features: typing.Sequence[str]) -> None:
-        """Pin this session to production or preview without mutating its client."""
-        if features:
-            self._agents, self._agent_management = create_preview_session_clients(self._client, features)
-            from .preview.client import PREVIEW_API_BASE_URL
-
-            self._api_base_url = PREVIEW_API_BASE_URL
-            return
-        self._agents = self._client.agents
-        self._agent_management = getattr(self._client, "agent_management", None)
-        self._api_base_url = (
-            self._client.get_current_url() if hasattr(self._client, "get_current_url") else None
-        )
+    @staticmethod
+    def _reject_preview_providers(properties: typing.Any) -> None:
+        """Directly constructed sessions use the v2 API, which doesn't serve early access providers."""
+        matches = preview_matches(properties)
+        if matches:
+            raise ValueError(
+                f"{matches[0].label} needs a session created with agent.create_session(...) "
+                "or agent.create_async_session(...)."
+            )
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -859,8 +855,7 @@ class AgentSession(_AgentSessionBase):
                 properties,
             )
 
-            apply_preview_shape(resolved_properties)
-            self._bind_session_clients(required_preview_features(resolved_properties))
+            self._reject_preview_providers(resolved_properties)
 
             if self._debug:
                 print("[Agora Debug] Starting agent session...")
@@ -1380,8 +1375,7 @@ class AsyncAgentSession(_AgentSessionBase):
                 properties,
             )
 
-            apply_preview_shape(resolved_properties)
-            self._bind_session_clients(required_preview_features(resolved_properties))
+            self._reject_preview_providers(resolved_properties)
 
             if self._debug:
                 print("[Agora Debug] Starting agent session...")

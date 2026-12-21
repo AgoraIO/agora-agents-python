@@ -45,7 +45,8 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 
 - **Parameters** — `with_parameters()` and `with_advanced_features()` are removed. RTM is always on. `speak`, `enable_metrics`, `enable_error_message` and `data_channel` have no v3 equivalent.
 - **`mllm_direct_audio`** — This parameter streams the caller's audio straight to the speech-to-speech model. It has no v3 field yet.
-- **Early access providers** — `RimePrism`, `SonioxOmnio`, `GeminiLiveDuplex`, `FishAudioRealtime`, the `gemini-4-live`, `gemini-4-live-translate` and `models/gemini-live-1` models, and the `translate_to` and `echo_target_language` options of `GeminiLive` are removed. Stay on v2.21 to use them.
+- **Preview gateway** — Early access providers used a separate preview gateway for the whole session. They now use the standard v3 endpoint, in ephemeral sessions only. Saving an agent that uses one raises `V3ValidationError`. See [early access providers](docs/guides/preview-endpoint.md).
+- **Preview helpers** — `PREVIEW_API_BASE_URL`, `create_preview_session_clients`, `apply_preview_shape`, `PreviewFeatures.GEMINI_LIVE` and `PreviewFeatures.LIVE_MODELS` are removed.
 - **Config types** — The types and constants for removed settings, such as `SessionParams`, `AdvancedFeatures`, `InterruptionConfig`, `GeofenceConfig`, `RtcConfig`, `LlmGreetingConfigs` and `DataChannel`, are removed. `TurnDetectionConfig`, `SilenceConfig` and the `FillerWords*` types are now typed dictionaries instead of Pydantic models.
 - **TTS `skip_patterns`** — Numeric patterns are rejected on v3 sessions.
 
@@ -74,6 +75,7 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 - **String user IDs in tokens** — `generate_convo_ai_token` accepts a string user account as well as a number.
 - **Optional area** — `area` can be omitted when creating a client. It defaults to `Area.US`.
 - **MIT license** — The packages now include a license.
+- **Early access header** — The SDK adds the `agora-feature` header that an early access provider needs, for low-level `client.sessions.start_ephemeral()` calls too.
 
 ### Changed
 

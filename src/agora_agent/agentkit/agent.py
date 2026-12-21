@@ -140,27 +140,10 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
     warn: typing.Callable[[str], None]
 
 
-def _drop_none(value: typing.Any) -> typing.Any:
-    """Recursively remove None-valued mapping entries."""
-    if isinstance(value, dict):
-        return {key: _drop_none(item) for key, item in value.items() if item is not None}
-    if isinstance(value, list):
-        return [_drop_none(item) for item in value]
-    return value
-
-
 def _start_properties_from_mapping(
     properties: typing.Mapping[str, typing.Any],
 ) -> StartAgentsRequestProperties:
-    try:
-        return parse_obj_as(StartAgentsRequestProperties, dict(properties))
-    except Exception:
-        # Preview providers may not exist in the production-generated union yet.
-        from .preview.client import required_preview_features
-
-        if required_preview_features(properties):
-            return typing.cast(StartAgentsRequestProperties, _drop_none(dict(properties)))
-        raise
+    return parse_obj_as(StartAgentsRequestProperties, dict(properties))
 
 
 # LLM sub-type aliases

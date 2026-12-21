@@ -148,7 +148,7 @@ from agora_agent import DeepgramSTT
 stt = DeepgramSTT(api_key='your-deepgram-key', language='en-US', model='nova-2')
 ```
 
-Imports from `agora_agent.agentkit.preview` remain available as aliases of the same classes.
+Some providers are in early access and work in ephemeral sessions only. See [early access providers](../guides/preview-endpoint.md).
 
 ## MLLM Vendors
 
@@ -159,9 +159,13 @@ Used with `agent.with_mllm()` for the [MLLM flow](../guides/mllm-flow.md). These
 | `OpenAIRealtime` | OpenAI Realtime | Global | `api_key`; optional `turn_detection` |
 | `OpenAIGPTLive` | OpenAI GPT Live | Global | `api_key` |
 | `AzureOpenAIRealtime` | Azure OpenAI Realtime | Global | `api_key`, `url`, `turn_detection`; optional `max_history` |
-| `GeminiLive` | Google Gemini Live API | Global | `api_key`; `model` defaults to `models/gemini-3.8-live`. All model IDs use production routing. |
+| `GeminiLive` | Google Gemini Live API | Global | `api_key`; `model` defaults to `models/gemini-3.8-live`. |
 | `VertexAI` | Vertex AI (Gemini Live) | Global | `model`, `project_id`, `location`, `adc_credentials_string`; optional `turn_detection` |
 | `XaiGrok` | xAI Grok (`mllm.vendor`: `xai`) | Global | `api_key`; optional `voice`, `language`, `sample_rate`, `turn_detection` |
+| `FishAudioRealtime` | Fish Audio Realtime (early access) | Global | `api_key`, `voice` |
+| `GeminiLiveDuplex` | Gemini Live Duplex (early access) | Global | `api_key` |
+| `RimePrism` | Rime Prism (early access) | Global | `api_key`; optional `voice`, `turn_detection` |
+| `SonioxOmnio` | Soniox Omnio (early access) | Global | `api_key`; optional `voice` |
 | `QwenOmni` | Alibaba Cloud Qwen Omni Realtime | CN | `api_key`, `url`; optional `turn_detection` |
 
 <!-- snippet: executable -->

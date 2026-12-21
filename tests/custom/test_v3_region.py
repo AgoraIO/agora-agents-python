@@ -111,5 +111,8 @@ def test_omitted_area_has_the_global_types() -> None:
     assert_type(AsyncAgora(app_id="project", app_certificate="a" * 32), AsyncAgora[Literal[Area.US, Area.EU, Area.AP]])
 
 
-def test_early_access_realtime_vendors_are_not_listed_as_speech_recognition() -> None:
-    assert not {"soniox", "rime", "gemini_duplex"} & set(allowed_vendors_for_scope("global")["asr"])
+def test_early_access_realtime_vendors_are_listed_as_realtime_models() -> None:
+    vendors = allowed_vendors_for_scope("global")
+    early_access = {"soniox", "rime", "gemini_duplex"}
+    assert early_access <= set(vendors["mllm"])
+    assert not early_access & set(vendors["asr"])

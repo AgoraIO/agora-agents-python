@@ -75,6 +75,8 @@ Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to 
 
 `mllm.vendor` is an extensible string (for example `openai`, `azure`, `gemini`, `vertexai`, `openai_gpt_live`, or `xai`). The API checks that your project can use the provider. Supply a secret reference for a saved agent. An ephemeral session also accepts a direct provider credential. Vertex AI takes either an API key or an ADC credential string. Azure requires a `wss://` resource URL. Gemini and Vertex AI use provider-managed endpoints.
 
+Some providers are in early access and work in ephemeral sessions only. See [early access providers](./preview-endpoint.md).
+
 Requests go to `https://agents.api.agora.io`. The v3 API doesn't cover mainland China yet, so use SDK v2.21 for `Area.CN`. To use another gateway, set `V3Options(base_url=...)` on the client or `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path.
 
 Define function tools and MCP servers directly on the model. Remove the old advanced-feature and tool switches. A session update can replace `agent.overrides.pipeline.mllm.messages` or `params`. Send the complete replacement for each field. To change model, credentials, endpoint, Vertex project or location, or translation settings, start a new session.
@@ -94,9 +96,9 @@ Saving stores configuration; it does not itself start a session. Call `saved.cre
 
 ### Provider changes since v2.21
 
-Gradium supports ordered `speakers` in `pipeline.tts.params`. Choose either a single voice or a speaker list. A speaker list needs early access.
+Gradium supports ordered `speakers` in `pipeline.tts.params`. Choose either a single voice or a speaker list. Multiple speakers use Gradium Full-Duplex TTS, which is in early access.
 
-Rime Prism speech-to-speech (`rime`) and the v2 `agora-feature: avatar-actions` routing rule have no equivalent in the current v3 API. Rime TTS is a separate provider option.
+Early access providers now use the standard v3 endpoint and work in ephemeral sessions only. Set their instructions, greeting and messages on the agent.
 
 `parameters.mllm_direct_audio`, which streams the caller's audio straight to the speech-to-speech model, has no v3 field yet. Use v2.21 for it.
 

@@ -52,7 +52,7 @@ The Agora Conversational AI Python SDK lets you build voice-powered AI agents on
 | [MLLM Flow](./guides/mllm-flow.md) | Use a global or CN realtime multimodal model for end-to-end audio |
 | [Avatars](./guides/avatars.md) | Add a digital avatar with LiveAvatar, Akool, Anam, Generic Avatar, SenseTime, or Spatius |
 | [Regional Routing](./guides/regional-routing.md) | What the client area controls |
-| [Early Access Providers](./guides/preview-endpoint.md) | Provider availability in v3 |
+| [Early Access Providers](./guides/preview-endpoint.md) | Use early access providers in ephemeral sessions |
 | [Error Handling](./guides/error-handling.md) | Handle API errors with ApiError |
 | [Pagination](./guides/pagination.md) | Iterate over paginated list endpoints |
 | [Advanced](./guides/advanced.md) | Raw response, retries, timeouts, custom httpx client |
