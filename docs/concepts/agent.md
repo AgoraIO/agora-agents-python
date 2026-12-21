@@ -63,7 +63,6 @@ Each `with_*` method returns a **new** `Agent` instance — the original is unch
 | `with_greeting(text)` | `str` | Text spoken when a participant joins. |
 | `with_turn_detection(config)` | `TurnDetectionConfig` | Configure `turn_detection.language` and cascading-flow SOS/EOS detection; use the nested `interruption` field for interruption behavior |
 | `with_sal(config)` | `SalConfig` | Set SAL configuration |
-| `with_advanced_features(features)` | `Dict[str, Any]` | Set advanced features |
 | `with_filler_words(filler_words)` | `FillerWordsConfig` | Set filler words configuration |
 
 ## Chaining Example
@@ -162,6 +161,5 @@ See [Avatar Integration](../guides/avatars.md) for details.
 | `agent.avatar` | `Optional[Dict]` | Avatar configuration dict |
 | `agent.turn_detection` | `Optional[TurnDetectionConfig]` | Turn detection settings |
 | `agent.sal` | `Optional[SalConfig]` | SAL configuration |
-| `agent.advanced_features` | `Optional[Dict]` | Advanced features |
 | `agent.filler_words` | `Optional[FillerWordsConfig]` | Filler words configuration |
 | `agent.config` | `Dict[str, Any]` | Full configuration dict |

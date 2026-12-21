@@ -38,7 +38,7 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 - **Audio scenario** — `agent.with_audio_scenario()` → `audio_scenario=` on the session.
 - **Farewell and retention** — `parameters.farewell_config` → `graceful_stop=`, and `parameters.opt_out` → `data_policy={"retention": "none"}`, on the session or call.
 - **Geofence** — `agent.with_geofence()` → `geofence=` on the session, with lowercase areas. The v3 API doesn't support it yet, so starting a session that sets it fails.
-- **Tools** — `with_tools()` and `advanced_features.enable_tools` are removed. Set `tools` or `mcp_servers` on the LLM or MLLM vendor.
+- **Tools** — `with_tools()` and `advanced_features.enable_tools` are removed. Set `tools` or `mcp_servers` on the LLM or MLLM vendor. Function tool names now allow only letters and digits (`get_weather` → `getWeather`), and each function tool needs a description and an `https://` URL.
 - **Template variables** — LLM `template_variables` → `agent.with_variable()` and `values=` on the session.
 
 **Removed**

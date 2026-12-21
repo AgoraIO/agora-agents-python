@@ -30,7 +30,7 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 
 ## Tool configuration
 
-Pass inline function tools and MCP servers to the LLM or realtime vendor. AgentKit sends them with the model. The platform enables client signaling automatically. The v3 API has no Selective Attention Locking (SAL) setting, so starting or saving an agent that uses `with_sal()` fails.
+Pass inline function tools and MCP servers to the LLM or realtime vendor. AgentKit sends them with the model. Function tool names can contain only letters and digits, such as `getWeather`, and each tool needs a description. See the [upgrade guide](./v3-api-preview.md) for all the rules. The platform enables client signaling automatically. The v3 API has no Selective Attention Locking (SAL) setting, so starting or saving an agent that uses `with_sal()` fails.
 
 ## Silence handling
 
