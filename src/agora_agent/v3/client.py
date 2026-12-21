@@ -162,6 +162,9 @@ class SessionsClient(Resource):
     def interrupt(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> T.SessionActionReceipt:
         return self.with_raw_response.interrupt(agent_session_id=agent_session_id, appid=appid, request_options=request_options).data
 
+    def history(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> T.SessionHistory:
+        return self.with_raw_response.history(agent_session_id=agent_session_id, appid=appid, request_options=request_options).data
+
 class SessionsRawClient(Resource):
     def start(self, *, idempotency_key: Optional[str] = None, agent_id: str, values: Union[Dict[str, Union[str, int, float, bool]], None] = _UNSET, labels: Union[Dict[str, str], None] = _UNSET, transport: T.SessionTransport, lifecycle: Union[T.Lifecycle, None] = _UNSET, data_policy: Union[T.DataPolicy, None] = _UNSET, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionStartResponse]:
         return self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions', body={'agent_id': agent_id, 'values': values, 'labels': labels, 'transport': transport, 'lifecycle': lifecycle, 'data_policy': data_policy}, headers={'Idempotency-Key': idempotency_key}, params={}, request_options=request_options)
@@ -189,6 +192,9 @@ class SessionsRawClient(Resource):
 
     def interrupt(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionActionReceipt]:
         return self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}:interrupt', body=None, headers={}, params={}, request_options=request_options)
+
+    def history(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionHistory]:
+        return self._request('GET', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}/history', body=None, headers={}, params={}, request_options=request_options)
 
 class CampaignsClient(Resource):
     def __init__(self, owner, options):
@@ -405,6 +411,9 @@ class AsyncSessionsClient(AsyncResource):
     async def interrupt(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> T.SessionActionReceipt:
         return (await self.with_raw_response.interrupt(agent_session_id=agent_session_id, appid=appid, request_options=request_options)).data
 
+    async def history(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> T.SessionHistory:
+        return (await self.with_raw_response.history(agent_session_id=agent_session_id, appid=appid, request_options=request_options)).data
+
 class AsyncSessionsRawClient(AsyncResource):
     async def start(self, *, idempotency_key: Optional[str] = None, agent_id: str, values: Union[Dict[str, Union[str, int, float, bool]], None] = _UNSET, labels: Union[Dict[str, str], None] = _UNSET, transport: T.SessionTransport, lifecycle: Union[T.Lifecycle, None] = _UNSET, data_policy: Union[T.DataPolicy, None] = _UNSET, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionStartResponse]:
         return await self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions', body={'agent_id': agent_id, 'values': values, 'labels': labels, 'transport': transport, 'lifecycle': lifecycle, 'data_policy': data_policy}, headers={'Idempotency-Key': idempotency_key}, params={}, request_options=request_options)
@@ -432,6 +441,9 @@ class AsyncSessionsRawClient(AsyncResource):
 
     async def interrupt(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionActionReceipt]:
         return await self._request('POST', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}:interrupt', body=None, headers={}, params={}, request_options=request_options)
+
+    async def history(self, *, agent_session_id: str, appid: Optional[str] = None, request_options: Optional[dict] = None) -> RawResponse[T.SessionHistory]:
+        return await self._request('GET', f'/conversational-ai/v1/projects/{segment(self.owner.app_id if appid is None else appid)}/sessions/{segment(agent_session_id)}/history', body=None, headers={}, params={}, request_options=request_options)
 
 class AsyncCampaignsClient(AsyncResource):
     def __init__(self, owner, options):

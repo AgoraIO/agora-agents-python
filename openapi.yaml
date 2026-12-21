@@ -2323,6 +2323,118 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Error"
+  /v1/projects/{appid}/sessions/{agent_session_id}/history:
+    get:
+      tags:
+        - Sessions
+      operationId: get-session-history
+      summary: Read conversation history
+      description: >-
+        Read user and assistant messages for a session. Each request reads the runtime directly
+        while the session is running. Retention `none` disables this read. Future releases may also
+        return retained history for completed sessions; use `GET /sessions/{agent_session_id}` to
+        check liveness.
+      x-docs-sections:
+        - position: after-description
+          markdown: >-
+            Use the `agent_session_id` returned when the session started. Replace the previous view
+            on each refresh rather than appending successive reads; the runtime may merge entries
+            and omit older turns.
+
+
+            `start_ts` is in Unix seconds, matching other Platform `*_ts` fields. Speech timing
+            fields (`speech_started_ms`, `speech_ended_ms`, `audio_processing_delay_ms`) use Unix
+            milliseconds or elapsed milliseconds and are included only when measured by the
+            runtime. Sessions started with `data_policy.retention` set to `none` return `403` with
+            reason `HistoryDisabled`.
+      parameters:
+        - $ref: "#/components/parameters/AppId"
+        - $ref: "#/components/parameters/AgentSessionId"
+      responses:
+        "200":
+          description: >-
+            Conversation messages for the session, including an empty `items` array before the
+            first committed message.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+            Cache-Control:
+              $ref: "#/components/headers/Cache-Control"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionHistory"
+              examples:
+                active:
+                  summary: Running session conversation
+                  value:
+                    agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                    status: running
+                    start_ts: 1737111452
+                    items:
+                      - role: user
+                        content: Is my order ready?
+                        turn_id: 1
+                        speech_started_ms: 1737111454100
+                        speech_ended_ms: 1737111455500
+                        audio_processing_delay_ms: 38
+                      - role: assistant
+                        content: Let me check.
+                        turn_id: 1
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: This session does not allow history retrieval.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                HistoryDisabled:
+                  summary: HistoryDisabled
+                  value:
+                    reason: HistoryDisabled
+                    detail: This session does not allow history retrieval.
+        "404":
+          description: >-
+            No accessible session remains in this project. An erased session can also return 404.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                TaskNotFound:
+                  summary: TaskNotFound
+                  value:
+                    reason: TaskNotFound
+                    detail: >-
+                      No accessible session remains in this project. An erased session can also
+                      return 404.
+        "409":
+          description: >-
+            `TaskNotRunning`: Live conversation history is currently available only while the
+            session is running.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                TaskNotRunning:
+                  summary: TaskNotRunning
+                  value:
+                    reason: TaskNotRunning
+                    detail: This view is available only while the session is running.
+        default:
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     basicAuth:
@@ -2475,6 +2587,10 @@ components:
       description: >-
         The current version of the resource. Pass this value in the `If-Match` header of your next
         update or delete request for this resource.
+      schema:
+        type: string
+    Cache-Control:
+      description: Response caching directive (`no-store` for sensitive session history responses).
       schema:
         type: string
   responses:
@@ -5110,6 +5226,86 @@ components:
           type: integer
           minimum: 0
           description: Session creation time in Unix seconds (`0` if unavailable).
+    HistoryMessage:
+      type: object
+      required:
+        - role
+        - content
+      description: >-
+        A user or assistant message from the session conversation. Timing fields are included only
+        when measured by the runtime.
+      properties:
+        role:
+          type: string
+          enum:
+            - user
+            - assistant
+          description: "The speaker: `user` or `assistant`."
+        content:
+          type: string
+          description: >-
+            User text or assistant speech recorded by the runtime. For interrupted playback,
+            includes only the played portion when known. A text entry by itself cannot confirm the
+            caller heard it.
+        turn_id:
+          type: integer
+          minimum: 1
+          description: The ID of the turn this utterance belongs to.
+        speech_started_ms:
+          type: integer
+          minimum: 0
+          description: When speech or playback started, in Unix milliseconds.
+        speech_ended_ms:
+          type: integer
+          minimum: 0
+          description: When speech or playback ended, in Unix milliseconds.
+        audio_processing_delay_ms:
+          type: integer
+          minimum: 0
+          description: >-
+            Audio processing delay for measured user voice input, in milliseconds. Omitted when
+            unavailable (`0` is a valid measurement) and never present on `assistant` messages.
+      allOf:
+        - if:
+            properties:
+              role:
+                const: assistant
+          then:
+            not:
+              required:
+                - audio_processing_delay_ms
+    SessionHistory:
+      type: object
+      description: >-
+        The conversation history window for a session. Replace the previous view on each read. The
+        engine can merge entries and omit older turns. Currently served live from the runtime while
+        the session is running; future releases may also return retained history and additional
+        fields for completed sessions. Use `GET /sessions/{agent_session_id}` to check session
+        liveness.
+      required:
+        - agent_session_id
+        - status
+        - items
+      properties:
+        agent_session_id:
+          type: string
+          description: The session ID from the request path.
+        status:
+          $ref: "#/components/schemas/SessionStatus"
+          description: >-
+            Current session status. Live runtime reads return `running`; future releases may also
+            return retained history for terminal states (`stopped`, `failed`).
+        start_ts:
+          type: integer
+          minimum: 0
+          description: Session creation time in Unix seconds when available.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryMessage"
+          description: >-
+            Conversation order, oldest available message first. Excludes tools, system instructions
+            and private context. Always an array (empty before the first committed message).
     RealtimeTurnDetection:
       description: "Turn detection for a realtime pipeline. The supported types depend on the vendor:
         OpenAI Realtime and Azure OpenAI accept `server_vad`, `semantic_vad`, and `agora_vad`. Gemini,

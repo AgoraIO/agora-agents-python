@@ -941,6 +941,24 @@ class AgentSession(_AgentSessionBase):
             self._app_id, self._agent_id, request_options=self._request_options()
         )
 
+    def history(self) -> platform_types.SessionHistory:
+        """Read the Platform session's conversation history (``GET /sessions/{id}/history``).
+
+        Returns a :class:`~agora_agent.v3.types.SessionHistory` with ``status``,
+        optional ``start_ts`` (Unix seconds) and ``items`` (oldest first). Replace
+        any previous view on each read; the runtime may merge entries and omit
+        older turns. Unknown additive response fields are returned unchanged.
+
+        Only the session ID is checked locally, so the server decides whether
+        history is available: ``403 HistoryDisabled`` (retention ``none``),
+        ``404 TaskNotFound`` and ``409 TaskNotRunning`` raise ``V3ApiError``.
+        """
+        if self._session_backend is None:
+            raise NotImplementedError("history is only supported for Platform sessions; use get_history() for legacy v2 sessions")
+        if not self._agent_id:
+            raise RuntimeError(f"Cannot read history in {self._status} state; start the session first")
+        return self._client.sessions.history(agent_session_id=self._agent_id)
+
     def think(
         self,
         text: str,
@@ -1016,7 +1034,7 @@ class AgentSession(_AgentSessionBase):
     def get_history(self) -> typing.Any:
         """Get the conversation history."""
         if self._session_backend is not None:
-            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions; use history() instead")
         if not self._agent_id:
             raise RuntimeError("No agent ID available")
 
@@ -1467,6 +1485,24 @@ class AsyncAgentSession(_AgentSessionBase):
             self._app_id, self._agent_id, request_options=self._request_options()
         )
 
+    async def history(self) -> platform_types.SessionHistory:
+        """Read the Platform session's conversation history (``GET /sessions/{id}/history``).
+
+        Returns a :class:`~agora_agent.v3.types.SessionHistory` with ``status``,
+        optional ``start_ts`` (Unix seconds) and ``items`` (oldest first). Replace
+        any previous view on each read; the runtime may merge entries and omit
+        older turns. Unknown additive response fields are returned unchanged.
+
+        Only the session ID is checked locally, so the server decides whether
+        history is available: ``403 HistoryDisabled`` (retention ``none``),
+        ``404 TaskNotFound`` and ``409 TaskNotRunning`` raise ``V3ApiError``.
+        """
+        if self._session_backend is None:
+            raise NotImplementedError("history is only supported for Platform sessions; use get_history() for legacy v2 sessions")
+        if not self._agent_id:
+            raise RuntimeError(f"Cannot read history in {self._status} state; start the session first")
+        return await self._client.sessions.history(agent_session_id=self._agent_id)
+
     async def think(
         self,
         text: str,
@@ -1542,7 +1578,7 @@ class AsyncAgentSession(_AgentSessionBase):
     async def get_history(self) -> typing.Any:
         """Get the conversation history."""
         if self._session_backend is not None:
-            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions; use history() instead")
         if not self._agent_id:
             raise RuntimeError("No agent ID available")
 

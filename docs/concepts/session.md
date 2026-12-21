@@ -72,6 +72,11 @@ session.say('Important message', priority='INTERRUPT', interruptable=False)
 # Interrupt the agent while speaking
 session.interrupt()
 
+# Read the conversation window of a running Platform session
+history = session.history()
+for message in history['items']:
+    print(message['role'], message['content'])
+
 # Update agent configuration at runtime
 session.update(properties)
 
@@ -95,6 +100,7 @@ agent_id = await session.start()
 await session.say('Hello! How can I help?')
 await session.say('Important message', priority='INTERRUPT', interruptable=False)
 await session.interrupt()
+history = await session.history()
 await session.update(properties)
 history = await session.get_history()
 info = await session.get_info()
@@ -110,7 +116,8 @@ await session.stop()
 | Say | `session.say(text)` → `None` | `await session.say(text)` → `None` |
 | Interrupt | `session.interrupt()` → `None` | `await session.interrupt()` → `None` |
 | Update | `session.update(props)` → `None` | `await session.update(props)` → `None` |
-| History | `session.get_history()` → response | `await session.get_history()` → response |
+| Session history (Platform) | `session.history()` → `SessionHistory` | `await session.history()` → `SessionHistory` |
+| History (v2) | `session.get_history()` → response | `await session.get_history()` → response |
 | Info | `session.get_info()` → response | `await session.get_info()` → response |
 | Think | `session.think(options)` → response | `await session.think(options)` → response |
 | Turns | `session.get_turns(options)` → response | `await session.get_turns(options)` → response |

@@ -767,7 +767,7 @@ async def test_campaigns_non_e164_contacts_schedule_windows_timezone_and_transfe
     assert body["transport"]["call_policy"]["transfer_enabled"] is True
 
 
-def test_openapi_yaml_matches_platform_and_35_operations() -> None:
+def test_openapi_yaml_matches_platform_and_36_operations() -> None:
     root = Path(__file__).resolve().parents[2]
     spec = json.loads((root / "openapi.json").read_text())
     packaged = json.loads((root / "src/agora_agent/v3/openapi.json").read_text())
@@ -778,7 +778,7 @@ def test_openapi_yaml_matches_platform_and_35_operations() -> None:
         for verb in methods
         if verb in {"get", "post", "put", "patch", "delete"}
     )
-    assert op_count == 35
+    assert op_count == 36
     # Verify GET /sessions has no order parameter.
     sessions_get_params = {
         p["name"]

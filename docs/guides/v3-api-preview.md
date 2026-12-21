@@ -32,14 +32,14 @@ Define function tools and MCP servers directly on the model. Remove the old adva
 Audit preset and pipeline IDs, speech controls, history and turn retrieval before switching.
 
 
-For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers all 35 GA operations, including session actions (`:speak`, `:inject`, `:interrupt`) and eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
+For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers all 36 GA operations, including session actions (`:speak`, `:inject`, `:interrupt`), conversation history (`sessions.history`, or `session.history()` in AgentKit) and eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
 
 | Object or API | Meaning | Available now |
 |---|---|---|
 | `Agent` | Immutable local builder | Existing vendor configuration plus `with_variable` and deploy |
 | v3 stored agent / `SavedAgent` | Persisted configuration identified by `agent_id` | Create, read, conditional update, delete, inbound-number assignment and number listing |
 | v2 `AgentSession` | Running RTC instance, also historically called an agent | Existing `create_session(...).start()` lifecycle |
-| v3 session | Running instance identified by `agent_session_id` | Start saved/ephemeral (`201`), list, get, update, speak, inject, interrupt, and stop |
+| v3 session | Running instance identified by `agent_session_id` | Start saved/ephemeral (`201`), list, get, update, speak, inject, interrupt, read history, and stop |
 
 Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis` during rollout. The SDK package version continues to describe package compatibility independently of the REST API version.
 
@@ -464,7 +464,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 | Writes and retry options | All low-level writes disable automatic retries, even when `max_retries` is requested; assignment has only its explicit one-conflict retry |
 | Agent and number creation | Agent and number creation do not support idempotency keys and reject explicit key arguments/headers. Secret set creation (`POST /secrets`) supports an optional `Idempotency-Key` header |
 | Routing | Public preview host and v1 project path are confirmed; availability follows rollout release notes; no preview region allowlist is hardcoded |
-| Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. History and turn analytics helpers remain unavailable on Platform sessions |
+| Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. `session.history()` returns the live `SessionHistory` window while the session is running. The v2 `get_history()` and turn analytics helpers remain unavailable on Platform sessions |
 
 The adapter shares the existing client's HTTP transport, authentication. New resources use the confirmed public preview origin; the origin override applies only to these resources. These docs and offline tests do not establish live backend availability.
 

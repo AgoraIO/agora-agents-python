@@ -54,6 +54,7 @@ OPERATIONS = [
     ("sessions", "speak", {"agent_session_id": "session/a", "text": "Hello caller", "if_busy": "queue", "interruption": "off"}, "POST", "sessions/session%2Fa:speak", {"text": "Hello caller", "if_busy": "queue", "interruption": "off"}),
     ("sessions", "inject", {"agent_session_id": "session/a", "messages": [{"role": "user", "content": "Check status"}], "if_busy": {"listening": "merge", "thinking": "interrupt", "speaking": "drop"}, "interruption": "inherit"}, "POST", "sessions/session%2Fa:inject", {"messages": [{"role": "user", "content": "Check status"}], "if_busy": {"listening": "merge", "thinking": "interrupt", "speaking": "drop"}, "interruption": "inherit"}),
     ("sessions", "interrupt", {"agent_session_id": "session/a"}, "POST", "sessions/session%2Fa:interrupt", None),
+    ("sessions", "history", {"agent_session_id": "session/a"}, "GET", "sessions/session%2Fa/history", None),
     ('campaigns', 'create', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}, 'idempotency_key': 'key'}, 'POST', 'campaigns', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}}),
     ('campaigns', 'list', {'limit': 5, 'status': 'running'}, 'GET', 'campaigns', None),
     ('campaigns', 'get', {'campaign_id': 'c/a'}, 'GET', 'campaigns/c%2Fa', None),

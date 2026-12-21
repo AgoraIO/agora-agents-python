@@ -159,6 +159,31 @@ session.interrupt()
 await session.interrupt()
 ```
 
+### `history()`
+
+Read the conversation history of a Platform session (`GET /sessions/{agent_session_id}/history`). Delegates to `client.sessions.history(agent_session_id=session.id)`.
+
+| | Sync | Async |
+|---|---|---|
+| **Signature** | `history() -> SessionHistory` | `async history() -> SessionHistory` |
+| **Raises** | `RuntimeError` if the session has no ID (not started); `NotImplementedError` on v2 sessions; `V3ApiError` for `403 HistoryDisabled`, `404 TaskNotFound` or `409 TaskNotRunning` | Same |
+
+The result has `agent_session_id`, `status` (`SessionStatus`), optional `start_ts` in Unix seconds and `items`, oldest first. Each `HistoryMessage` has `role` (`user` or `assistant`), `content` and, when the runtime measured them, `turn_id`, `speech_started_ms`, `speech_ended_ms` and `audio_processing_delay_ms`. `items` is empty before the first committed message. Replace your previous view on each read. Unknown additive fields are returned unchanged.
+
+History is live-only for now: it is available while the session is running. The SDK does not check the local status, so a later release can return retained history for stopped or failed sessions without an SDK change. Sessions started with `data_policy` retention `none` return `403 HistoryDisabled`.
+
+<!-- snippet: fragment -->
+```python
+# Sync
+history = session.history()
+
+# Async
+history = await session.history()
+
+for message in history["items"]:
+    print(message["role"], message["content"])
+```
+
 ### `update(properties)`
 
 Update the agent configuration at runtime.
@@ -301,7 +326,7 @@ Supported Agora-managed models:
 |---|---|
 | `idle` | `start()` |
 | `starting` | (waiting for API) |
-| `running` | `stop()`, `say()`, `interrupt()`, `update()`, `get_history()`, `get_info()` |
+| `running` | `stop()`, `say()`, `interrupt()`, `history()`, `update()`, `get_history()`, `get_info()` |
 | `stopping` | (waiting for API) |
 | `stopped` | `start()` (restart) |
 | `error` | `start()` (retry) |

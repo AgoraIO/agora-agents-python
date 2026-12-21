@@ -117,6 +117,8 @@ for path, operations in spec["paths"].items():
                 method = tail.rsplit(":", 1)[1]
             else:
                 method = "start"
+        if resource == "sessions" and verb == "get" and tail.endswith("/history"):
+            method = "history"
         if resource == "campaigns" and ":" in tail:
             method = tail.rsplit(":", 1)[1]
         params = [ref(p) for p in op.get("parameters", []) if ref(p)["name"] != "appid"]
