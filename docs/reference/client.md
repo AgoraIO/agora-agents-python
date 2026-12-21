@@ -25,7 +25,7 @@ client = Agora(
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `area` | `Area` | Yes | — | Region for API routing (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`) |
+| `area` | `Area` | Yes | — | Selects default vendors and the host for legacy v2 resources; it does not change the v3 host (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`) |
 | `app_id` | `str` | Yes | — | Agora App ID identifying the project |
 | `app_certificate` | `str` | Unless token or Basic auth supplied | `None` | Agora App Certificate for signing |
 | `auth_token` | `str` | No | — | Pre-built raw REST token; SDK sets `Authorization: agora token=<auth_token>` |
@@ -36,7 +36,7 @@ client = Agora(
 | `follow_redirects` | `bool` | No | `True` | Whether to follow HTTP redirects |
 | `httpx_client` | `httpx.Client` | No | `None` | Custom httpx client instance |
 | `debug` | `bool` | No | `False` | Log HTTP requests and responses when `True` |
-| `v3` | `V3Options` | No | `None` | Preview-only origin and headers; see the [v3 reference](./v3.md) |
+| `v3` | `V3Options` | No | `None` | Origin and header overrides; see the [v3 reference](./v3.md) |
 
 `app_id` is always required. Configure either a raw `auth_token`, both `customer_id` and `customer_secret` for Basic auth, or `app_certificate` for automatic Token007 signing. Basic credentials and `auth_token` are mutually exclusive. With token or Basic REST auth, `app_certificate` is optional and can still generate RTC transport tokens. Customer ID must not contain a colon.
 

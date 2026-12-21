@@ -25,7 +25,7 @@ Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to 
 
 The contract lists `openai`, `azure`, `gemini`, `vertexai`, `openai_gpt_live` and `xai`. Supply a secret reference for a saved agent. An ephemeral session also accepts a direct provider credential. Vertex AI takes either an API key or an ADC credential string. Azure requires a `wss://` resource URL. Gemini and Vertex AI use provider-managed endpoints.
 
-Gemini 4 Live and Gemini Live Translate require preview access and RTC. Check model access with your project administrator. For an assigned gateway, set `V3Options.base_url` on a separate client or set `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path. The global and Japan origins `https://agents.api.agora.io` and `https://jp.agents.api.agora.io` use `/v1/projects/{appid}`. Other origins use the preview path `/conversational-ai/v1/projects/{appid}`. Selecting a model never changes the gateway or adds a feature header.
+Gemini 4 Live and Gemini Live Translate require preview access and RTC. Check model access with your project administrator. For an assigned gateway, set `V3Options.base_url` on a separate client or set `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path. The production origin `https://agents.api.agora.io` uses `/v1/projects/{appid}`. Other origins, including `https://preview.ai.agora.io`, use `/conversational-ai/v1/projects/{appid}`. Selecting a model never changes the gateway or adds a feature header.
 
 Define function tools and MCP servers directly on the model. Remove the old advanced-feature and tool switches. A session update can replace `agent.overrides.pipeline.mllm.messages` or `params`. Send the complete replacement for each field. To change model, credentials, endpoint, Vertex project or location, or translation settings, start a new session.
 
@@ -257,7 +257,7 @@ Install the SDK:
 python -m pip install agora-agents
 ```
 
-See [installation](../getting-started/installation.md) for prerequisites. The default public preview origin is `https://preview.ai.agora.io`. Configure App ID and App Certificate (or supply `auth_token`), then set:
+See [installation](../getting-started/installation.md) for prerequisites. The default origin is `https://agents.api.agora.io`. Configure App ID and App Certificate (or supply `auth_token`), then set:
 
 ```sh
 export AGORA_APP_ID='YOUR_APP_ID'
@@ -266,7 +266,7 @@ export OPENAI_API_KEY='YOUR_OPENAI_KEY'
 export DEEPGRAM_API_KEY='YOUR_DEEPGRAM_KEY'
 ```
 
-The default base is `https://preview.ai.agora.io`; the SDK appends `/conversational-ai/v1/projects/{appid}`. Optional `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL` overrides accept an origin without path/query/fragment. A blank or whitespace-only value counts as unset, and surrounding whitespace is ignored. Authentication supports a prebuilt `auth_token`, App ID/App Certificate signing, or Basic authentication through `customer_id` and `customer_secret`. Basic credentials and `auth_token` cannot be combined. An App Certificate can accompany Basic credentials to generate RTC transport tokens without changing REST authentication. Internal gateway headers and `X-Studio-Region` remain unsupported. Current rollout availability is described in the [release notes](../../changelog.md#preview-rollout); the SDK does not enforce region availability.
+The default origin is `https://agents.api.agora.io`; the SDK appends `/v1/projects/{appid}`. For preview access, set the origin to `https://preview.ai.agora.io`. Optional `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL` overrides accept an origin without path/query/fragment. A blank or whitespace-only value counts as unset, and surrounding whitespace is ignored. Authentication supports a prebuilt `auth_token`, App ID/App Certificate signing, or Basic authentication through `customer_id` and `customer_secret`. Basic credentials and `auth_token` cannot be combined. An App Certificate can accompany Basic credentials to generate RTC transport tokens without changing REST authentication. Internal gateway headers and `X-Studio-Region` remain unsupported. Current rollout availability is described in the [release notes](../../changelog.md#preview-rollout); the SDK does not enforce region availability.
 
 This complete cascaded configuration stores one project secret set, then saves a reusable agent. Set creation is a one-time provisioning step; subsequent runs can update secrets separately using the [secret methods](../reference/v3.md#secrets-eight-operations).
 
@@ -463,10 +463,10 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 | Number policies | Inbound `end_call` (including `on_voicemail`), `max_call_duration_ms`, `transfer_enabled`/`transfer` rules, and IPv4/CIDR/`*` `allowed_ips` are supported; SIP password references are not supported |
 | Writes and retry options | All low-level writes disable automatic retries, even when `max_retries` is requested; assignment has only its explicit one-conflict retry |
 | Agent and number creation | Agent and number creation do not support idempotency keys and reject explicit key arguments/headers. Secret set creation (`POST /secrets`) supports an optional `Idempotency-Key` header |
-| Routing | Public preview host and v1 project path are confirmed; availability follows rollout release notes; no preview region allowlist is hardcoded |
+| Routing | v3 requests use the production host unless you set an origin. The client `area` does not change it |
 | Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. `session.history()` returns the live `SessionHistory` window while the session is running. The v2 `get_history()` and turn analytics helpers remain unavailable on Platform sessions |
 
-The adapter shares the existing client's HTTP transport, authentication. New resources use the confirmed public preview origin; the origin override applies only to these resources. These docs and offline tests do not establish live backend availability.
+The adapter shares the existing client's HTTP transport, authentication. The origin override applies only to v3 resources. These docs and offline tests do not establish live backend availability.
 
 ## Maintainer provenance
 

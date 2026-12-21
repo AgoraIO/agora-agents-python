@@ -21,12 +21,13 @@ from .errors import (
 )
 
 _UNSET: Any = object()
+DEFAULT_BASE_URL = "https://agents.api.agora.io"
 T = TypeVar("T")
 
 
 @dataclass(frozen=True)
 class V3Options:
-    """Optional origin/header overrides; default public preview uses the v1 project path."""
+    """Optional origin/header overrides; the default is the production host."""
     base_url: Optional[str] = None
     headers: Mapping[str, str] = field(default_factory=dict)
 
@@ -147,7 +148,7 @@ class Resource:
         base = (
             (self.options.base_url or "").strip()
             or os.environ.get("AGORA_AGENTS_V3_BASE_URL", "").strip()
-            or "https://preview.ai.agora.io"
+            or DEFAULT_BASE_URL
         )
         parsed = urlsplit(base)
         if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment or parsed.username is not None or parsed.password is not None or "?" in base or "#" in base:
@@ -193,7 +194,8 @@ class Resource:
         # Retrying these POSTs can create duplicate resources; staging ignores number idempotency.
         if method != "GET":
             options["max_retries"] = 0
-        if parsed.hostname in {"agents.api.agora.io", "jp.agents.api.agora.io"}:
+        # The production host serves /v1/projects without the gateway prefix.
+        if parsed.hostname == "agents.api.agora.io":
             path = path[len("/conversational-ai"):]
         return dict(path=path, method=method, base_url=base, json=_body(body),
                     headers=merged, params=query_params, request_options=options)

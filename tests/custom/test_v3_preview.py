@@ -1312,8 +1312,8 @@ async def test_default_public_origin_and_signed_token(async_):
     result = client.agents.list()
     if async_:
         await result
-    assert calls[0].url.host == "preview.ai.agora.io"
-    assert calls[0].url.path.startswith("/conversational-ai/v1/projects/")
+    assert calls[0].url.host == "agents.api.agora.io"
+    assert calls[0].url.path.startswith("/v1/projects/")
     assert calls[0].headers["Authorization"].startswith("agora token=")
 
 
@@ -1620,8 +1620,8 @@ def test_public_avatar_vendor_keys_use_write_only_credential_envelope(vendor, re
 @pytest.mark.parametrize(
     ("option", "env", "host"),
     [
-        ("", "", "preview.ai.agora.io"),
-        ("  ", " \t", "preview.ai.agora.io"),
+        ("", "", "agents.api.agora.io"),
+        ("  ", " \t", "agents.api.agora.io"),
         (" ", "https://env.example", "env.example"),
         (None, "  https://env.example/  ", "env.example"),
         (" https://opt.example ", "https://env.example", "opt.example"),
@@ -1640,7 +1640,27 @@ async def test_blank_base_url_values_mean_unset(monkeypatch, async_, option, env
 
 
 @pytest.mark.parametrize("async_", [False, True])
-@pytest.mark.parametrize("origin", ["https://customer:secret@preview.ai.agora.io", "https://preview.ai.agora.io?", "https://preview.ai.agora.io#"])
+@pytest.mark.parametrize(
+    ("base_url", "expected"),
+    [
+        (None, "https://agents.api.agora.io/v1/projects/project/agents"),
+        ("https://preview.ai.agora.io", "https://preview.ai.agora.io/conversational-ai/v1/projects/project/agents"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_production_is_the_default_and_preview_needs_an_override(monkeypatch, async_, base_url, expected):
+    monkeypatch.delenv("AGORA_AGENTS_V3_BASE_URL", raising=False)
+    calls = []
+    client = make_client(lambda r: calls.append(r) or httpx.Response(200, json={}), async_)
+    client._v3_options = V3Options(base_url=base_url)
+    result = client.agents.list()
+    if async_:
+        await result
+    assert str(calls[0].url).split("?")[0] == expected
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize("origin", ["https://customer:secret@agents.api.agora.io", "https://agents.api.agora.io?", "https://agents.api.agora.io#"])
 @pytest.mark.asyncio
 async def test_public_origin_rejects_embedded_credentials(async_, origin):
     client = make_client(lambda _: pytest.fail("must not send"), async_)

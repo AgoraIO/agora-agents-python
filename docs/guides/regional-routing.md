@@ -1,12 +1,14 @@
 ---
 sidebar_position: 4
 title: Regional Routing
-description: Configure the Agora client to route requests to the nearest Agora region.
+description: What the client area controls in v3.
 ---
 
 # Regional Routing
 
-The `Agora` and `AsyncAgora` clients use a domain pool to route API requests to the nearest Agora region. This is configured via the `Area` enum.
+All v3 requests, including AgentKit sessions, go to `https://agents.api.agora.io`. The client `area` does not change that host. To use another gateway, set `V3Options(base_url=...)`.
+
+`area` selects the default ASR vendor and the vendor hints your editor shows. It also selects the regional host for the [legacy v2 resources](#legacy-v2-resources).
 
 ## Area enum
 
@@ -128,15 +130,15 @@ agent = Agent(client=client, turn_detection={"language": "zh-CN"})
 `Agent(client=...)` returns `CNAgent` for `Area.CN` and `GlobalAgent` for global areas. A bound `client` is required. The SDK does not reject mismatched vendor classes at build time or session start.
 The same bound client also controls the default ASR vendor when `with_stt()` is omitted.
 
-## How the domain pool works
+## Legacy v2 resources
 
-Each area has two regional domain prefixes and two domain suffixes. The `Pool` class:
+Only the generated v2 resources use the domain pool. Each area has two regional domain prefixes and two domain suffixes. The `Pool` class:
 
 1. Starts with the first regional prefix and the first domain suffix
 2. Resolves the best domain suffix via DNS every **30 seconds**
 3. Constructs the full URL as `https://{prefix}.{suffix}/api/conversational-ai-agent` for global areas, and `https://{prefix}.{suffix}/cn/api/conversational-ai-agent` for `Area.CN`
 
-## Region-to-domain mapping
+### Region-to-domain mapping
 
 | Area | Primary prefix | Fallback prefix | Primary suffix | Fallback suffix |
 |---|---|---|---|---|
@@ -147,56 +149,9 @@ Each area has two regional domain prefixes and two domain suffixes. The `Pool` c
 
 Note: `Area.CN` uses `sd-rtn.com` as the primary suffix and the `/cn/api/conversational-ai-agent` path.
 
-## Manual failover
+### Pool methods
 
-If a request fails, call `client.next_region()` to cycle to the next domain prefix, then retry:
-
-```python
-from agora_agent import Agent, Agora, Area, DeepgramSTT, ElevenLabsTTS, OpenAI
-import time
-
-client = Agora(
-    area=Area.EU,
-    app_id="your-app-id",
-    app_certificate="your-app-certificate",
-)
-
-agent = (
-    Agent(client=client)
-    .with_instructions("You are helpful.").with_llm(OpenAI(
-        api_key="your-openai-key",
-        base_url="https://api.openai.com/v1/chat/completions",
-        model="gpt-4o-mini",
-    ))
-    .with_tts(ElevenLabsTTS(
-        key="your-elevenlabs-key",
-        model_id="eleven_flash_v2_5",
-        voice_id="your-voice-id",
-        base_url="wss://api.elevenlabs.io/v1",
-        sample_rate=24000,
-    ))
-    .with_stt(DeepgramSTT(
-        api_key="your-deepgram-key",
-        model="nova-2",
-    ))
-)
-
-session = agent.create_session(
-    channel=f"demo-channel-{int(time.time())}",
-    agent_uid="1",
-    remote_uids=["100"],
-    name=f"conversation-{int(time.time())}",
-)
-
-try:
-    session.start()
-except Exception as err:
-    print(f"First attempt failed, cycling region: {err}")
-    client.next_region()
-    session.start()
-```
-
-## Additional methods
+These methods affect legacy v2 requests only. Calling `next_region()` does not move or retry a v3 session.
 
 | Method | `Agora` | `AsyncAgora` | Description |
 |---|---|---|---|
