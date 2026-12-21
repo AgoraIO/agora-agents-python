@@ -1,7 +1,11 @@
 """Mapping of AgentKit builders onto saved-agent and session requests."""
-import pytest
-from test_v3_preview import configured, make_client
+import json
 
+import httpx
+import pytest
+from test_v3_preview import any_tts, configured, make_client, managed_llm
+
+from agora_agent import Agent, OpenAIRealtime, secret_ref
 from agora_agent.agentkit.v3 import build_body, replacement_patch
 
 
@@ -86,3 +90,41 @@ def test_headers_null_is_sent_on_update_and_never_on_create():
     for stage in stages:
         assert "headers" not in created["pipeline"][stage]
         assert updated["pipeline"][stage]["headers"] is None
+
+
+async def _update_saved(stored, configure, async_):
+    """Update a stored agent and return the PATCH body sent."""
+    sent = []
+
+    def handler(request):
+        if request.method == "PATCH":
+            sent.append(json.loads(request.content))
+        data = {"agent_id": "a", "agent_name": "x", "create_ts": 1, "update_ts": 1, **stored}
+        return httpx.Response(200, headers={"ETag": "1"}, json=data)
+
+    agent = configure(Agent(client=make_client(handler, async_)))
+    result = (agent.save_async if async_ else agent.save)(agent_id="a")
+    if async_:
+        await result
+    return sent[0]
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize(("new", "expected"), [
+    ({"type": "server_vad", "threshold": 0.5}, {"type": "server_vad", "threshold": 0.5, "silence_duration_ms": None}),
+    ({"type": "server_vad", "threshold": 0.5, "silence_duration_ms": 300}, {"type": "server_vad", "threshold": 0.5, "silence_duration_ms": 300}),
+    ({"type": "semantic_vad", "eagerness": "low"}, {"type": "semantic_vad", "eagerness": "low"}),
+])
+@pytest.mark.asyncio
+async def test_realtime_turn_detection_update_clears_only_fields_of_the_same_type(new, expected, async_):
+    stored = {"pipeline": {
+        "mode": "realtime",
+        "mllm": {"vendor": "openai", "credential": {"mode": "byok"}, "params": {"model": "gpt-realtime"}},
+        "turn_detection": {"type": "server_vad", "threshold": 0.4, "silence_duration_ms": 300},
+    }}
+    body = await _update_saved(
+        stored,
+        lambda agent: agent.with_mllm(OpenAIRealtime(api_key=secret_ref("p", "k"), model="gpt-realtime", turn_detection=new)),
+        async_,
+    )
+    assert body["pipeline"]["turn_detection"] == expected
