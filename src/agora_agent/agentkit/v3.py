@@ -398,6 +398,11 @@ def _require_client(agent, async_):
         raise TypeError("save_async requires AsyncAgora" if async_ else "save requires Agora")
 
 
+def _keep_stored_name(body, name, stored):
+    """Keep the stored name when the caller did not give one, instead of the generated placeholder."""
+    return body if name is not None else {**body, "agent_name": stored["agent_name"]}
+
+
 def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     _require_client(agent, False)
     body = build_body(agent, name)
@@ -409,7 +414,7 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     else:
         previous = raw.get(agent_id=agent_id)
         old = {k: v for k, v in previous.data.items() if k in _MUTABLE}
-        body = replacement_patch(old, body)
+        body = replacement_patch(old, _keep_stored_name(body, name, previous.data))
         response = raw.update(agent_id=agent_id, if_match=_require_etag(previous), **body)
     return SavedAgent(agent._client, response)
 
@@ -425,7 +430,8 @@ async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     else:
         previous = await raw.get(agent_id=agent_id)
         old = {k: v for k, v in previous.data.items() if k in _MUTABLE}
-        response = await raw.update(agent_id=agent_id, if_match=_require_etag(previous), **replacement_patch(old, body))
+        response = await raw.update(agent_id=agent_id, if_match=_require_etag(previous),
+                                    **replacement_patch(old, _keep_stored_name(body, name, previous.data)))
     return AsyncSavedAgent(agent._client, response)
 
 
