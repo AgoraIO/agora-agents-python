@@ -194,7 +194,8 @@ def module(config, category, errors):
         result["url"] = params.pop("base_url")
     if category == "mllm":
         config.pop("enable", None)
-        if len(fields) != 1:
+        known_ga_mllm = vendor in {"openai", "azure", "gemini", "vertexai", "openai_gpt_live", "xai"}
+        if (len(fields) != 1) if known_ga_mllm else (len(fields) == 0):
             errors.append("mllm.credential")
         if vendor in {"gemini", "vertexai"} or not config.get("url"):
             config.pop("url", None)
