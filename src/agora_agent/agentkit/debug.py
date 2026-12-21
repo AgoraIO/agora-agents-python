@@ -122,6 +122,19 @@ def redact_url(value: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, "/".join(segments), parts.query, parts.fragment))
 
 
+def _redact_all_values(mapping: typing.Mapping[typing.Any, typing.Any]) -> typing.Dict[typing.Any, typing.Any]:
+    """Copy ``mapping``, redacting every non-empty value regardless of key name."""
+    result: typing.Dict[typing.Any, typing.Any] = {}
+    for key, item in mapping.items():
+        if isinstance(item, str):
+            result[key] = REDACTED if item else ""
+        elif item is None:
+            result[key] = None
+        else:
+            result[key] = REDACTED
+    return result
+
+
 def redact_secrets(value: typing.Any) -> typing.Any:
     """Deep-copy ``value``, replacing credential fields with :data:`REDACTED`.
 
@@ -134,7 +147,18 @@ def redact_secrets(value: typing.Any) -> typing.Any:
     if isinstance(value, dict):
         result: typing.Dict[typing.Any, typing.Any] = {}
         for key, item in value.items():
-            if isinstance(key, str) and _is_sensitive_key(key) and isinstance(item, str) and item:
+            lowered = key.lower() if isinstance(key, str) else ""
+            if lowered == "credential" and isinstance(item, dict):
+                redacted_cred: typing.Dict[typing.Any, typing.Any] = {}
+                for ckey, cval in item.items():
+                    if isinstance(ckey, str) and ckey.lower() == "fields" and isinstance(cval, dict):
+                        redacted_cred[ckey] = _redact_all_values(cval)
+                    else:
+                        redacted_cred[ckey] = redact_secrets(cval)
+                result[key] = redacted_cred
+            elif lowered == "secrets" and isinstance(item, dict):
+                result[key] = _redact_all_values(item)
+            elif isinstance(key, str) and _is_sensitive_key(key) and isinstance(item, str) and item:
                 result[key] = REDACTED
             elif isinstance(item, str):
                 result[key] = _redact_query_keys(item)

@@ -472,6 +472,71 @@ async def test_async_save_assign_get_delete_and_conflict_latest():
         await configured(make_client(handler, basic=True)).save_async()
 
 
+def test_unassign_number_stops_when_reassigned_to_another_agent_sync():
+    from agora_agent.v3 import RawResponse
+
+    methods = []
+    gets = 0
+    def handler(request):
+        nonlocal gets
+        methods.append(request.method)
+        if request.method == "GET":
+            gets += 1
+            owner = "agent-a" if gets == 1 else "agent-b"
+            return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": owner}}, headers={"ETag": f'"e{gets}"'})
+        return httpx.Response(412, json={"reason": "PreconditionFailed", "detail": "stale"})
+
+    client = make_client(handler, basic=True)
+    saved_a = SavedAgent(client, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        saved_a.unassign_number("n")
+    assert methods == ["GET", "PATCH", "GET"]
+
+    # Initial GET already shows another owner -> 0 PATCHes.
+    initial_methods = []
+    def handler_initial(request):
+        initial_methods.append(request.method)
+        return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": "agent-b"}}, headers={"ETag": '"e2"'})
+    client_initial = make_client(handler_initial, basic=True)
+    saved_a2 = SavedAgent(client_initial, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        saved_a2.unassign_number("n")
+    assert initial_methods == ["GET"]
+
+
+@pytest.mark.asyncio
+async def test_unassign_number_stops_when_reassigned_to_another_agent_async():
+    from agora_agent.v3 import RawResponse
+
+    methods = []
+    gets = 0
+    def handler(request):
+        nonlocal gets
+        methods.append(request.method)
+        if request.method == "GET":
+            gets += 1
+            owner = "agent-a" if gets == 1 else "agent-b"
+            return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": owner}}, headers={"ETag": f'"e{gets}"'})
+        return httpx.Response(412, json={"reason": "PreconditionFailed", "detail": "stale"})
+
+    client = make_client(handler, True, basic=True)
+    saved_a = AsyncSavedAgent(client, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        await saved_a.unassign_number("n")
+    assert methods == ["GET", "PATCH", "GET"]
+
+    # Initial GET already shows another owner -> 0 PATCHes.
+    initial_methods = []
+    def handler_initial(request):
+        initial_methods.append(request.method)
+        return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": "agent-b"}}, headers={"ETag": '"e2"'})
+    client_initial = make_client(handler_initial, True, basic=True)
+    saved_a2 = AsyncSavedAgent(client_initial, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        await saved_a2.unassign_number("n")
+    assert initial_methods == ["GET"]
+
+
 @pytest.mark.asyncio
 async def test_async_cursor_pages_conflict_latest_and_update():
     calls = []

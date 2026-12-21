@@ -33,25 +33,38 @@ def _redact_headers(headers: typing.Mapping[str, str]) -> typing.Dict[str, str]:
     return redact_headers(headers)
 
 
+def _is_secrets_write(request: httpx.Request) -> bool:
+    """Return True for Secrets API write requests whose bodies must never be logged."""
+    if request.method.upper() not in {"POST", "PUT", "PATCH"}:
+        return False
+    segments = [seg for seg in request.url.path.split("/") if seg]
+    return "secrets" in segments
+
+
 def _debug_request(request: httpx.Request) -> None:
     """Log HTTP request when debug is enabled.
 
     The body is JSON-decoded and redacted before logging: it carries vendor API
     keys, the RTC token, and the App ID, none of which may reach a log that gets
-    pasted into an issue. A body that is not JSON is described, never echoed.
+    pasted into an issue. Secrets API write bodies are skipped entirely so
+    caller-chosen secret keys and single-key ``value`` payloads are never logged.
+    A body that is not JSON is described, never echoed.
     """
     headers = _redact_headers(request.headers)
     body_preview = ""
     if request.content:
-        try:
-            decoded = json.loads(request.content)
-        except Exception:
-            body_preview = f" body=<{len(request.content)} bytes, not JSON>"
+        if _is_secrets_write(request):
+            body_preview = " body=<redacted secrets write>"
         else:
-            redacted = json.dumps(redact_secrets(decoded))
-            if len(redacted) > 2000:
-                redacted = redacted[:2000] + "..."
-            body_preview = f" body={redacted}"
+            try:
+                decoded = json.loads(request.content)
+            except Exception:
+                body_preview = f" body=<{len(request.content)} bytes, not JSON>"
+            else:
+                redacted = json.dumps(redact_secrets(decoded))
+                if len(redacted) > 2000:
+                    redacted = redacted[:2000] + "..."
+                body_preview = f" body={redacted}"
     _DEBUG_LOGGER.debug(
         "HTTP request: %s %s headers=%s%s",
         request.method,

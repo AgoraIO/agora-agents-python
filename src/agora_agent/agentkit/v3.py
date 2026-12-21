@@ -441,6 +441,16 @@ def _number_id(number):
     return number
 
 
+def _inbound_agent_id(data: Any) -> Optional[str]:
+    inbound = data.get("inbound") if isinstance(data, Mapping) else None
+    if not isinstance(inbound, Mapping):
+        return None
+    assigned = inbound.get("agent_id")
+    if assigned is None:
+        assigned = inbound.get("agent")
+    return assigned if isinstance(assigned, str) and assigned else None
+
+
 def _policy(max_call_duration_ms=None, max_call_duration_seconds=None, max_silence_duration_ms=None, call_policy=None):
     policy = copy.deepcopy(call_policy) if call_policy is not None else {}
     if not isinstance(policy, dict):
@@ -547,6 +557,19 @@ class SavedAgent(_SavedAgentBase):
         raw = self._client.numbers.with_raw_response
         for attempt in range(2):
             previous = raw.get(number_id=identifier)
+            if agent_id is None:
+                assigned = _inbound_agent_id(previous.data)
+                if assigned is not None and assigned != self.id:
+                    err = PreconditionFailedError(
+                        status_code=412,
+                        headers=previous.headers,
+                        body={
+                            "reason": "PreconditionFailed",
+                            "detail": f"Number {identifier} is assigned to agent {assigned}, not {self.id}",
+                        },
+                    )
+                    err._latest = lambda: raw.get(number_id=identifier).data
+                    raise err
             inbound = {"agent_id": agent_id}
             if policy is not None:
                 inbound["call_policy"] = policy
@@ -628,6 +651,21 @@ class AsyncSavedAgent(_SavedAgentBase):
         raw = self._client.numbers.with_raw_response
         for attempt in range(2):
             previous = await raw.get(number_id=identifier)
+            if agent_id is None:
+                assigned = _inbound_agent_id(previous.data)
+                if assigned is not None and assigned != self.id:
+                    async def _reload():
+                        return (await raw.get(number_id=identifier)).data
+                    err = PreconditionFailedError(
+                        status_code=412,
+                        headers=previous.headers,
+                        body={
+                            "reason": "PreconditionFailed",
+                            "detail": f"Number {identifier} is assigned to agent {assigned}, not {self.id}",
+                        },
+                    )
+                    err._latest = _reload
+                    raise err
             inbound = {"agent_id": agent_id}
             if policy is not None:
                 inbound["call_policy"] = policy
