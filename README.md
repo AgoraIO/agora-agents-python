@@ -17,13 +17,15 @@ See the [agent workflow](docs/guides/agent-workflow.md) and the [v3 reference](d
 
 ## Install
 
+Version 3 is in beta, so ask for it by version:
+
 ```sh
-pip install agora-agents
+pip install agora-agents==3.0.0b1
 ```
 
 ### Not ready to upgrade?
 
-You can keep using v2. Installing without a version gets v3, so set the version:
+You can keep using v2, the current stable version. Set an upper limit so you stay on v2 when v3 leaves beta:
 
 ```sh
 pip install "agora-agents<3"
@@ -160,7 +162,7 @@ agent = Agent(client=client, turn_detection={"language": "en-US"}).with_stt(
 )
 ```
 
-Migrating from `agora-agent-server-sdk` on PyPI? Use `pip install agora-agents`; imports stay `agora_agent` — see [changelog migration notes](./changelog.md#migration-notes) or [installation guide](./docs/getting-started/installation.md#migrating-from-a-previous-package-name).
+Migrating from `agora-agent-server-sdk` on PyPI? Use `pip install agora-agents==3.0.0b1`; imports stay `agora_agent` — see [changelog migration notes](./changelog.md#migration-notes) or [installation guide](./docs/getting-started/installation.md#migrating-from-a-previous-package-name).
 
 ## BYOK
 

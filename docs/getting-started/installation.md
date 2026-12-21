@@ -12,14 +12,16 @@ description: Install the Agora Conversational AI Python SDK.
 
 ## Install with pip
 
+Version 3 is in beta, so ask for it by version. Installing without a version gets v2.
+
 ```sh
-pip install agora-agents
+pip install agora-agents==3.0.0b1
 ```
 
 ## Install with Poetry
 
 ```sh
-poetry add agora-agents
+poetry add agora-agents==3.0.0b1
 ```
 
 ## Imports

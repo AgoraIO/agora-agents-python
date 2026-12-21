@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [v3.0.0] — 2026-12-21
+## [v3.0.0-beta.1] — 2026-12-21
+
+This is a beta. Install it with `pip install agora-agents==3.0.0b1`. Installing without a version still gets v2.
 
 AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, then start a session with it or save it for reuse. Follow the [upgrade guide](docs/guides/v3-api-preview.md#upgrade-from-v2).
 

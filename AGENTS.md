@@ -11,4 +11,4 @@ Start with the [repository card](docs/ai/L0_repo_card.md). Follow the relevant l
 - Check package versions, publishing workflows and distribution channels before creating a tag. Pushing a version tag can publish packages.
 - Before retiring a branch, verify its changes are preserved and check open PR bases, installation instructions, GitHub Actions and Fern targets.
 
-Match the Git tag to the package version, such as `v3.0.0` for `3.0.0`. Run `python scripts/check_release_workflow.py --tag v3.0.0` first.
+Match the Git tag to the package version, such as `v3.0.0` for `3.0.0` or `v3.0.0-beta.1` for `3.0.0b1`. Keep the hyphen in beta tags, because the release workflow uses it to mark a prerelease. Run `python scripts/check_release_workflow.py --tag v3.0.0` first.

@@ -7,7 +7,7 @@
 Update the package, then change how you set up each session.
 
 ```sh
-python -m pip install --upgrade agora-agents
+python -m pip install agora-agents==3.0.0b1
 ```
 
 Before, with v2.21:
@@ -317,7 +317,7 @@ A retrieved handle controls only that run. It cannot start another session or re
 Install the SDK:
 
 ```sh
-python -m pip install agora-agents
+python -m pip install agora-agents==3.0.0b1
 ```
 
 See [installation](../getting-started/installation.md) for prerequisites. Configure App ID and App Certificate (or supply `auth_token`), then set:
