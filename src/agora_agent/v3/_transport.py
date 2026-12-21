@@ -182,6 +182,13 @@ class Resource:
                 raise V3ConfigurationError(message)
             if any(k.lower() == "idempotency-key" for source in (merged, options.get("additional_headers", {})) for k in source):
                 raise V3ValidationError(message)
+        if method == "POST" and path.endswith("/sessions/ephemeral"):
+            from .preview import with_preview_header
+            transport = getattr(wrapper.httpx_client, "httpx_client", None)
+            options["additional_headers"] = with_preview_header(
+                payload, options.get("additional_headers"),
+                getattr(transport, "headers", None), wrapper.get_custom_headers(), merged,
+            )
         query_params = dict(params or {})
         if method == "GET" and resource == "sessions" and query_params.get("status") is not None:
             status_val = query_params["status"]

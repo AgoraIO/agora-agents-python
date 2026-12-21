@@ -228,7 +228,7 @@ gemini_agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_
 ))
 ```
 
-Use `models/gemini-3.8-live` without `thinking_level` for the lower-latency model. Gemini sessions use the preview gateway and `agora-feature: gemini-live`; the Google key is sent as `mllm.api_key`. See the [Preview Endpoint guide](./docs/guides/preview-endpoint.md).
+Use `models/gemini-3.8-live` without `thinking_level` for the lower-latency model. Some newer models are in early access. See [early access providers](./docs/guides/preview-endpoint.md).
 
 See the [MLLM Flow guide](./docs/guides/mllm-flow.md) for full examples with Gemini Live and Vertex AI.
 

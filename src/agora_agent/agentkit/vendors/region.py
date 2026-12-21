@@ -36,6 +36,9 @@ GLOBAL_ASR_VENDORS: typing.Tuple[str, ...] = (
     "rtzr",
     "smallestai",
     "xai",
+    "soniox",
+    "rime",
+    "gemini_duplex",
 )
 
 CN_TTS_VENDORS: typing.Tuple[str, ...] = (

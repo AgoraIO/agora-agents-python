@@ -25,7 +25,7 @@ Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to 
 
 `mllm.vendor` is an extensible string (for example `openai`, `azure`, `gemini`, `vertexai`, `openai_gpt_live`, `xai`, or early-access providers); Platform validates provider availability and entitlement. Supply a secret reference for a saved agent. An ephemeral session also accepts a direct provider credential. Vertex AI takes either an API key or an ADC credential string. Azure requires a `wss://` resource URL. Gemini and Vertex AI use provider-managed endpoints.
 
-Gemini 4 Live and Gemini Live Translate require preview access and RTC. Check model access with your project administrator. For an assigned gateway, set `V3Options.base_url` on a separate client or set `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path. The production origin `https://agents.api.agora.io` uses `/v1/projects/{appid}`. Other origins, including `https://preview.ai.agora.io`, use `/conversational-ai/v1/projects/{appid}`. Selecting a model never changes the gateway or adds a feature header.
+Some providers are in early access and work in ephemeral sessions only. See [early access providers](./preview-endpoint.md). For an assigned gateway, set `V3Options.base_url` on a separate client or set `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path. The production origin `https://agents.api.agora.io` uses `/v1/projects/{appid}`. Other origins, including `https://preview.ai.agora.io`, use `/conversational-ai/v1/projects/{appid}`. Selecting a model never changes the gateway.
 
 Define function tools and MCP servers directly on the model. Remove the old advanced-feature and tool switches. A session update can replace `agent.overrides.pipeline.mllm.messages` or `params`. Send the complete replacement for each field. To change model, credentials, endpoint, Vertex project or location, or translation settings, start a new session.
 
@@ -45,9 +45,9 @@ Saving stores configuration; it does not itself start a session. Call `saved.cre
 
 ### Provider changes since v2.21
 
-Gradium supports ordered `speakers` in `pipeline.tts.params`. Choose either a single voice or a speaker list. Confirm access on the configured gateway before using multiple speakers. The SDK does not switch gateways automatically.
+Gradium supports ordered `speakers` in `pipeline.tts.params`. Choose either a single voice or a speaker list. Multiple speakers use Gradium Full-Duplex TTS, which is in early access.
 
-Rime Prism speech-to-speech (`rime`), `parameters.mllm_direct_audio` and the v2 `agora-feature: avatar-actions` routing rule have no equivalent in the current Platform contract. Use v2.21 for those features until Platform support is confirmed. Rime TTS is a separate provider option.
+Early access providers now use the standard v3 endpoint and work in ephemeral sessions only. Set their instructions, greeting and messages on the agent. The v2 `mllm_direct_audio` parameter has no v3 equivalent.
 
 ## Move behavioral instructions to the agent
 

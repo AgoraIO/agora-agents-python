@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [v3.0.0] — Unreleased
 
 - The SDK now includes an MIT license.
+- Restore early access providers for ephemeral sessions: `RimePrism`, `SonioxOmnio`, `GeminiLiveDuplex`, `FishAudioRealtime`, the `gemini-4-live`, `gemini-4-live-translate` and `models/gemini-live-1` models, and the `translate_to` and `echo_target_language` options. The SDK adds the `agora-feature` header they need, for low-level `start_ephemeral` calls too. Saving an agent that uses one raises `V3ValidationError`. See [early access providers](docs/guides/preview-endpoint.md).
+- **Breaking:** Remove `PREVIEW_API_BASE_URL`, `create_preview_session_clients`, `apply_preview_shape`, `PreviewFeatures.GEMINI_LIVE` and `PreviewFeatures.LIVE_MODELS`. Early access sessions use the standard v3 endpoint.
 - Clear saved provider `headers` when an update sets none, so they can't reach a different provider.
 - Send `TencentTTS` `secret_id` and `secret_key` as credentials instead of rejecting them or leaving them in `params`.
 - Accept Gemini's `START_SENSITIVITY_*` and `END_SENSITIVITY_*` values for realtime turn detection. They are sent as `high` or `low`, matching Go and TypeScript.

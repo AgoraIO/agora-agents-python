@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..v3 import PreconditionFailedError, V3ValidationError
 from ..v3._transport import contract_violation
+from ..v3.preview import preview_matches
 from ..v3.types import DataPolicy, GracefulStop, NumberResponse, RtcEncryption, RtcGeofence
 from .constants import AudioScenarioValue
 
@@ -234,6 +235,8 @@ def _turn(config, errors):
     return result
 
 
+# Providers that need explicit turn detection when the caller sets none.
+_DEFAULT_REALTIME_TURN = {"rime": {"type": "server_vad"}, "gemini_duplex": {"type": "server_vad"}}
 _SENSITIVITY = {f"{edge}_SENSITIVITY_{level.upper()}": level for edge in ("START", "END") for level in ("high", "low")}
 
 
@@ -274,7 +277,10 @@ def build_body(agent, name=None):
             errors.append("turn_detection (configure realtime turn detection on either the MLLM vendor or with_turn_detection, not both)")
         pipeline = {"mode": "realtime", "mllm": module(mllm_config, "mllm", errors)}
         raw_rt_turn = mllm_turn if mllm_turn is not None else agent._turn_detection
-        rt_turn = _realtime_turn(raw_rt_turn, errors)
+        vendor = pipeline["mllm"].get("vendor")
+        rt_turn = _realtime_turn(raw_rt_turn, errors) or dict(_DEFAULT_REALTIME_TURN.get(vendor, {}))
+        if vendor == "gemini_duplex" and rt_turn.get("type") != "server_vad":
+            errors.append("turn_detection (Gemini Live Duplex supports server_vad only)")
         if rt_turn:
             pipeline["turn_detection"] = rt_turn
         if agent._avatar is not None:
@@ -422,9 +428,21 @@ def _keep_stored_name(body, name, stored):
     return body if name is not None else {**body, "agent_name": stored["agent_name"]}
 
 
+def _reject_preview(body, create_session):
+    """Early access providers can't be saved. Raise before any request."""
+    labels = list(dict.fromkeys(match.label for match in preview_matches(body.get("pipeline"))))
+    if labels:
+        verb = "is" if len(labels) == 1 else "are"
+        raise V3ValidationError(
+            f"{' and '.join(labels)} {verb} currently available for ephemeral sessions only. "
+            f"Use agent.{create_session}(...) to start a session without saving the agent."
+        )
+
+
 def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     _require_client(agent, False)
     body = build_body(agent, name)
+    _reject_preview(body, "create_session")
     from ..v3.contract import _extras
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
@@ -441,6 +459,7 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
 async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     _require_client(agent, True)
     body = build_body(agent, name)
+    _reject_preview(body, "create_async_session")
     from ..v3.contract import _extras
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
