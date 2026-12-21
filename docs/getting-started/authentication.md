@@ -26,7 +26,7 @@ agent = (
     .with_instructions("Be concise.").with_llm(OpenAI(
         model="gpt-4o-mini",
     ))
-    .with_tts(MiniMaxTTS(model="speech_2_6_turbo", voice_id="English_captivating_female1"))
+    .with_tts(MiniMaxTTS(model="speech-2.6-turbo", voice_id="English_captivating_female1"))
 )
 
 session = agent.create_session(

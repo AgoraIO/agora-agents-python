@@ -70,7 +70,7 @@ agent = (
     .with_stt(DeepgramSTT(model="nova-3", language="en-US"))
     .with_llm(OpenAI(model="gpt-4o-mini"))
     .with_tts(MiniMaxTTS(
-        model="speech_2_6_turbo",
+        model="speech-2.6-turbo",
         voice_id="English_captivating_female1",
     ))
 )

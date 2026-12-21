@@ -245,7 +245,7 @@ When you omit credentials for supported Agora-managed global models, AgentKit se
 - Deepgram STT: `nova-2`, `nova-3`
 - OpenAI LLM: `gpt-4o-mini`, `gpt-4.1-mini`, `gpt-5-nano`, `gpt-5-mini`
 - OpenAI TTS: `tts-1`
-- MiniMax TTS: `speech-2.6-turbo`, `speech-2.8-turbo`, `speech_2_6_turbo`, `speech_2_8_turbo`
+- MiniMax TTS: `speech-2.6-turbo`, `speech-2.8-turbo`
 
 If you provide your own vendor API key for those same models, AgentKit keeps the request in BYOK mode.
 
