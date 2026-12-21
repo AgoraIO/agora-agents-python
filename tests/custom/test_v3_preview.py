@@ -1837,3 +1837,85 @@ def test_agentkit_blank_idempotency_key_rejected_on_local_creation(async_, key):
     agent = configured(make_client(lambda _: pytest.fail("must not send"), async_))
     with pytest.raises(ValueError, match="Idempotency-Key"):
         (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"], idempotency_key=key)
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.asyncio
+async def test_mllm_vendor_is_extensible_string_and_rejects_blank(async_):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.path.endswith("/sessions/ephemeral"):
+            return httpx.Response(201, json={"agent_session_id": "s1", "status": "running", "create_ts": 1})
+        return httpx.Response(
+            201,
+            json={
+                "agent_id": "a1",
+                "agent_name": "Soniox Agent",
+                "create_ts": 1,
+                "update_ts": 1,
+                "pipeline": {
+                    "mode": "realtime",
+                    "mllm": {"vendor": "soniox", "model": "omnio-v1", "credential": {"mode": "byok"}},
+                },
+            },
+            headers={"ETag": '"1"'},
+        )
+
+    client = make_client(handler, async_)
+    ephemeral_call = client.sessions.start_ephemeral(
+        agent={
+            "instructions": "Help the caller.",
+            "pipeline": {
+                "mode": "realtime",
+                "mllm": {
+                    "vendor": "rime",
+                    "url": "wss://prism.api.rime.ai/v1/realtime",
+                    "credential": {"mode": "byok", "fields": {"api_key": "rime-inline-key"}},
+                    "params": {"voice": "aurora"},
+                },
+                "turn_detection": {"type": "server_vad"},
+            },
+        },
+        transport={"type": "rtc", "channel": "support", "uid": "1002", "subscribe_uids": ["1001"]},
+    )
+    if async_:
+        await ephemeral_call
+    sent_ephemeral = json.loads(requests[0].content)
+    assert sent_ephemeral["agent"]["pipeline"]["mllm"]["vendor"] == "rime"
+    assert sent_ephemeral["agent"]["pipeline"]["mllm"]["url"] == "wss://prism.api.rime.ai/v1/realtime"
+
+    saved_call = client.agents.create(
+        agent_name="Soniox Agent",
+        pipeline={
+            "mode": "realtime",
+            "mllm": {
+                "vendor": "soniox",
+                "model": "omnio-v1",
+                "url": "wss://interactions-rt.soniox.com/v1/interactions-websocket",
+                "credential": {"mode": "byok", "fields": {"custom_token": "$secrets.prod.soniox"}},
+            },
+        },
+    )
+    saved = await saved_call if async_ else saved_call
+    assert saved["pipeline"]["mllm"]["vendor"] == "soniox"
+    sent_saved = json.loads(requests[1].content)
+    assert sent_saved["pipeline"]["mllm"]["credential"]["fields"] == {"custom_token": "$secrets.prod.soniox"}
+
+    from agora_agent.v3 import V3ValidationError
+
+    for blank in ("", "   "):
+        with pytest.raises(V3ValidationError):
+            bad_call = client.agents.create(
+                agent_name="Blank Vendor",
+                pipeline={
+                    "mode": "realtime",
+                    "mllm": {
+                        "vendor": blank,
+                        "credential": {"mode": "byok", "fields": {"api_key": "$secrets.prod.key"}},
+                    },
+                },
+            )
+            if async_:
+                await bad_call

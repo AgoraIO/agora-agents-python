@@ -177,9 +177,14 @@ def validate_write(method, path, body):
                     if stage:
                         from urllib.parse import urlsplit
                         vendor = stage["vendor"]
+                        if not isinstance(vendor, str) or not vendor.strip():
+                            raise V3ValidationError("MLLM vendor must be a nonempty string")
                         fields = stage["credential"].get("fields", {})
-                        if len(fields) != 1 or not (fields.get("api_key") or vendor == "vertexai" and fields.get("adc_credentials_string")):
-                            raise V3ValidationError("Expected one MLLM provider credential")
+                        if vendor in {"openai", "azure", "gemini", "vertexai", "openai_gpt_live", "xai"}:
+                            if len(fields) != 1 or not (fields.get("api_key") or vendor == "vertexai" and fields.get("adc_credentials_string")):
+                                raise V3ValidationError("Expected one MLLM provider credential")
+                        elif not fields or any(not isinstance(value, str) or not value for value in fields.values()):
+                            raise V3ValidationError("Expected at least one non-empty MLLM provider credential")
                         if vendor == "azure" and not stage.get("url"):
                             raise V3ValidationError("Azure requires a realtime endpoint")
                         if stage.get("url"):

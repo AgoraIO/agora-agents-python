@@ -961,7 +961,7 @@ class MllmParams(TypedDict, total=False):
     http_options: MllmHttpOptions
 
 class Mllm(TypedDict, total=False):
-    vendor: Required[Literal['openai', 'azure', 'gemini', 'vertexai', 'openai_gpt_live', 'xai']]
+    vendor: Required[str]
     model: str
     credential: Required[PublicByokCredential]
     url: str
@@ -981,7 +981,7 @@ class RealtimePipeline(TypedDict, total=False):
     avatar: Union[AvatarInput, None]
 
 class AgentRequest_Mllm(TypedDict, total=False):
-    vendor: Required[Literal['openai', 'azure', 'gemini', 'vertexai', 'openai_gpt_live', 'xai']]
+    vendor: Required[str]
     model: str
     credential: Required[AgentRequest_PublicByokCredential]
     url: str
@@ -1081,7 +1081,7 @@ class SessionMllmParams(TypedDict, total=False):
     sample_rate: int
 
 class ResolvedMllm(TypedDict, total=False):
-    vendor: Required[Literal['openai', 'azure', 'gemini', 'vertexai', 'openai_gpt_live', 'xai']]
+    vendor: Required[str]
     model: str
     credential: Required[ResolvedCredential]
     url: str

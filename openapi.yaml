@@ -5586,16 +5586,12 @@ components:
       properties:
         vendor:
           type: string
-          enum:
-            - openai
-            - azure
-            - gemini
-            - vertexai
-            - openai_gpt_live
-            - xai
-          description: "The provider: `openai` (OpenAI Realtime), `azure` (Azure OpenAI), `gemini` (Gemini
-            Live), `vertexai` (Gemini Live on Vertex AI), `openai_gpt_live` (OpenAI GPT-Live), or `xai`
-            (xAI Grok)."
+          minLength: 1
+          description: >-
+            The realtime provider identifier, for example `openai` (OpenAI Realtime), `azure` (Azure
+            OpenAI), `gemini` (Gemini Live), `vertexai` (Gemini Live on Vertex AI), `openai_gpt_live`
+            (OpenAI GPT-Live), or `xai` (xAI Grok). Platform validates provider availability and any
+            early-access entitlement.
         model:
           type: string
           description: The provider model, such as `gpt-realtime`, `gemini-3.1-flash-live-preview`, or
