@@ -48,8 +48,10 @@ If you omit `with_stt()`, AgentKit uses `FengmingSTT` by default for `Area.CN` c
 Global client example:
 
 ```python
-from agora_agent import Agent, Agora, Area, DeepgramSTT, MiniMaxTTS, OpenAI
+import os
 import time
+
+from agora_agent import Agent, Agora, Area, DeepgramSTT, MiniMaxTTS, OpenAI
 
 client = Agora(
     area=Area.US,
@@ -73,7 +75,7 @@ agent = (
 session = agent.create_session(
     channel=f"demo-channel-{int(time.time())}",
     agent_uid="1001",
-    remote_uids=["*"],
+    remote_uids=[os.environ["AGORA_USER_UID"]],  # The one UID your end user joins the channel with.
     name=f"conversation-{int(time.time())}",
 )
 ```
@@ -114,7 +116,7 @@ agent = (
 session = agent.create_session(
     channel=f"demo-channel-{int(time.time())}",
     agent_uid="1001",
-    remote_uids=["*"],
+    remote_uids=[os.environ["AGORA_USER_UID"]],  # The one UID your end user joins the channel with.
     name=f"conversation-{int(time.time())}",
 )
 ```

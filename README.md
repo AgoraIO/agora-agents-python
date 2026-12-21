@@ -47,7 +47,6 @@ from agora_agent import (
     DeepgramSTT,
     OpenAI,
     MiniMaxTTS,
-    expires_in_hours,
 )
 
 AGENT_PROMPT = (
@@ -94,15 +93,16 @@ def start_conversation() -> str:
     session = agent.create_session(
         channel=f"demo-channel-{int(time.time())}",
         agent_uid="123456",
-        remote_uids=["*"],
+        remote_uids=[os.environ["AGORA_USER_UID"]],  # The one UID your end user joins the channel with.
         name=f"conversation-{int(time.time())}",
         idle_timeout=30,
-        expires_in=expires_in_hours(1),
         debug=False,
     )
 
     return session.start()
 ```
+
+Set `AGORA_USER_UID` to the UID your end user joins the RTC channel with. It must match exactly: the agent listens to that one user, and v3 rejects `"*"`.
 
 ### Why no token or vendor key in the example?
 
@@ -187,8 +187,6 @@ If you want to bring your own vendor credentials instead of using Agora-managed 
 
 ## MLLM (Realtime / Multimodal)
 
-The following builder example cannot run against the current preview.
-
 Use `with_mllm()` for OpenAI Realtime, Gemini Live, Vertex AI, or xAI Grok. No STT, LLM, or TTS vendor is needed when MLLM mode is enabled.
 
 ```python
@@ -212,7 +210,7 @@ agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_mllm(
 session = agent.create_session(
     channel=f"demo-channel-{int(time.time())}",
     agent_uid="1",
-    remote_uids=["*"],
+    remote_uids=[os.environ["AGORA_USER_UID"]],  # The one UID your end user joins the channel with.
     name=f"conversation-{int(time.time())}",
 )
 session.start()
