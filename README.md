@@ -21,6 +21,16 @@ See the [agent workflow](docs/guides/agent-workflow.md) and the [v3 reference](d
 pip install agora-agents
 ```
 
+### Not ready to upgrade?
+
+You can keep using v2. Installing without a version gets v3, so set the version:
+
+```sh
+pip install "agora-agents<3"
+```
+
+See the [v2 documentation](https://github.com/AgoraIO/agora-agents-python/tree/release/v2.x).
+
 For source checkouts on Windows, use a short path and enable Git long paths before checkout:
 
 ```sh
@@ -108,7 +118,7 @@ Set `AGORA_USER_UID` to the UID your end user joins the RTC channel with. It mus
 
 ### Why no token or vendor key in the example?
 
-`Agora` generates the required ConvoAI REST auth and RTC join tokens automatically when you provide `app_id` and `app_certificate`. For supported Agora-managed global models, leave vendor API keys unset; provide keys when you want BYOK. CN MiniMax TTS is not Agora-managed in the same way and typically includes `key`.
+`Agora` generates the required ConvoAI REST auth and RTC join tokens automatically when you provide `app_id` and `app_certificate`. For supported Agora-managed global models, leave vendor API keys unset; provide keys when you want BYOK.
 
 ### Regional agent builders
 
