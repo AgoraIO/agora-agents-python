@@ -6,7 +6,10 @@ description: What the client area controls in v3.
 
 # Regional Routing
 
-All v3 requests, including AgentKit sessions, go to `https://agents.api.agora.io`. The client `area` does not change that host. To use another gateway, set `V3Options(base_url=...)`.
+Clients in `Area.US`, `Area.EU` and `Area.AP` send all v3 requests, including AgentKit sessions, to `https://agents.api.agora.io`. To use another gateway, set `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL`.
+
+> [!NOTE]
+> The v3 API doesn't cover mainland China yet. Use SDK v2.21 for `Area.CN`. A v3 request from an `Area.CN` client raises `V3ConfigurationError` unless you set a v3 base URL.
 
 `area` selects the default ASR vendor and the vendor hints your editor shows. It also selects the regional host for the [legacy v2 resources](#legacy-v2-resources).
 
@@ -23,7 +26,7 @@ from agora_agent import Area
 | `Area.AP` | Asia-Pacific (southeast + northeast) |
 | `Area.CN` | Chinese mainland (east + north) |
 
-Pass the area when creating the client:
+The area defaults to `Area.US`. To choose another one, pass it when creating the client:
 
 ```python
 from agora_agent import Agora, Area
@@ -80,7 +83,7 @@ session = agent.create_session(
 )
 ```
 
-CN client example:
+CN client example. It needs a v3 base URL to start a session:
 
 ```python
 import os

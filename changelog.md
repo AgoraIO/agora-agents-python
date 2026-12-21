@@ -53,7 +53,8 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 **Client**
 
 - **Low-level client** — `client.agents` started and stopped v2 agents. It now manages saved agents. Use `client.sessions` for running ones.
-- **Host and area** — Requests went to a regional host chosen by `area`. AgentKit sessions and v3 resources now use `https://agents.api.agora.io`. `area` still selects the host for `client.telephony`, `client.phone_numbers` and `client.agent_management`, and the default ASR vendor. Set `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL` to change the v3 host.
+- **Host and area** — Requests went to a regional host chosen by `area`. AgentKit sessions and v3 resources now use `https://agents.api.agora.io` for every global area. `area` still selects the host for `client.telephony`, `client.phone_numbers` and `client.agent_management`, and the default ASR vendor. Set `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL` to change the v3 host.
+- **Mainland China** — The v3 API doesn't cover it yet. Starting a session or calling a v3 resource from an `Area.CN` client raises `V3ConfigurationError`. Use v2.21 there, or set a v3 base URL.
 - **Calls, numbers and campaigns** — `client.numbers`, `client.campaigns` and outbound calls require `customer_id` and `customer_secret`. An App Certificate or token isn't enough.
 - **Retries** — v3 writes are never retried automatically, even with `max_retries`. Pass `idempotency_key` to make a session start safe to retry.
 - **Errors** — v3 network failures raise `V3ConnectionError` or `V3TimeoutError` instead of `httpx` exceptions. HTTP errors raise `V3ApiError`, which is still an `ApiError`. Rejected input raises `V3ValidationError`, which is still a `ValueError`.
@@ -71,6 +72,7 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 - **Turn detection** — `manual` start and end of speech for push-to-talk, and `interrupt_duration_ms` and `prefix_padding_ms` for semantic start of speech.
 - **Structured errors** — Every v3 error derives from `AgoraV3Error`. API errors expose `reason`, `detail` and `request_id`.
 - **String user IDs in tokens** — `generate_convo_ai_token` accepts a string user account as well as a number.
+- **Optional area** — `area` can be omitted when creating a client. It defaults to `Area.US`.
 - **MIT license** — The packages now include a license.
 - **Early access header** — The SDK adds the `agora-feature` header that an early access provider needs, for low-level `client.sessions.start_ephemeral()` calls too.
 

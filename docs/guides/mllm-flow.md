@@ -17,7 +17,7 @@ MLLM vendors supported by AgentKit:
 - **Gemini Live** — direct Google AI API access for audio-native Gemini models
 - **Vertex AI** — Gemini Live through Google Cloud Vertex AI
 - **xAI Grok** — xAI Realtime API
-- **Qwen Omni** — Alibaba Cloud Qwen Omni Realtime for `Area.CN`
+- **Qwen Omni** — Alibaba Cloud Qwen Omni Realtime for `Area.CN`, which the v3 API doesn't cover yet
 
 ## Enable MLLM Mode
 

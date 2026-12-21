@@ -20,6 +20,8 @@ from agora_agent.cn import QwenOmni
 
 Provider availability depends on the project and region.
 
+The v3 API doesn't cover mainland China yet. Use SDK v2.21 for `Area.CN`. The CN classes are listed here for reference.
+
 | Stage | Global | Mainland China |
 | --- | --- | --- |
 | ASR | `ElevenLabsSTT`, `FishAudioSTT`, `SpekoSTT` | `QwenSTT`, `StepFunSTT` |
