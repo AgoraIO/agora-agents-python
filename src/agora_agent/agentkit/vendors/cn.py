@@ -23,7 +23,7 @@ class QwenSTTOptions(BaseModel):
 
 
 class QwenSTT(QwenSTTOptions, _BaseSTTCompat):
-    """Qwen ASR for mainland China."""
+    """Qwen ASR for the CN region."""
 
     def to_config(self) -> Dict[str, Any]:
         params = dict(self.additional_params or {})
@@ -39,7 +39,7 @@ class StepFunSTTOptions(BaseModel):
 
 
 class StepFunSTT(StepFunSTTOptions, _BaseSTTCompat):
-    """StepFun ASR for mainland China."""
+    """StepFun ASR for the CN region."""
 
     def to_config(self) -> Dict[str, Any]:
         params = dict(self.additional_params or {})
@@ -494,7 +494,7 @@ class MiniMaxDuplexTTSOptions(BaseModel):
 
 
 class MiniMaxDuplexTTS(MiniMaxDuplexTTSOptions, _BaseTTSCompat):
-    """MiniMax duplex streaming TTS, currently available only in mainland China."""
+    """MiniMax duplex streaming TTS, currently available only in the CN region."""
 
     def to_config(self) -> Dict[str, Any]:
         params: Dict[str, Any] = dict(self.additional_params or {})

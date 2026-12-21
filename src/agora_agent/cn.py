@@ -1,5 +1,5 @@
 # isort: skip_file
-"""China (CN) vendor classes for the Agora Conversational AI SDK.
+"""CN vendor classes for the Agora Conversational AI SDK.
 
 Import CN vendors explicitly from this module so they stay separate from the global
 top-level namespace::

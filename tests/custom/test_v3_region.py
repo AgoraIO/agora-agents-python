@@ -17,7 +17,7 @@ from agora_agent.v3 import V3ConfigurationError, V3Options
 
 HOST = "agents.api.agora.io"
 MESSAGE = (
-    "The v3 API isn't available in mainland China yet. Use SDK v2.21 for the CN region, or set a v3 base URL."
+    "The v3 API supports global regions only, so Area.CN isn't available yet. Use SDK v2.21, or set a v3 base URL."
 )
 
 

@@ -77,7 +77,7 @@ Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to 
 
 Some providers are in early access and work in ephemeral sessions only. See [early access providers](./preview-endpoint.md).
 
-Requests go to `https://agents.api.agora.io`. The v3 API doesn't cover mainland China yet, so use SDK v2.21 for `Area.CN`. To use another gateway, set `V3Options(base_url=...)` on the client or `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path.
+Requests go to `https://agents.api.agora.io`. V3 supports global regions only. If you use `Area.CN` or the CN vendors, stay on v2.21. To use another gateway, set `V3Options(base_url=...)` on the client or `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path.
 
 Define function tools and MCP servers directly on the model. Remove the old advanced-feature and tool switches.
 
@@ -525,7 +525,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 | Number policies | Inbound `end_call` (including `on_voicemail`), `max_call_duration_ms`, `transfer_enabled`/`transfer` rules, and IPv4/CIDR/`*` `allowed_ips` are supported; SIP password references are not supported |
 | Writes and retry options | All low-level writes disable automatic retries, even when `max_retries` is requested; assignment has only its explicit one-conflict retry |
 | Agent and number creation | Agent and number creation do not support idempotency keys and reject explicit key arguments/headers. Secret set creation (`POST /secrets`) supports an optional `Idempotency-Key` header |
-| Routing | v3 requests use the production host unless you set an origin. `Area.CN` clients must set one, because the v3 API doesn't cover mainland China yet |
+| Routing | v3 requests use the production host unless you set an origin. `Area.CN` clients must set one, because v3 supports global regions only |
 | Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. `session.history()` returns the live `SessionHistory` window while the session is running. The v2 `get_history()` and turn analytics helpers aren't available on v3 sessions |
 
 The origin override applies only to v3 resources.

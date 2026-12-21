@@ -156,8 +156,8 @@ class Resource:
         )
         if not base:
             raise V3ConfigurationError(
-                "The v3 API isn't available in mainland China yet. "
-                "Use SDK v2.21 for the CN region, or set a v3 base URL."
+                "The v3 API supports global regions only, so Area.CN isn't available yet. "
+                "Use SDK v2.21, or set a v3 base URL."
             )
         parsed = urlsplit(base)
         if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment or parsed.username is not None or parsed.password is not None or "?" in base or "#" in base:

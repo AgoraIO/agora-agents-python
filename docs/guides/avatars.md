@@ -157,7 +157,7 @@ and LemonSlice selector validation is now mandatory.
 
 ## SenseTime Avatar (CN)
 
-The v3 API doesn't cover mainland China yet. Use SDK v2.21 for `Area.CN`.
+V3 supports global regions only. If you use `Area.CN` or the CN vendors, stay on v2.21.
 
 `SenseTimeAvatar` is available for `Area.CN` sessions. Provide `agora_uid` and `app_key` when constructing the avatar. `sceneList` is optional. `agora_token` is optional and is generated at session start when omitted, like LiveAvatar and Generic avatars.
 
@@ -185,7 +185,7 @@ agent = (
 
 ## Spatius Avatar (CN)
 
-The v3 API doesn't cover mainland China yet. Use SDK v2.21 for `Area.CN`.
+V3 supports global regions only. If you use `Area.CN` or the CN vendors, stay on v2.21.
 
 `SpatiusAvatar` is available for `Area.CN` sessions. Provide `spatius_api_key`, `spatius_app_id`, `spatius_avatar_id`, and `agora_uid` when constructing the avatar. `agora_token` is optional and is generated at session start when omitted, like SenseTime and Generic avatars.
 

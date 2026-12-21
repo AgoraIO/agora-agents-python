@@ -31,6 +31,8 @@ pip install "agora-agents<3"
 
 See the [v2 documentation](https://github.com/AgoraIO/agora-agents-python/tree/release/v2.x).
 
+> **Global only:** v3 doesn't support `Area.CN` or the CN vendors yet. If you use them, stay on v2.
+
 For source checkouts on Windows, use a short path and enable Git long paths before checkout:
 
 ```sh
