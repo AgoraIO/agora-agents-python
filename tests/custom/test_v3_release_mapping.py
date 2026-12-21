@@ -2,7 +2,7 @@
 import pytest
 from test_v3_preview import configured, make_client
 
-from agora_agent.agentkit.v3 import UnsupportedFieldError, build_body, replacement_patch
+from agora_agent.agentkit.v3 import build_body, replacement_patch
 
 
 def test_tts_vendor_change_clears_params_model_only():
@@ -35,3 +35,15 @@ def test_gemini_sensitivity_values_are_normalized(level, nested):
     assert build_body(agent)["pipeline"]["turn_detection"] == {
         "type": "server_vad", "start_of_speech_sensitivity": level, "end_of_speech_sensitivity": level,
     }
+
+
+def test_tencent_tts_credentials_leave_params():
+    from agora_agent.cn import TencentTTS
+
+    from agora_agent.agentkit.v3 import module
+
+    errors = []
+    tts = module(TencentTTS(app_id="app", secret_id="id", secret_key="key", voice_type=1).to_config(), "tts", errors)
+    assert errors == []
+    assert tts["credential"] == {"mode": "byok", "fields": {"secret_id": "id", "secret_key": "key"}}
+    assert tts["params"] == {"app_id": "app", "voice_type": 1}

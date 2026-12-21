@@ -157,6 +157,7 @@ def module(config, category, errors):
         ("tts", "amazon"): ("aws_access_key_id", "aws_secret_access_key"),
         ("tts", "google"): ("credentials",),
         ("tts", "sarvam"): ("api_subscription_key",),
+        ("tts", "tencent"): ("secret_id", "secret_key"),
         **{("tts", name): ("key",) for name in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
         ("avatar", "sensetime"): ("app_key",),
         ("avatar", "spatius"): ("spatius_api_key",),
@@ -346,6 +347,7 @@ def replacement_patch(previous, desired, category=None):
             ("llm", "amazon"): {"api_key", "access_key", "secret_key"},
             ("tts", "amazon"): {"aws_access_key_id", "aws_secret_access_key"},
             ("tts", "google"): {"credentials"}, ("tts", "sarvam"): {"api_subscription_key"},
+            ("tts", "tencent"): {"secret_id", "secret_key"},
             **{("tts", vendor): {"key"} for vendor in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
             ("avatar", "sensetime"): {"app_key"}, ("avatar", "spatius"): {"spatius_api_key"},
         }.get((category, previous.get("vendor")), {"api_key"})

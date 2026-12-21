@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [v3.0.0] — Unreleased
 
 - The SDK now includes an MIT license.
+- Send `TencentTTS` `secret_id` and `secret_key` as credentials instead of rejecting them or leaving them in `params`.
 - Accept Gemini's `START_SENSITIVITY_*` and `END_SENSITIVITY_*` values for realtime turn detection. They are sent as `high` or `low`, matching Go and TypeScript.
 - Fix saved-agent updates keeping the old provider's `tts.params.model` after a TTS vendor change.
 - Fix sessions left running after a failed `stop()`. The session keeps its ID and `stop()` can be retried. `stop()` and `stop_agent()` now succeed when the session has already ended or is already stopping. `start()` checks the previous session before replacing it.
