@@ -122,6 +122,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "AgentSession": ".agentkit",
     "AgentSessionOptions": ".agentkit",
     "Area": ".core.domain",
+    "Pool": ".core.domain",
     "AsyncAgentSession": ".agentkit.agent_session",
     "AsyncAgora": ".pool_client",
     "AsyncAgentClient": ".pool_client",
