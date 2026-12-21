@@ -82,12 +82,12 @@ def start_conversation() -> str:
             params={
                 "max_tokens": 1024,
                 "temperature": 0.7,
-                "top_p": 0.95,
+                "top_p": 0.9,
             },
         )
     ).with_tts(
         MiniMaxTTS(
-            model="speech_2_6_turbo",
+            model="speech-2.6-turbo",
             voice_id="English_captivating_female1",
         )
     )
@@ -136,7 +136,7 @@ agent = Agent(client=client, turn_detection={"language": "en-US"}).with_stt(
         model="gpt-4o-mini",
         max_tokens=1024,
         temperature=0.7,
-        top_p=0.95,
+        top_p=0.9,
     )
 ).with_tts(
     ElevenLabsTTS(

@@ -59,6 +59,7 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 - **Retries** — v3 writes are never retried automatically, even with `max_retries`. Pass `idempotency_key` to make a session start safe to retry.
 - **Errors** — v3 network failures raise `V3ConnectionError` or `V3TimeoutError` instead of `httpx` exceptions. HTTP errors raise `V3ApiError`, which is still an `ApiError`. Rejected input raises `V3ValidationError`, which is still a `ValueError`.
 - **Generated base clients** — `Agora` and `AsyncAgora` in `agora_agent.client` no longer take `username` and `password`. Pass `authorization`.
+- **Agora-managed MiniMax models** — `speech_2_6_turbo` and `speech_2_8_turbo` → `speech-2.6-turbo` and `speech-2.8-turbo`. The v3 API rejects the underscore spelling.
 
 ### Added
 

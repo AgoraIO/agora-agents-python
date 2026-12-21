@@ -17,7 +17,7 @@ agent = Agent(client, failure_message="Please try again.", max_history=20).with_
     model="gpt-4o-mini",
     system_messages=[{"role": "system", "content": "Help callers briefly."}],
     greeting_message="Hello!",
-)).with_tts(MiniMaxTTS(model="speech_2_6_turbo", voice_id="English_captivating_female1"))
+)).with_tts(MiniMaxTTS(model="speech-2.6-turbo", voice_id="English_captivating_female1"))
 agent = agent.with_labels({"team": "support"}).with_parameters({
     "silence_config": {"timeout_ms": 5000, "action": "speak", "content": "Are you still there?"},
 })
@@ -29,7 +29,7 @@ After, with v3:
 ```python
 agent = Agent(client).with_instructions("Help callers briefly.").with_greeting("Hello!").with_llm(OpenAI(
     model="gpt-4o-mini", failure_message="Please try again.", max_history=20,
-)).with_tts(MiniMaxTTS(model="speech_2_6_turbo", voice_id="English_captivating_female1"))
+)).with_tts(MiniMaxTTS(model="speech-2.6-turbo", voice_id="English_captivating_female1"))
 agent = agent.with_silence({"timeout_ms": 5000, "action": "speak", "content": "Are you still there?"})
 session = agent.create_session(
     channel="room", agent_uid="1001", remote_uids=["1002"], labels={"team": "support"},
