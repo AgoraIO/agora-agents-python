@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import List
+from typing import Any, Dict, List
 
 import httpx
 import pytest
@@ -122,7 +122,7 @@ def test_debug_output_redacts_credentials_without_changing_request(capsys) -> No
 
 
 def test_redact_secrets_redacts_entire_credential_fields_map_and_secrets_map() -> None:
-    payload = {
+    payload: Dict[str, Any] = {
         "pipeline": {
             "tts": {
                 "vendor": "sarvam",
