@@ -232,6 +232,9 @@ def _turn(config, errors):
     return result
 
 
+_SENSITIVITY = {f"{edge}_SENSITIVITY_{level.upper()}": level for edge in ("START", "END") for level in ("high", "low")}
+
+
 def _realtime_turn(config, errors):
     result = dump(config or {})
     if not result:
@@ -244,6 +247,10 @@ def _realtime_turn(config, errors):
     if cascaded_keys.intersection(result):
         errors.append("turn_detection (cascaded turn detection cannot be used on realtime pipelines)")
         return {}
+    for key in ("start_of_speech_sensitivity", "end_of_speech_sensitivity"):
+        value = result.get(key)
+        if isinstance(value, str):
+            result[key] = _SENSITIVITY.get(value, value)
     return result
 
 
