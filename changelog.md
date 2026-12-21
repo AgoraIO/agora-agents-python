@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Default MiniMax TTS `voice_setting.speed` to `1` on Platform agents and sessions when it isn't set, matching Go and TypeScript and the documented managed pipeline. An explicit `speed` is kept.
 
+- Debug logs now mask every value in nested `headers` maps, credentials in URLs (user info and key or token query parameters), and structured credentials. Values of 12 or more characters keep their first and last characters, such as `s********9`, so you can check which key was used. Shorter values are fully masked.
+
 - Fix the HTTP client ignoring the `retry-after-ms` response header. It compared the header string with `0`, raised `TypeError` and silently discarded the value, so `Retry-After` seconds or exponential backoff applied instead. A valid `retry-after-ms` now takes precedence; malformed values fall back to `Retry-After`.
 
 ## [v3.0.0-alpha.4] — 2026-11-06
