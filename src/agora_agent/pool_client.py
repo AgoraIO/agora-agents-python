@@ -137,7 +137,8 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     Parameters
     ----------
     area : Area
-        The area to use for regional URL selection.
+        The region of the client. It selects the vendors, the default speech
+        recognition and the v3 host. Defaults to ``Area.US`` (global).
 
     app_id : str
         Your Agora App ID.
@@ -237,7 +238,7 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     def __new__(
         cls,
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -271,11 +272,9 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
 
     def __new__(cls, **kwargs: typing.Any) -> typing.Any:
         if cls is Agora:
-            area = kwargs.get("area")
-            if area is not None:
-                if area_to_scope(area) == "cn":
-                    return object.__new__(CNAgora)
-                return object.__new__(GlobalAgoraClient)
+            if kwargs.get("area") == Area.CN:
+                return object.__new__(CNAgora)
+            return object.__new__(GlobalAgoraClient)
         return object.__new__(cls)
 
     @typing.overload
@@ -300,7 +299,7 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     def __init__(
         self: "Agora[_GlobalArea]",
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -335,7 +334,7 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     def __init__(
         self,
         *,
-        area: typing.Any,
+        area: typing.Optional[Area] = None,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -352,8 +351,10 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         validate_public_headers(headers)
         self.auth_mode, authorization = resolve_client_auth(app_certificate, auth_token, customer_id, customer_secret)
         self._v3_options = v3
+        if area is None:
+            area = Area.CN if isinstance(self, (CNAgora, CNAsyncAgora)) else Area.US
         self._pool = Pool(area)
-        self._area = area
+        self._area = typing.cast(_AreaT, area)
         self.app_id = app_id
         self.app_certificate = app_certificate
 
@@ -502,7 +503,8 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     Parameters
     ----------
     area : Area
-        The area to use for regional URL selection.
+        The region of the client. It selects the vendors, the default speech
+        recognition and the v3 host. Defaults to ``Area.US`` (global).
 
     app_id : str
         Your Agora App ID.
@@ -586,7 +588,7 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     def __new__(
         cls,
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -620,11 +622,9 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
 
     def __new__(cls, **kwargs: typing.Any) -> typing.Any:
         if cls is AsyncAgora:
-            area = kwargs.get("area")
-            if area is not None:
-                if area_to_scope(area) == "cn":
-                    return object.__new__(CNAsyncAgora)
-                return object.__new__(GlobalAsyncAgoraClient)
+            if kwargs.get("area") == Area.CN:
+                return object.__new__(CNAsyncAgora)
+            return object.__new__(GlobalAsyncAgoraClient)
         return object.__new__(cls)
 
     @typing.overload
@@ -649,7 +649,7 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     def __init__(
         self: "AsyncAgora[_GlobalArea]",
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -684,7 +684,7 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     def __init__(
         self,
         *,
-        area: typing.Any,
+        area: typing.Optional[Area] = None,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -701,8 +701,10 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         validate_public_headers(headers)
         self.auth_mode, authorization = resolve_client_auth(app_certificate, auth_token, customer_id, customer_secret)
         self._v3_options = v3
+        if area is None:
+            area = Area.CN if isinstance(self, (CNAgora, CNAsyncAgora)) else Area.US
         self._pool = Pool(area)
-        self._area = area
+        self._area = typing.cast(_AreaT, area)
         self.app_id = app_id
         self.app_certificate = app_certificate
 

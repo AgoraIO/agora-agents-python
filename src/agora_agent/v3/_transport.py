@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Generic, Iterator, Mapping, Optional, Type, TypeVar
+from typing import Any, Dict, Generic, Iterator, Mapping, Optional, Type, TypeVar
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -21,13 +21,17 @@ from .errors import (
 )
 
 _UNSET: Any = object()
-DEFAULT_BASE_URL = "https://agents.api.agora.io"
+# The v3 host for each region. None means that v3 isn't available there yet.
+V3_HOSTS: Dict[str, Optional[str]] = {
+    "global": "https://agents.api.agora.io",
+    "cn": None,
+}
 T = TypeVar("T")
 
 
 @dataclass(frozen=True)
 class V3Options:
-    """Optional origin/header overrides; the default is the production host."""
+    """Optional origin/header overrides; the default host depends on the client's region."""
     base_url: Optional[str] = None
     headers: Mapping[str, str] = field(default_factory=dict)
 
@@ -148,8 +152,13 @@ class Resource:
         base = (
             (self.options.base_url or "").strip()
             or os.environ.get("AGORA_AGENTS_V3_BASE_URL", "").strip()
-            or DEFAULT_BASE_URL
+            or V3_HOSTS[getattr(self.owner, "area_scope", "global")]
         )
+        if not base:
+            raise V3ConfigurationError(
+                "The v3 API isn't available in mainland China yet. "
+                "Use SDK v2.21 for the CN region, or set a v3 base URL."
+            )
         parsed = urlsplit(base)
         if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment or parsed.username is not None or parsed.password is not None or "?" in base or "#" in base:
             raise V3ConfigurationError("v3 base_url must be an HTTP(S) origin without query or fragment")

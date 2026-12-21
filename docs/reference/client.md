@@ -25,7 +25,7 @@ client = Agora(
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `area` | `Area` | Yes | — | Selects default vendors and the host for legacy v2 resources; it does not change the v3 host (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`) |
+| `area` | `Area` | No | `Area.US` | Selects the default vendors, the v3 host and the regional host for legacy v2 resources (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`). The v3 API doesn't cover `Area.CN` yet; see [regional routing](../guides/regional-routing.md) |
 | `app_id` | `str` | Yes | — | Agora App ID identifying the project |
 | `app_certificate` | `str` | Unless token or Basic auth supplied | `None` | Agora App Certificate for signing |
 | `auth_token` | `str` | No | — | Pre-built raw REST token; SDK sets `Authorization: agora token=<auth_token>` |

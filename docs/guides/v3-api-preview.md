@@ -75,7 +75,7 @@ Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to 
 
 `mllm.vendor` is an extensible string (for example `openai`, `azure`, `gemini`, `vertexai`, `openai_gpt_live`, or `xai`). The API checks that your project can use the provider. Supply a secret reference for a saved agent. An ephemeral session also accepts a direct provider credential. Vertex AI takes either an API key or an ADC credential string. Azure requires a `wss://` resource URL. Gemini and Vertex AI use provider-managed endpoints.
 
-Requests go to `https://agents.api.agora.io`. To use another gateway, set `V3Options(base_url=...)` on the client or `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path.
+Requests go to `https://agents.api.agora.io`. The v3 API doesn't cover mainland China yet, so use SDK v2.21 for `Area.CN`. To use another gateway, set `V3Options(base_url=...)` on the client or `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path.
 
 Define function tools and MCP servers directly on the model. Remove the old advanced-feature and tool switches. A session update can replace `agent.overrides.pipeline.mllm.messages` or `params`. Send the complete replacement for each field. To change model, credentials, endpoint, Vertex project or location, or translation settings, start a new session.
 
@@ -432,7 +432,7 @@ Every error a v3 operation raises, from `client.*` and from the AgentKit save, s
 | Exception | Also an instance of | Raised when | Typical response |
 |---|---|---|---|
 | `V3ValidationError` | `ValueError` | Input is rejected locally before any request: identifiers, bodies, secret names and references, `Idempotency-Key` values, unsupported builder fields, conflicting options. `UnsupportedFieldError`, `SecretRefNotSupportedError` and `NumberNotFoundError` are subclasses. | Fix the call; retrying fails again. |
-| `V3ConfigurationError` | `ValueError` | The client is misconfigured: invalid `V3Options.base_url` / `AGORA_AGENTS_V3_BASE_URL`, internal or malformed client headers, missing authorization, HTTPX client `auth`. | Fix the deployment configuration. |
+| `V3ConfigurationError` | `ValueError` | The client is misconfigured: an `Area.CN` client without a v3 base URL, invalid `V3Options.base_url` / `AGORA_AGENTS_V3_BASE_URL`, internal or malformed client headers, missing authorization, HTTPX client `auth`. | Fix the deployment configuration. |
 | `V3ConnectionError` | `ConnectionError` | The request did not complete: DNS, refused or reset connection, TLS, protocol error, aborted body. The `httpx` error is `__cause__`. | A write may or may not have been applied; read before retrying it. |
 | `V3TimeoutError` | `V3ConnectionError`, `TimeoutError` | Connect, read, write or pool timeout. | As for connection errors. |
 | `V3ApiError` | `ApiError` | Non-2xx responses and 2xx responses that violate the API contract (body that is not JSON, missing or repeated pagination cursor, missing `ETag` before a guarded update, session start without `agent_session_id`). Exposes `status_code` (the real status, 2xx included), `headers` (lower-case names), `body` (parsed JSON or text), `raw_body`, `detail`, `reason`, `request_id` and `violation` (set only for 2xx contract violations). | Branch on `status_code` / `reason`; quote `request_id` to support. |
@@ -515,7 +515,7 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 | Number policies | Inbound `end_call` (including `on_voicemail`), `max_call_duration_ms`, `transfer_enabled`/`transfer` rules, and IPv4/CIDR/`*` `allowed_ips` are supported; SIP password references are not supported |
 | Writes and retry options | All low-level writes disable automatic retries, even when `max_retries` is requested; assignment has only its explicit one-conflict retry |
 | Agent and number creation | Agent and number creation do not support idempotency keys and reject explicit key arguments/headers. Secret set creation (`POST /secrets`) supports an optional `Idempotency-Key` header |
-| Routing | v3 requests use the production host unless you set an origin. The client `area` does not change it |
+| Routing | v3 requests use the production host unless you set an origin. `Area.CN` clients must set one, because the v3 API doesn't cover mainland China yet |
 | Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. `session.history()` returns the live `SessionHistory` window while the session is running. The v2 `get_history()` and turn analytics helpers aren't available on v3 sessions |
 
 The origin override applies only to v3 resources.
