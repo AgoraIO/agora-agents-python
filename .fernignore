@@ -45,3 +45,4 @@ src/agora_agent/core/client_wrapper.py
 # Shared corrected release contract, local preview generation input/handoff.
 openapi.json
 openapi.yaml
+LICENSE
