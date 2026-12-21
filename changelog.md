@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [v3.0.0] — Unreleased
 
 - The SDK now includes an MIT license.
+- Fix saved-agent updates keeping the old provider's `tts.params.model` after a TTS vendor change.
 - Fix sessions left running after a failed `stop()`. The session keeps its ID and `stop()` can be retried. `stop()` and `stop_agent()` now succeed when the session has already ended or is already stopping. `start()` checks the previous session before replacing it.
 - Prevent `start()` from dialing twice when a phone call request failed without a clear answer. Pass `idempotency_key` to retry safely.
 - Keep the session ID when a start response has a status the SDK doesn't recognize. The status is returned as is and the session can be stopped.

@@ -345,7 +345,8 @@ def replacement_patch(previous, desired, category=None):
         result["credential"]["fields"] = {**{field: None for field in old_fields}, **result["credential"].get("fields", {})}
     for key, old in previous.items():
         if category == "tts" and key == "model":
-            # ResolvedTts.model is a read-only response field; TtsPatch rejects top-level model.
+            # pipeline.tts.model is a read-only response field, so it is never patched.
+            # tts.params.model is writable and reaches this function with another category.
             continue
         if key == "pipeline" and key not in result:
             # pipeline is optional and non-nullable on PATCH; omit to keep unchanged.
@@ -379,6 +380,8 @@ def replacement_patch(previous, desired, category=None):
                 next_category = "variable"  # one variable definition, whatever its name
             elif key in {"pipeline", "asr", "llm", "mllm", "tts", "avatar", "variables"}:
                 next_category = key
+            elif category == "tts" and key == "params":
+                next_category = "params"
             else:
                 next_category = category
             result[key] = replacement_patch(old, result[key], next_category)
