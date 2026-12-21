@@ -4,6 +4,8 @@ title: Early Access Providers
 description: Use early access providers in ephemeral sessions.
 ---
 
+<a id="preview-endpoint"></a>
+
 # Early access providers
 
 Some providers are available before their general release. Use them like any other provider: configure the agent, create a session and start it. The SDK detects them from the session configuration and needs no extra settings. Your project must have access to the provider.

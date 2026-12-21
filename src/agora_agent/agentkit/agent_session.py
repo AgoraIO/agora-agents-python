@@ -48,6 +48,9 @@ from .presets import (
 from ..v3.preview import preview_matches
 from .token import _parse_numeric_uid, generate_convo_ai_token
 
+# A new session can be "starting" until the agent joins. The API decides which operations it accepts then.
+_ACTIVE_STATUSES = ("starting", "running")
+
 
 def _error_reason(error: BaseException, status_code: int) -> typing.Optional[str]:
     body = getattr(error, "body", None)
@@ -546,7 +549,8 @@ class _AgentSessionBase:
         if not isinstance(returned, str) or not returned:
             return default
         lower = returned.lower()
-        return "error" if lower == "failed" else lower
+        # A server "idle" session exists but isn't running yet. The local "idle" means no session.
+        return {"failed": "error", "idle": "starting"}.get(lower, lower)
 
     def _set_v3_status(self, response: typing.Any, *, default: str) -> None:
         self._status = self._v3_status_from_response(response, default=default)
@@ -955,7 +959,7 @@ class AgentSession(_AgentSessionBase):
         """Speak ``text`` directly in a running Platform session."""
         if self._session_backend is None:
             raise NotImplementedError("speak is only supported for Platform sessions; use say() for legacy v2 sessions")
-        if self._status != "running" or not self._agent_id:
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
             raise RuntimeError(f"Cannot speak in {self._status} state")
         kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "text": text}
         if if_busy is not None:
@@ -974,7 +978,7 @@ class AgentSession(_AgentSessionBase):
         """Inject a user message into a running Platform session."""
         if self._session_backend is None:
             raise NotImplementedError("inject is only supported for Platform sessions; use think() for legacy v2 sessions")
-        if self._status != "running" or not self._agent_id:
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
             raise RuntimeError(f"Cannot inject in {self._status} state")
         kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "messages": messages}
         if if_busy is not None:
@@ -1009,7 +1013,7 @@ class AgentSession(_AgentSessionBase):
             Platform session interruption policy (``inherit``, ``off``).
         """
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot say in {self._status} state")
             resolved_if_busy, resolved_interruption = self._resolve_v3_say_options(
                 priority, interruptable, if_busy, interruption, options
@@ -1040,7 +1044,7 @@ class AgentSession(_AgentSessionBase):
     def interrupt(self) -> typing.Any:
         """Interrupt the agent while it is speaking or thinking."""
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot interrupt in {self._status} state")
             return self._client.sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
@@ -1124,7 +1128,7 @@ class AgentSession(_AgentSessionBase):
             Partial configuration to update.
         """
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
             self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
@@ -1475,7 +1479,7 @@ class AsyncAgentSession(_AgentSessionBase):
         """Speak ``text`` directly in a running Platform session."""
         if self._session_backend is None:
             raise NotImplementedError("speak is only supported for Platform sessions; use say() for legacy v2 sessions")
-        if self._status != "running" or not self._agent_id:
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
             raise RuntimeError(f"Cannot speak in {self._status} state")
         kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "text": text}
         if if_busy is not None:
@@ -1494,7 +1498,7 @@ class AsyncAgentSession(_AgentSessionBase):
         """Inject a user message into a running Platform session."""
         if self._session_backend is None:
             raise NotImplementedError("inject is only supported for Platform sessions; use think() for legacy v2 sessions")
-        if self._status != "running" or not self._agent_id:
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
             raise RuntimeError(f"Cannot inject in {self._status} state")
         kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "messages": messages}
         if if_busy is not None:
@@ -1529,7 +1533,7 @@ class AsyncAgentSession(_AgentSessionBase):
             Platform session interruption policy (``inherit``, ``off``).
         """
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot say in {self._status} state")
             resolved_if_busy, resolved_interruption = self._resolve_v3_say_options(
                 priority, interruptable, if_busy, interruption, options
@@ -1560,7 +1564,7 @@ class AsyncAgentSession(_AgentSessionBase):
     async def interrupt(self) -> typing.Any:
         """Interrupt the agent while it is speaking or thinking."""
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot interrupt in {self._status} state")
             return await self._client.sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
@@ -1644,7 +1648,7 @@ class AsyncAgentSession(_AgentSessionBase):
             Partial configuration to update.
         """
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
             await self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))

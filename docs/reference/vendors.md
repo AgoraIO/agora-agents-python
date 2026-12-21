@@ -14,9 +14,11 @@ from agora_agent import AzureOpenAIRealtime, DeepgramSTT, OpenAI, TypecastTTS
 from agora_agent.cn import QwenOmni
 ```
 
-## Platform Preview providers
+<a id="platform-preview-providers"></a>
 
-The cascaded pipeline supports separate speech recognition, language model and speech synthesis stages. The SDK exposes the following v2.20 helpers. Provider availability depends on the project and region.
+## Providers added since v2.18
+
+Provider availability depends on the project and region.
 
 | Stage | Global | Mainland China |
 | --- | --- | --- |
@@ -24,7 +26,7 @@ The cascaded pipeline supports separate speech recognition, language model and s
 | LLM | `SpekoLLM` through the OpenAI-compatible custom endpoint | |
 | TTS | `SonioxTTS`, `SpekoTTS` | `MiniMaxDuplexTTS` |
 
-Gemini ASR also accepts `gemini-transcribe-live-1` and `gemini-transcribe-1`. These are transcription models. The Preview does not support MLLM or realtime pipelines.
+Gemini ASR also accepts `gemini-transcribe-live-1` and `gemini-transcribe-1`. These are transcription models.
 
 Use a secret reference for each saved provider key. Speko LLM defaults to model `auto` and reasoning effort `none`. Speko TTS requires a positive sample rate. Soniox accepts speed from 0.7 through 1.3.
 
@@ -966,7 +968,7 @@ The same `tools` and `mcp_servers` fields are available on all AgentKit MLLM ven
 
 GPT Live v3 uses `mllm.vendor: "openai_gpt_live"`, model `gpt-live-1`, and `wss://api.openai.com/v1/live/sessions`. Sessions use the production gateway. The historical import from `agora_agent.agentkit.preview` remains a compatibility alias.
 
-The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when a future preview contract requires an `OpenAI-Alpha` selector. Other tuning defaults remain owned by the provider. Explicit options override entries in `params`. Zero and false values are preserved.
+The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when OpenAI requires an `OpenAI-Alpha` selector. Other tuning defaults remain owned by the provider. Explicit options override entries in `params`. Zero and false values are preserved.
 
 | Option | Type | Wire parameter / behavior |
 |---|---|---|
@@ -976,7 +978,7 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects are not available yet. |
 | `base_url` | `str` | `params.base_url`. Host when url is omitted; default wss://api.openai.com. |
 | `path` | `str` | `params.path`. WebSocket path; default /v1/live/sessions. |
-| `alpha_selector` | `str` | Optional `params.alpha_selector` for preview contracts; omitted by default. |
+| `alpha_selector` | `str` | Optional `params.alpha_selector`; omitted by default. |
 | `headers` | `str` | `params.headers`. Extra provider request headers as a JSON string; protocol headers win. |
 | `output_idle_end_ms` | `int` | `params.output_idle_end_ms`. Assistant silence boundary in ms; provider default 600. Zero disables inference. |
 | `input_idle_end_ms` | `int` | `params.input_idle_end_ms`. Caller silence boundary in ms; provider default 1500. |
@@ -997,7 +999,7 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `turn_detection` | object | Unsupported in v3; ignored with a warning. |
 | `input_audio_transcription` | object | Legacy Realtime option; rejected for GPT Live v3. |
 
-Custom voice objects, `responses_params`, and first-class `context_management` have no typed options because the API does not support them yet. After rollout, opt in through raw `params`; before rollout, use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
+Custom voice objects, `responses_params`, and first-class `context_management` have no typed options because the API does not support them yet. Use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
 
 For complete examples and main-body settings, see [GPT Live v3](../guides/openai-gpt-live-v3.md).
 

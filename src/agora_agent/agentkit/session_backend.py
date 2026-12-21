@@ -5,13 +5,19 @@ import math
 from ..v3.errors import V3ValidationError
 
 
+def _wire_uid(uid):
+    """RTC user IDs are sent as strings. Numeric ones use plain decimal form, such as "1002"."""
+    value = str(uid)
+    return str(int(value)) if value.isascii() and value.isdigit() else value
+
+
 def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, remote_uids=None,
                    name=None, client_reference=None, idle_timeout=None, max_duration=None,
                    labels=None, values=None, idempotency_key=None, token=None, encryption=None,
                    audio_scenario=None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None, _telephony=None, **unsupported):
     from ..pool_client import Agora, AsyncAgora
     from .agent_session import AgentSession, AsyncAgentSession
-    from .v3 import build_body, require_stages, dump
+    from .v3 import build_body, dump, require_stages
     client = owner._client
     if not isinstance(client, AsyncAgora if asynchronous else Agora):
         raise TypeError("Session requires AsyncAgora" if asynchronous else "Session requires Agora")
@@ -71,9 +77,9 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
     from ..v3.session_contract import validate_session
     validate_session(body)
     if _telephony is None:
-        # The wire request retains the original UID types. Signing uses account strings.
-        agent_uid = str(agent_uid) if agent_uid is not None else None
-        remote_uids = list(map(str, remote_uids))
+        remote_uids = body["transport"]["subscribe_uids"] = list(map(_wire_uid, remote_uids))
+        if agent_uid is not None:
+            agent_uid = body["transport"]["uid"] = _wire_uid(agent_uid)
     if idempotency_key is not None:
         body["idempotency_key"] = idempotency_key
     certificate = getattr(client, "app_certificate", None)

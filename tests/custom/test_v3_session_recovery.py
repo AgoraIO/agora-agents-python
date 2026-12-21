@@ -303,3 +303,55 @@ async def test_cancelled_lookup_and_phone_start():
         await task
     with pytest.raises(RuntimeError, match="dial twice"):
         await outbound.start()
+
+
+@both
+async def test_a_server_idle_session_is_starting_and_leaves_early_operations_to_the_api(async_):
+    server = Server(
+        start=[ok(status="idle")] + [problem(409, "TaskNotRunning"), (200, {"agent_session_id": "s1"})] * 4,
+        get=[ok(status="IDLE", code=200), ok(code=200)],
+        stop=[ok(status="stopping", code=200)],
+    )
+    session = rtc(server, async_)
+    assert session.status == "idle"
+    await call(session.start())
+    assert (session.id, session.status) == ("s1", "starting")
+    with pytest.raises(RuntimeError, match="starting"):
+        await call(session.start())
+    operations = [
+        lambda: session.say("hi"),
+        lambda: session.inject([{"role": "user", "content": "hi"}]),
+        lambda: session.interrupt(),
+        lambda: session.update({"token": "new"}),
+    ]
+    for operation in operations:
+        with pytest.raises(ApiError) as error:
+            await call(operation())
+        assert error.value.status_code == 409
+        await call(operation())
+    await call(session.get_info())
+    assert session.status == "starting"
+    await call(session.get_info())
+    assert session.status == "running"
+    await call(session.stop())
+    assert session.status == "stopping"
+
+
+@both
+async def test_a_starting_session_can_be_stopped_and_retrieved(async_):
+    from agora_agent import AgentSession, AsyncAgentSession
+
+    client = make_client(Server(get=[ok(status="idle", code=200)], stop=[ok(status="stopped", code=200)]), async_)
+    session = await call((AsyncAgentSession if async_ else AgentSession).get(client, "s1"))
+    assert session.status == "starting"
+    await call(session.stop())
+    assert session.status == "stopped"
+
+
+@both
+async def test_no_operation_runs_before_the_start_response(async_):
+    session = rtc(Server(), async_)
+    session._status = "starting"
+    for operation in (lambda: session.speak("hi"), session.interrupt):
+        with pytest.raises(RuntimeError, match="starting"):
+            await call(operation())

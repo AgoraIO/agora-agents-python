@@ -140,16 +140,16 @@ Both `Agora` and `AsyncAgora` expose Fern-generated sub-clients as properties:
 
 | Property | Type (sync / async) | Description |
 |---|---|---|
-| `client.agents` | `AgentsClient` / `AsyncAgentsClient` | Start, stop, list, update agents |
-| `client.telephony` | `TelephonyClient` / `AsyncTelephonyClient` | Telephony operations |
-| `client.phone_numbers` | `PhoneNumbersClient` / `AsyncPhoneNumbersClient` | Phone number management |
+| `client.agents` | `AgentsClient` / `AsyncAgentsClient` | Saved agent configurations |
+| `client.sessions` | `SessionsClient` / `AsyncSessionsClient` | Start, stop, list and control sessions |
+| `client.campaigns` | `CampaignsClient` / `AsyncCampaignsClient` | Outbound call campaigns |
+| `client.secrets` | `SecretsClient` / `AsyncSecretsClient` | Stored credentials |
+| `client.numbers` | `NumbersClient` / `AsyncNumbersClient` | SIP numbers |
+| `client.telephony` | `TelephonyClient` / `AsyncTelephonyClient` | v2 telephony operations |
+| `client.phone_numbers` | `PhoneNumbersClient` / `AsyncPhoneNumbersClient` | v2 phone number management |
 
-These are lazily initialized on first access. For most use cases, prefer the [AgentSession](./session.md) API instead of calling `client.agents` directly.
-
-## v3 preview sub-client
-
-Use `client.agents` for saved configurations and `client.sessions` for runs. The same client exposes `client.secrets`, `client.numbers` and `client.campaigns`.
+These are created on first access. For most use cases, prefer the [AgentSession](./session.md) API. See the [v3 reference](./v3.md) for the first five.
 
 ## Project provisioning
 
-Use `client.secrets` and `client.numbers` for project provisioning (await methods with `AsyncAgora`). They share the underlying resources and transport with the advanced namespace. The [agent workflow](../guides/agent-workflow.md) combines these with `Agent.save()` and saved-handle updates. Existing `client.agents` continues to manage running sessions, so stored-agent CRUD stays available through `SavedAgent` or advanced `client.agents`.
+Use `client.secrets` and `client.numbers` for project provisioning (await methods with `AsyncAgora`). The [agent workflow](../guides/agent-workflow.md) combines these with `Agent.save()` and saved-handle updates. Numbers, campaigns and phone calls require `customer_id` and `customer_secret`.

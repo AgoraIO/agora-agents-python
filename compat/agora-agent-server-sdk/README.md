@@ -17,4 +17,4 @@ from agora_agent_server_sdk_compat import Agora, Area
 
 Maintainers: dual-publish steps live in the repository release workflow, not in the root README.
 
-The shim exposes features from the installed `agora-agents` version; it does not independently add API support. The [v3 stored-agent preview](../../docs/guides/v3-api-preview.md) is included in `3.0.0`. Existing v2 imports remain available.
+The shim exposes features from the installed `agora-agents` version; it does not independently add API support. Version `3.0.0` uses the v3 API. See the [upgrade guide](https://github.com/AgoraIO/agora-agents-python/blob/main/docs/guides/v3-api-preview.md#upgrade-from-v2) before you update from v2.

@@ -1,7 +1,11 @@
 """Mapping of AgentKit builders onto saved-agent and session requests."""
-import pytest
-from test_v3_preview import configured, make_client
+import json
 
+import httpx
+import pytest
+from test_v3_preview import any_tts, configured, make_client, managed_llm
+
+from agora_agent import Agent, OpenAIRealtime, secret_ref
 from agora_agent.agentkit.v3 import build_body, replacement_patch
 
 
@@ -38,9 +42,8 @@ def test_gemini_sensitivity_values_are_normalized(level, nested):
 
 
 def test_tencent_tts_credentials_leave_params():
-    from agora_agent.cn import TencentTTS
-
     from agora_agent.agentkit.v3 import module
+    from agora_agent.cn import TencentTTS
 
     errors = []
     tts = module(TencentTTS(app_id="app", secret_id="id", secret_key="key", voice_type=1).to_config(), "tts", errors)
@@ -86,3 +89,88 @@ def test_headers_null_is_sent_on_update_and_never_on_create():
     for stage in stages:
         assert "headers" not in created["pipeline"][stage]
         assert updated["pipeline"][stage]["headers"] is None
+
+
+async def _update_saved(stored, configure, async_):
+    """Update a stored agent and return the PATCH body sent."""
+    sent = []
+
+    def handler(request):
+        if request.method == "PATCH":
+            sent.append(json.loads(request.content))
+        data = {"agent_id": "a", "agent_name": "x", "create_ts": 1, "update_ts": 1, **stored}
+        return httpx.Response(200, headers={"ETag": "1"}, json=data)
+
+    agent = configure(Agent(client=make_client(handler, async_)))
+    result = (agent.save_async if async_ else agent.save)(agent_id="a")
+    if async_:
+        await result
+    return sent[0]
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize(("new", "expected"), [
+    ({"type": "server_vad", "threshold": 0.5}, {"type": "server_vad", "threshold": 0.5, "silence_duration_ms": None}),
+    ({"type": "server_vad", "threshold": 0.5, "silence_duration_ms": 300}, {"type": "server_vad", "threshold": 0.5, "silence_duration_ms": 300}),
+    ({"type": "semantic_vad", "eagerness": "low"}, {"type": "semantic_vad", "eagerness": "low"}),
+])
+@pytest.mark.asyncio
+async def test_realtime_turn_detection_update_clears_only_fields_of_the_same_type(new, expected, async_):
+    stored = {"pipeline": {
+        "mode": "realtime",
+        "mllm": {"vendor": "openai", "credential": {"mode": "byok"}, "params": {"model": "gpt-realtime"}},
+        "turn_detection": {"type": "server_vad", "threshold": 0.4, "silence_duration_ms": 300},
+    }}
+    body = await _update_saved(
+        stored,
+        lambda agent: agent.with_mllm(OpenAIRealtime(api_key=secret_ref("p", "k"), model="gpt-realtime", turn_detection=new)),
+        async_,
+    )
+    assert body["pipeline"]["turn_detection"] == expected
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize("omitted", ["llm", "tts"])
+@pytest.mark.asyncio
+async def test_update_keeps_a_required_stage_it_leaves_out(omitted, async_):
+    stored = {"pipeline": {
+        "mode": "cascaded",
+        "llm": {"vendor": "openai", "model": "gpt-4o", "credential": {"mode": "managed"}},
+        "tts": {"vendor": "minimax", "credential": {"mode": "managed"}},
+        "avatar": {"vendor": "heygen", "enabled": True, "credential": {"mode": "byok"}},
+    }}
+    body = await _update_saved(
+        stored, lambda agent: agent.with_tts(any_tts()) if omitted == "llm" else agent.with_llm(managed_llm()), async_,
+    )
+    assert omitted not in body["pipeline"]
+    assert body["pipeline"]["avatar"] is None
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize("saved", [False, True])
+@pytest.mark.parametrize(("agent_uid", "remote_uid", "expected"), [
+    (1001, 1002, ("1001", "1002")),
+    ("1001", "1002", ("1001", "1002")),
+    (0, 7, ("0", "7")),
+    (None, 1002, (None, "1002")),
+    ("agent-bot", "user-1", ("agent-bot", "user-1")),
+])
+@pytest.mark.asyncio
+async def test_user_ids_are_sent_as_strings(agent_uid, remote_uid, expected, saved, async_):
+    bodies = []
+
+    def handler(request):
+        if request.url.path.endswith("/agents"):
+            return httpx.Response(201, json={"agent_id": "a", "agent_name": "x", "create_ts": 1, "update_ts": 1})
+        bodies.append(json.loads(request.content))
+        return httpx.Response(201, json={"agent_session_id": "s", "status": "running", "create_ts": 1})
+
+    owner = configured(make_client(handler, async_))
+    if saved:
+        owner = await owner.save_async(name="x") if async_ else owner.save(name="x")
+    create = owner.create_async_session if async_ and not saved else owner.create_session
+    result = create(channel="r", agent_uid=agent_uid, remote_uids=[remote_uid]).start()
+    if async_:
+        await result
+    transport = bodies[0]["transport"]
+    assert (transport.get("uid"), transport["subscribe_uids"][0]) == expected

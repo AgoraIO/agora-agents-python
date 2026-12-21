@@ -39,7 +39,9 @@ The following fragment shows a saved agent using an MCP server. Supply the key t
 }
 ```
 
-## Silence and backend rollout
+<a id="silence-and-backend-rollout"></a>
+
+## Silence
 
 Use `with_silence` for cascaded agents. GPT Live handles endpointing internally.
 
