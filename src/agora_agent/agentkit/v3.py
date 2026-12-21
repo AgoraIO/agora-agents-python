@@ -344,6 +344,9 @@ def replacement_patch(previous, desired, category=None):
         }.get((category, previous.get("vendor")), {"api_key"})
         result["credential"]["fields"] = {**{field: None for field in old_fields}, **result["credential"].get("fields", {})}
     for key, old in previous.items():
+        if category == "tts" and key == "model":
+            # ResolvedTts.model is a read-only response field; TtsPatch rejects top-level model.
+            continue
         if key == "pipeline" and key not in result:
             # pipeline is optional and non-nullable on PATCH; omit to keep unchanged.
             continue
