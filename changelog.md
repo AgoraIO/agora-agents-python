@@ -56,7 +56,7 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 - **Calls, numbers and campaigns** — `client.numbers`, `client.campaigns` and outbound calls require `customer_id` and `customer_secret`. An App Certificate or token isn't enough.
 - **Retries** — v3 writes are never retried automatically, even with `max_retries`. Pass `idempotency_key` to make a session start safe to retry.
 - **Errors** — v3 network failures raise `V3ConnectionError` or `V3TimeoutError` instead of `httpx` exceptions. HTTP errors raise `V3ApiError`, which is still an `ApiError`. Rejected input raises `V3ValidationError`, which is still a `ValueError`.
-- **Generated base client** — `AgentClient` and `AsyncAgentClient` no longer take `username` and `password`. Pass `authorization`.
+- **Generated base clients** — `Agora` and `AsyncAgora` in `agora_agent.client` no longer take `username` and `password`. Pass `authorization`.
 
 ### Added
 
