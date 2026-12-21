@@ -5,7 +5,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from test_v3_preview import make_client
+from test_v3_preview import any_tts, make_client, managed_llm
 
 from agora_agent import Agent, OpenAI, secret_ref
 from agora_agent.agentkit.v3 import build_body, replacement_patch
@@ -25,7 +25,7 @@ from agora_agent.v3.contract import validate_write
 ])
 def test_public_vendor_credentials_are_lossless_and_ephemeral_only(category, vendor, expected):
     client = make_client(lambda _: pytest.fail("must not send"))
-    agent = getattr(Agent(client=client), "with_" + ("stt" if category == "asr" else category))(vendor)
+    agent = getattr(Agent(client=client).with_llm(managed_llm()).with_tts(any_tts()), "with_" + ("stt" if category == "asr" else category))(vendor)
     before = copy.deepcopy(agent.config)
     body = build_body(agent, "test")
     assert body["pipeline"][category]["credential"] == {"mode": "byok", "fields": expected}
@@ -44,7 +44,7 @@ async def test_new_runtime_update_and_auto_uid(async_):
         requests.append(request)
         return httpx.Response(200, json={"agent_session_id": "session", "create_ts": 1, "status": "RUNNING"})
     client = make_client(handler, async_)
-    agent = Agent(client=client).with_llm(OpenAI(api_key="inline", model="gpt", base_url="https://api.openai.com/v1/chat/completions"))
+    agent = Agent(client=client).with_llm(OpenAI(api_key="inline", model="gpt", base_url="https://api.openai.com/v1/chat/completions")).with_tts(any_tts())
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", remote_uids=["customer"])
     result = session.start()
     if async_:
@@ -123,10 +123,10 @@ def test_shared_snapshot_and_public_saved_reference_only():
     assert (root / "openapi.json").read_bytes() == (root / "src/agora_agent/v3/openapi.json").read_bytes()
     client = make_client(lambda _: pytest.fail("must not send"))
     with pytest.raises(ValueError):
-        client.agents.create(agent_name="unsafe", pipeline={"mode": "cascaded", "llm": {"credential": {"mode": "byok", "fields": {"api_key": "inline"}}}})
+        client.agents.create(agent_name="unsafe", pipeline={"mode": "cascaded", **STAGES, "llm": {"credential": {"mode": "byok", "fields": {"api_key": "inline"}}}})
     with pytest.raises(ValueError):
         secret_ref("old-hyphen", "key")
-    body = build_body(Agent(client=client).with_llm(OpenAI(api_key=secret_ref("prod", "key"), model="gpt-4o-mini", base_url="https://api.openai.com/v1/chat/completions")), "safe")
+    body = build_body(Agent(client=client).with_llm(OpenAI(api_key=secret_ref("prod", "key"), model="gpt-4o-mini", base_url="https://api.openai.com/v1/chat/completions")).with_tts(any_tts()), "safe")
     validate_write("POST", "/conversational-ai/v1/projects/p/agents", body)
 
 
@@ -142,9 +142,10 @@ def test_campaign_contact_count_boundaries_and_body_size():
         validate_write("POST", path, body)
 
 
+STAGES = {"llm": {"model": "gpt-5-mini", "credential": {"mode": "managed"}}, "tts": {"vendor": "minimax", "credential": {"mode": "managed"}}}
 START_OF_SPEECH_WRITES = [
-    ("POST", "agents", lambda start: {"agent_name": "x", "pipeline": {"mode": "cascaded", "turn_detection": {"start_of_speech": start}}}),
-    ("POST", "sessions/ephemeral", lambda start: {"agent": {"pipeline": {"mode": "cascaded", "turn_detection": {"start_of_speech": start}}}, "transport": {"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}}),
+    ("POST", "agents", lambda start: {"agent_name": "x", "pipeline": {"mode": "cascaded", **STAGES, "turn_detection": {"start_of_speech": start}}}),
+    ("POST", "sessions/ephemeral", lambda start: {"agent": {"pipeline": {"mode": "cascaded", **STAGES, "turn_detection": {"start_of_speech": start}}}, "transport": {"type": "rtc", "channel": "r", "subscribe_uids": ["2"]}}),
     ("PATCH", "agents/a", lambda start: {"pipeline": {"turn_detection": {"start_of_speech": start}}}),
 ]
 
@@ -186,14 +187,14 @@ async def test_semantic_start_of_speech_sent_and_out_of_range_rejected_before_ne
         return httpx.Response(200, json={"agent_id": "a", "agent_name": "x"})
     client = make_client(handler, async_)
     start = {"type": "semantic", "interrupt_duration_ms": 200, "prefix_padding_ms": 1000}
-    result = client.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": start}})
+    result = client.agents.create(agent_name="x", pipeline={"mode": "cascaded", **STAGES, "turn_detection": {"start_of_speech": start}})
     if async_:
         await result
     assert json.loads(requests[-1].content)["pipeline"]["turn_detection"]["start_of_speech"] == start
     for invalid in ({"interrupt_duration_ms": 100}, {"prefix_padding_ms": 6000}):
         count = len(requests)
         with pytest.raises(ValueError, match="outside its supported range|does not match"):
-            result = client.agents.create(agent_name="x", pipeline={"mode": "cascaded", "turn_detection": {"start_of_speech": {"type": "semantic", **invalid}}})
+            result = client.agents.create(agent_name="x", pipeline={"mode": "cascaded", **STAGES, "turn_detection": {"start_of_speech": {"type": "semantic", **invalid}}})
             if async_:
                 await result
         assert len(requests) == count
@@ -231,7 +232,7 @@ async def test_messages_shortcut_is_transport_independent(async_):
         requests.append(request)
         return httpx.Response(200, json={"agent_id": "legacy-session"})
     client = make_client(handler, async_)
-    agent = Agent(client=client).with_llm(OpenAI(api_key="inline", model="gpt", base_url="https://api.openai.com/v1/chat/completions"))
+    agent = Agent(client=client).with_llm(OpenAI(api_key="inline", model="gpt", base_url="https://api.openai.com/v1/chat/completions")).with_tts(any_tts())
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"], token="rtc")
     session._status = "running"
     session._agent_id = "legacy-session"
@@ -381,3 +382,85 @@ def test_realtime_vendor_profiles_and_gateway(monkeypatch):
 
     desired = {"pipeline":{"mode":"realtime","mllm":{"vendor":"openai"}}}
     assert replacement_patch({"pipeline":{"mode":"cascaded","llm":{},"tts":{}}}, desired) == desired
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.asyncio
+async def test_missing_cascaded_stages_are_named_before_any_request(async_):
+    agent = Agent(client=make_client(lambda _: pytest.fail("must not send"), async_))
+    stages = {"LLM": agent.with_tts(any_tts()), "TTS": agent.with_llm(managed_llm()),
+              "LLM and TTS": agent.with_turn_detection({"language": "ja-JP"})}
+    for missing, incomplete in stages.items():
+        with pytest.raises(ValueError, match=f"missing {missing}\\."):
+            result = (incomplete.save_async if async_ else incomplete.save)(name="x")
+            if async_:
+                await result
+        with pytest.raises(ValueError, match=f"missing {missing}\\."):
+            (incomplete.create_async_session if async_ else incomplete.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.asyncio
+async def test_saved_agent_updates_do_not_require_every_stage(async_):
+    requests = []
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, headers={"ETag": "1"}, json={"agent_id": "a", "agent_name": "x", "pipeline": {"mode": "cascaded"}, "create_ts": 1, "update_ts": 1})
+    agent = Agent(client=make_client(handler, async_)).with_llm(managed_llm())
+    result = (agent.save_async if async_ else agent.save)(agent_id="a")
+    if async_:
+        await result
+    assert requests[-1].method == "PATCH"
+    assert "tts" not in json.loads(requests[-1].content)["pipeline"]
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.asyncio
+async def test_tencent_and_minimax_duplex_tts_are_sent_with_their_own_credentials(async_):
+    from agora_agent.cn import MiniMaxDuplexTTS, TencentTTS
+
+    requests = []
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(201, json={"agent_session_id": "s", "agent_id": "a", "agent_name": "x", "status": "running", "create_ts": 1, "update_ts": 1})
+    base = Agent(client=make_client(handler, async_)).with_llm(managed_llm())
+    cases = [
+        (lambda key: TencentTTS(app_id="app", secret_id=key("id"), secret_key=key("key"), voice_type=1), {"secret_id", "secret_key"}),
+        (lambda key: MiniMaxDuplexTTS(key=key("key"), model="m", voice_id="v"), {"key"}),
+    ]
+    for build, fields in cases:
+        inline = base.with_tts(build(lambda name: name))
+        stored = base.with_tts(build(lambda name: secret_ref("prod", name)))
+        session = (inline.create_async_session if async_ else inline.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
+        for send in (session.start, lambda: (stored.save_async if async_ else stored.save)(name="x")):
+            result = send()
+            if async_:
+                await result
+        started, saved = (json.loads(request.content) for request in requests[-2:])
+        for tts in (started["agent"]["pipeline"]["tts"], saved["pipeline"]["tts"]):
+            assert set(tts["credential"]["fields"]) == fields
+            assert not fields & set(tts["params"])
+        assert "agora-feature" not in requests[-2].headers
+
+
+def test_scheduled_days_require_a_timezone():
+    from agora_agent.v3.contract import validate
+
+    schema = {"type": "object", "dependentRequired": {"days": ["timezone"]}}
+    validate({}, schema)
+    validate({"days": [1], "timezone": "UTC"}, schema)
+    with pytest.raises(ValueError, match="timezone is required when days is set"):
+        validate({"days": [1]}, schema)
+    body = {"name": "x", "agent_id": "a", "transport": {"type": "telephony", "from": "n"}, "contacts": [{"phone": "+12025550123"}]}
+    path = "/conversational-ai/v1/projects/p/campaigns"
+    days = [{"weekday": "mon", "ranges": [{"start": "09:00", "end": "17:00"}]}]
+    validate_write("POST", path, {**body, "schedule": {"mode": "immediate", "days": days, "timezone": "UTC"}})
+    with pytest.raises(ValueError):
+        validate_write("POST", path, {**body, "schedule": {"mode": "immediate", "days": days}})
+
+
+@pytest.mark.parametrize("path", ["sessions", "sessions/ephemeral"])
+def test_geofence_is_still_accepted(path):
+    body = {"transport": {"type": "rtc", "channel": "r", "subscribe_uids": ["2"], "geofence": {"area": "global", "exclude_area": "india"}}}
+    body.update({"agent_id": "a"} if path == "sessions" else {"agent": {"pipeline": {"mode": "cascaded", **STAGES}}})
+    validate_write("POST", "/conversational-ai/v1/projects/p/" + path, body)

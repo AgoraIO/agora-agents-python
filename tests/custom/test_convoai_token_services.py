@@ -12,6 +12,7 @@ import zlib
 
 import httpx
 import pytest
+from test_v3_preview import any_tts
 
 from agora_agent import Agent, Agora, Area, AsyncAgora, AsyncSavedAgent, OpenAI, SavedAgent
 from agora_agent.agentkit.token import generate_client_token, generate_convo_ai_token
@@ -93,7 +94,7 @@ async def test_platform_session_routes_receive_convoai_authorization(async_, sav
     transport = httpx.MockTransport(handler)
     http = httpx.AsyncClient(transport=transport) if async_ else httpx.Client(transport=transport)
     client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="a" * 32, app_certificate="b" * 32, httpx_client=http)
-    owner = Agent(client).with_llm(OpenAI(model="gpt-5-mini"))
+    owner = Agent(client).with_llm(OpenAI(model="gpt-5-mini")).with_tts(any_tts())
     if saved:
         owner = await AsyncSavedAgent.get(client, "saved") if async_ else SavedAgent.get(client, "saved")
         create = owner.create_session

@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [v3.0.0] — Unreleased
 
 - The SDK now includes an MIT license.
+- Update to the corrected v3 API contract. Cascaded agents need an LLM and a TTS: creating an agent or an ephemeral session without one now raises an error that names the missing stage. Updates can still change one stage at a time.
+- Validate the `timezone` that a campaign schedule needs when `days` is set.
 - Clear saved provider `headers` when an update sets none, so they can't reach a different provider.
 - Send `TencentTTS` `secret_id` and `secret_key` as credentials instead of rejecting them or leaving them in `params`.
 - Accept Gemini's `START_SENSITIVITY_*` and `END_SENSITIVITY_*` values for realtime turn detection. They are sent as `high` or `low`, matching Go and TypeScript.
