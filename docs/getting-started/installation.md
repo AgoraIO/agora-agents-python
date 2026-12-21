@@ -13,13 +13,13 @@ description: Install the Agora Conversational AI Python SDK.
 ## Install with pip
 
 ```sh
-pip install agora-agents
+pip install "agora-agents<3"
 ```
 
 ## Install with Poetry
 
 ```sh
-poetry add agora-agents
+poetry add "agora-agents@<3"
 ```
 
 ## Imports

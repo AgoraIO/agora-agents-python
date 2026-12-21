@@ -2,7 +2,7 @@ name: ci
 on:
   push:
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "release/v2.x" ]
 
 jobs:
   compile:
