@@ -251,10 +251,10 @@ A retrieved handle controls only that run. It cannot start another session or re
 
 ## Quick start with staging
 
-Install SDK preview `3.0.0a4`:
+Install the SDK:
 
 ```sh
-python -m pip install agora-agents==3.0.0a4
+python -m pip install agora-agents
 ```
 
 See [installation](../getting-started/installation.md) for prerequisites. The default public preview origin is `https://preview.ai.agora.io`. Configure App ID and App Certificate (or supply `auth_token`), then set:

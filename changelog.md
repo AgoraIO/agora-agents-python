@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [v3.0.0] — Unreleased
 
 - Add GA `GET /v1/projects/{appid}/sessions/{agent_session_id}/history`, bringing the client to all 36 GA operations. Use `client.sessions.history(agent_session_id=...)` (sync, async and `with_raw_response`) or AgentKit `session.history()` / `await session.history()`. It returns the generated `SessionHistory` TypedDict: `agent_session_id`, `status` (the full `SessionStatus` enum, so retained `stopped` / `failed` history works when it ships), optional `start_ts` in Unix seconds and `items`, a list of `HistoryMessage` (`role`, `content` and the optional `turn_id`, `speech_started_ms`, `speech_ended_ms` and `audio_processing_delay_ms`). `items` is empty before the first committed message. Responses are not narrowed, so unknown additive fields pass through. The responses `403 HistoryDisabled` (retention `none`), `404 TaskNotFound` and `409 TaskNotRunning` raise `V3ApiError` with `status_code`, `reason`, `detail` and `request_id`. AgentKit only requires a session ID and does not gate on local status. `openapi.yaml`, `openapi.json` and the packaged snapshot add the operation, both schemas, the `Cache-Control` response header and the `HistoryDisabled` error reason.
 
