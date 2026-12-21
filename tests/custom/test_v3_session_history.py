@@ -312,8 +312,12 @@ def test_history_contract_and_generated_types() -> None:
         "items": "Required[List[HistoryMessage]]",
     }
     message_ann = _annotations(T.HistoryMessage)
+    # Python 3.8 stringifies Literal['user', 'assistant'] as Literal[('user', 'assistant')].
+    assert message_ann.pop("role") in {
+        "Required[Literal['user', 'assistant']]",
+        "Required[Literal[('user', 'assistant')]]",
+    }
     assert message_ann == {
-        "role": "Required[Literal['user', 'assistant']]",
         "content": "Required[str]",
         "turn_id": "int",
         "speech_started_ms": "int",
