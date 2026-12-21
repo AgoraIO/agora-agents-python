@@ -1,10 +1,58 @@
-# Saving agent configurations (preview transport guide)
+# Agents and sessions in v3
 
-## Migrating from v2
+<a id="migrating-from-v2"></a>
+
+## Upgrade from v2
+
+Update the package, then change how you set up each session.
+
+```sh
+python -m pip install --upgrade agora-agents
+```
+
+Before, with v2.21:
+
+```python
+agent = Agent(client, failure_message="Please try again.", max_history=20).with_llm(OpenAI(
+    model="gpt-4o-mini",
+    system_messages=[{"role": "system", "content": "Help callers briefly."}],
+    greeting_message="Hello!",
+)).with_tts(MiniMaxTTS(model="speech-2.6-turbo", voice_id="English_captivating_female1"))
+agent = agent.with_labels({"team": "support"}).with_parameters({
+    "silence_config": {"timeout_ms": 5000, "action": "speak", "content": "Are you still there?"},
+})
+session = agent.create_session(channel="room", agent_uid="1001", remote_uids=["*"])
+```
+
+After, with v3:
+
+```python
+agent = Agent(client).with_instructions("Help callers briefly.").with_greeting("Hello!").with_llm(OpenAI(
+    model="gpt-4o-mini", failure_message="Please try again.", max_history=20,
+)).with_tts(MiniMaxTTS(model="speech-2.6-turbo", voice_id="English_captivating_female1"))
+agent = agent.with_silence({"timeout_ms": 5000, "action": "speak", "content": "Are you still there?"})
+session = agent.create_session(
+    channel="room", agent_uid="1001", remote_uids=["1002"], labels={"team": "support"},
+)
+```
+
+`1002` is the UID your end user joins the channel with. The [changelog](../../changelog.md) lists every breaking change. The sections below cover each setting that moved.
+
+### Before you switch
+
+- Get REST credentials (`customer_id` and `customer_secret`) if you use calls, numbers or campaigns.
+- Stay on v2.21 if you need `pipeline_id`, `with_sal()`, `get_turns()` or `parameters.mllm_direct_audio`.
+- Stay on v2.21 if you rely on geofencing. The [v3 API doesn't support it yet](#rtc-session-geofencing).
+
+### Wait until the session is running
+
+`start()` returns once the API accepts the session. `session.status` is `starting` until the agent joins, then `running`. Call `session.get_info()` to refresh it. `say()`, `inject()`, `interrupt()` and `update()` fail with `409 TaskNotRunning` if the agent isn't ready. You can call `stop()` at any point after `start()` returns.
+
+### Low-level requests
 
 The client exposes `client.agents`, `client.sessions`, `client.secrets`, `client.numbers`, `client.campaigns`. Use `agents` for saved configurations and `sessions` for individual runs.
 
-Calling `create_session` on an inline agent now creates an ephemeral session. The same method on a saved agent starts a session by agent ID. Neither path falls back to v2. Choose one explicit RTC subscriber. Wildcards and multiple subscribers are unsupported.
+Calling `create_session` on an `Agent` creates an ephemeral session. The same method on a saved agent starts a session by agent ID. Neither path falls back to v2. AgentKit sends user IDs as strings, so `1002` and `"1002"` are the same. Choose one explicit RTC subscriber. Wildcards and multiple subscribers are unsupported.
 
 For low-level clients, replace the join request with one of the following project endpoints.
 
@@ -19,35 +67,40 @@ Persist the returned `agent_session_id` separately from the saved agent ID. Read
 
 RTC sessions support token authentication. For phone calls, numbers and campaigns configure Basic authentication with `app_id, customer_id, customer_secret` from the project and Agora Console RESTful API keys. The SDK enforces this policy before HTTP. Use a registered number ID for `from` and an E.164 destination for `to`. Omit RTC settings. Campaigns require a saved agent.
 
-## Realtime sessions and preview access
+<a id="realtime-sessions-and-preview-access"></a>
+
+## Realtime sessions
 
 Use `with_mllm` with a single realtime vendor. AgentKit sets `pipeline.mode` to `realtime`, puts the provider under `pipeline.mllm`, and places realtime `turn_detection` and `silence_config` directly on `pipeline`. Leave out the separate ASR, LLM, TTS, and cascaded turn settings. Set instructions and initial messages on the agent. Configure realtime voice detection on the vendor or with `with_turn_detection`.
 
-`mllm.vendor` is an extensible string (for example `openai`, `azure`, `gemini`, `vertexai`, `openai_gpt_live`, `xai`, or early-access providers); Platform validates provider availability and entitlement. Supply a secret reference for a saved agent. An ephemeral session also accepts a direct provider credential. Vertex AI takes either an API key or an ADC credential string. Azure requires a `wss://` resource URL. Gemini and Vertex AI use provider-managed endpoints.
+`mllm.vendor` is an extensible string (for example `openai`, `azure`, `gemini`, `vertexai`, `openai_gpt_live`, or `xai`). The API checks that your project can use the provider. Supply a secret reference for a saved agent. An ephemeral session also accepts a direct provider credential. Vertex AI takes either an API key or an ADC credential string. Azure requires a `wss://` resource URL. Gemini and Vertex AI use provider-managed endpoints.
 
-Gemini 4 Live and Gemini Live Translate require preview access and RTC. Check model access with your project administrator. For an assigned gateway, set `V3Options.base_url` on a separate client or set `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path. The global and Japan origins `https://agents.api.agora.io` and `https://jp.agents.api.agora.io` use `/v1/projects/{appid}`. Other origins use the preview path `/conversational-ai/v1/projects/{appid}`. Selecting a model never changes the gateway or adds a feature header.
+Some providers are in early access and work in ephemeral sessions only. See [early access providers](./preview-endpoint.md).
+
+Requests go to `https://agents.api.agora.io`. The v3 API doesn't cover mainland China yet, so use SDK v2.21 for `Area.CN`. To use another gateway, set `V3Options(base_url=...)` on the client or `AGORA_AGENTS_V3_BASE_URL` for the process. The client option takes precedence. Use an origin without a path.
 
 Define function tools and MCP servers directly on the model. Remove the old advanced-feature and tool switches. A session update can replace `agent.overrides.pipeline.mllm.messages` or `params`. Send the complete replacement for each field. To change model, credentials, endpoint, Vertex project or location, or translation settings, start a new session.
 
 Audit preset and pipeline IDs, speech controls, history and turn retrieval before switching.
 
 
-For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers all 36 GA operations, including session actions (`:speak`, `:inject`, `:interrupt`), conversation history (`sessions.history`, or `session.history()` in AgentKit) and eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
+For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers all 36 operations, including session actions (`:speak`, `:inject`, `:interrupt`), conversation history (`sessions.history`, or `session.history()` in AgentKit) and eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
 
-| Object or API | Meaning | Available now |
+| Object or API | Meaning | Use |
 |---|---|---|
-| `Agent` | Immutable local builder | Existing vendor configuration plus `with_variable` and deploy |
+| `Agent` | Immutable local builder | Configure providers and settings, then start a session or save |
 | v3 stored agent / `SavedAgent` | Persisted configuration identified by `agent_id` | Create, read, conditional update, delete, inbound-number assignment and number listing |
-| v2 `AgentSession` | Running RTC instance, also historically called an agent | Existing `create_session(...).start()` lifecycle |
 | v3 session | Running instance identified by `agent_session_id` | Start saved/ephemeral (`201`), list, get, update, speak, inject, interrupt, read history, and stop |
 
-Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis` during rollout. The SDK package version continues to describe package compatibility independently of the REST API version.
+Saving stores configuration; it does not itself start a session. Call `saved.create_session(...).start()` to start by ID. Use `agent.call(...)` or `saved.call(...)` for outbound sessions and `client.campaigns` for campaigns. Session information includes optional typed `analysis`. The SDK package version continues to describe package compatibility independently of the REST API version.
 
 ### Provider changes since v2.21
 
-Gradium supports ordered `speakers` in `pipeline.tts.params`. Choose either a single voice or a speaker list. Confirm access on the configured gateway before using multiple speakers. The SDK does not switch gateways automatically.
+Gradium supports ordered `speakers` in `pipeline.tts.params`. Choose either a single voice or a speaker list. Multiple speakers use Gradium Full-Duplex TTS, which is in early access.
 
-Rime Prism speech-to-speech (`rime`), `parameters.mllm_direct_audio` and the v2 `agora-feature: avatar-actions` routing rule have no equivalent in the current Platform contract. Use v2.21 for those features until Platform support is confirmed. Rime TTS is a separate provider option.
+Early access providers now use the standard v3 endpoint and work in ephemeral sessions only. Set their instructions, greeting and messages on the agent.
+
+`parameters.mllm_direct_audio`, which streams the caller's audio straight to the speech-to-speech model, has no v3 field yet. Use v2.21 for it.
 
 ## Move behavioral instructions to the agent
 
@@ -123,7 +176,7 @@ The option works the same way for saved and ephemeral agents. Set it at session 
 
 ## RTC session geofencing
 
-Replace `with_geofence()` with a geofence on each RTC session. The SDK sends it under `transport.geofence` for both saved and ephemeral agents. Phone calls reject this option.
+In v3, a geofence belongs to the RTC session instead of the agent, so `with_geofence()` is now the `geofence` session option. The SDK sends it under `transport.geofence` for both saved and ephemeral agents. Phone calls reject this option.
 
 ```python
 session = agent.create_session(
@@ -133,7 +186,7 @@ session = agent.create_session(
 
 Region constants now use lowercase values. Choose `global`, `north_america`, `europe`, `asia`, `india`, or `japan`. Only `global` allows excluding one non-global region.
 
-**Rollout pending.** The engineering OpenAPI file omits this field. Confirm backend support before relying on regional restrictions.
+**Not supported yet.** The v3 API rejects this field, so starting a session that sets `geofence` fails. Leave it out until the API supports it.
 
 ## RTC media encryption
 
@@ -245,19 +298,21 @@ if session.status == "running":
     session.update({"messages": [{"role": "system", "content": "Help with billing."}]})
 ```
 
-Use `session.get_info()` to refresh status and `session.stop()` to request a stop. With an async client, use `await AsyncAgentSession.get(client, session_id)` and await each operation.
+Use `session.get_info()` to refresh status. A new session is `starting` before it is `running`. Use `session.stop()` to request a stop. With an async client, use `await AsyncAgentSession.get(client, session_id)` and await each operation.
 
 A retrieved handle controls only that run. It cannot start another session or reconstruct the original agent configuration. Stopped and failed sessions are read-only while the service retains them. If the service returns 404, the lookup propagates the API error.
 
-## Quick start with staging
+<a id="quick-start-with-staging"></a>
 
-Install SDK preview `3.0.0a4`:
+## Quick start
+
+Install the SDK:
 
 ```sh
-python -m pip install agora-agents==3.0.0a4
+python -m pip install agora-agents
 ```
 
-See [installation](../getting-started/installation.md) for prerequisites. The default public preview origin is `https://preview.ai.agora.io`. Configure App ID and App Certificate (or supply `auth_token`), then set:
+See [installation](../getting-started/installation.md) for prerequisites. Configure App ID and App Certificate (or supply `auth_token`), then set:
 
 ```sh
 export AGORA_APP_ID='YOUR_APP_ID'
@@ -266,7 +321,7 @@ export OPENAI_API_KEY='YOUR_OPENAI_KEY'
 export DEEPGRAM_API_KEY='YOUR_DEEPGRAM_KEY'
 ```
 
-The default base is `https://preview.ai.agora.io`; the SDK appends `/conversational-ai/v1/projects/{appid}`. Optional `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL` overrides accept an origin without path/query/fragment. A blank or whitespace-only value counts as unset, and surrounding whitespace is ignored. Authentication supports a prebuilt `auth_token`, App ID/App Certificate signing, or Basic authentication through `customer_id` and `customer_secret`. Basic credentials and `auth_token` cannot be combined. An App Certificate can accompany Basic credentials to generate RTC transport tokens without changing REST authentication. Internal gateway headers and `X-Studio-Region` remain unsupported. Current rollout availability is described in the [release notes](../../changelog.md#preview-rollout); the SDK does not enforce region availability.
+The default origin is `https://agents.api.agora.io`; the SDK appends `/v1/projects/{appid}`. Optional `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL` overrides accept an origin without path/query/fragment. A blank or whitespace-only value counts as unset, and surrounding whitespace is ignored. Authentication supports a prebuilt `auth_token`, App ID/App Certificate signing, or Basic authentication through `customer_id` and `customer_secret`. Basic credentials and `auth_token` cannot be combined. An App Certificate can accompany Basic credentials to generate RTC transport tokens without changing REST authentication. Internal gateway headers and `X-Studio-Region` remain unsupported. Current rollout availability is described in the [release notes](../../changelog.md#preview-rollout); the SDK does not enforce region availability.
 
 This complete cascaded configuration stores one project secret set, then saves a reusable agent. Set creation is a one-time provisioning step; subsequent runs can update secrets separately using the [secret methods](../reference/v3.md#secrets-eight-operations).
 
@@ -303,7 +358,7 @@ support = agent.save(name="Support")
 print(support.id, support.etag)  # Persist the ID for the next update.
 ```
 
-The example endpoints are existing vendor configuration, not additional v3 defaults. Use backend-approved provider endpoints/models for your staging deployment. Managed modules omit top-level and parameter URLs; the server selects the endpoint. BYOK modules retain their configured URLs.
+The example endpoints are existing vendor configuration, not additional v3 defaults. Managed modules omit top-level and parameter URLs; the server selects the endpoint. BYOK modules retain their configured URLs.
 
 ## Update, load and delete
 
@@ -324,7 +379,7 @@ Agent PATCH uses JSON Merge Patch with If-Match. The SDK clears readable stale f
 
 ## Assign and discover inbound numbers
 
-Create the SIP number in the same project before assignment, either through your provisioning workflow or `client.numbers.create(number=..., sip_trunk={"hostname": ...})`. Number registration details and unsupported staging options are in the [reference](../reference/v3.md#numbers-five-operations).
+Create the SIP number in the same project before assignment, either through your provisioning workflow or `client.numbers.create(number=..., sip_trunk={"hostname": ...})`. Number registration details are in the [reference](../reference/v3.md#numbers-five-operations).
 
 ```python
 support.assign_number("+12025550123", max_call_duration_ms=900000,
@@ -379,7 +434,7 @@ Every error a v3 operation raises, from `client.*` and from the AgentKit save, s
 | Exception | Also an instance of | Raised when | Typical response |
 |---|---|---|---|
 | `V3ValidationError` | `ValueError` | Input is rejected locally before any request: identifiers, bodies, secret names and references, `Idempotency-Key` values, unsupported builder fields, conflicting options. `UnsupportedFieldError`, `SecretRefNotSupportedError` and `NumberNotFoundError` are subclasses. | Fix the call; retrying fails again. |
-| `V3ConfigurationError` | `ValueError` | The client is misconfigured: invalid `V3Options.base_url` / `AGORA_AGENTS_V3_BASE_URL`, internal or malformed client headers, missing authorization, HTTPX client `auth`. | Fix the deployment configuration. |
+| `V3ConfigurationError` | `ValueError` | The client is misconfigured: an `Area.CN` client without a v3 base URL, invalid `V3Options.base_url` / `AGORA_AGENTS_V3_BASE_URL`, internal or malformed client headers, missing authorization, HTTPX client `auth`. | Fix the deployment configuration. |
 | `V3ConnectionError` | `ConnectionError` | The request did not complete: DNS, refused or reset connection, TLS, protocol error, aborted body. The `httpx` error is `__cause__`. | A write may or may not have been applied; read before retrying it. |
 | `V3TimeoutError` | `V3ConnectionError`, `TimeoutError` | Connect, read, write or pool timeout. | As for connection errors. |
 | `V3ApiError` | `ApiError` | Non-2xx responses and 2xx responses that violate the API contract (body that is not JSON, missing or repeated pagination cursor, missing `ETag` before a guarded update, session start without `agent_session_id`). Exposes `status_code` (the real status, 2xx included), `headers` (lower-case names), `body` (parsed JSON or text), `raw_body`, `detail`, `reason`, `request_id` and `violation` (set only for 2xx contract violations). | Branch on `status_code` / `reason`; quote `request_id` to support. |
@@ -434,13 +489,13 @@ async def inspect_stored_agent(agent_id: str):
 
 Use `await error.latest()` after an async 412. `save()` requires an `Agora` client; `save_async()` requires `AsyncAgora`. Passing the other client kind raises `TypeError` before saving.
 
-## Compatibility and backend limits
+<a id="compatibility-and-backend-limits"></a>
 
-
+## Compatibility and limits
 
 `with_variable` returns a new builder. Names match `^[a-z][a-z0-9_]{0,63}$`; supported types are `str`, `int`, `float`, `bool`, `date`, `datetime`; `extract=True` requires a nonempty description (at most 2,000 characters). `options`, when supplied, contains 1–100 unique primitive values: equivalent numbers such as `1` and `1.0` count as duplicates, while `True`, `1`, and `"1"` remain distinct JSON types. `secret_ref(set_name, key)` validates 1–64 letters, digits, underscores per component and returns `$secrets.<set>.<key>`. It creates a reference, not a secret value.
 
-The central mapper reuses existing vendor configs. Agent instructions map to `instructions`. User and assistant history maps to `messages`. Provider keys become `{mode: "byok", fields: {<vendor-field>: ...}}`; for example OpenAI uses `api_key`, Microsoft ASR uses `key`, and Amazon ASR uses `access_key_id` / `secret_access_key`. Multipart Amazon and Google credentials retain their vendor field names. Saving BYOK configuration requires explicit `$secrets.<set>.<key>` references; ephemeral session start also accepts inline values. The SDK never auto-stores keys. Absent keys select `managed`. Cascaded turn detection, supported text greetings, silence settings and filler words are converted to preview shapes. A managed MiniMax TTS preset model is retained in `tts.params.model`.
+The central mapper reuses existing vendor configs. Agent instructions map to `instructions`. User and assistant history maps to `messages`. Provider keys become `{mode: "byok", fields: {<vendor-field>: ...}}`; for example OpenAI uses `api_key`, Microsoft ASR uses `key`, and Amazon ASR uses `access_key_id` / `secret_access_key`. Multipart Amazon and Google credentials retain their vendor field names. Saving BYOK configuration requires explicit `$secrets.<set>.<key>` references; ephemeral session start also accepts inline values. The SDK never auto-stores keys. Absent keys select `managed`. Cascaded turn detection, supported text greetings, silence settings and filler words are converted to the v3 format. A managed MiniMax TTS preset model is retained in `tts.params.model`.
 
 For cascaded deployment, `with_turn_detection({"language": "de-DE"})` sets `pipeline.asr.language`; otherwise the configured vendor language is used. AssemblyAI, Google, Microsoft, Sarvam and Speechmatics retain the provider language separately in `params.language`. Ares defaults to `en-US`. An explicit interaction language without an STT vendor uses the existing managed `ares` fallback, without inventing a URL; managed modules omit URLs and let the server select the endpoint. A partial builder with neither STT nor an interaction language keeps ASR absent.
 
@@ -456,21 +511,20 @@ Out-of-range values raise `V3ValidationError` before any request. The SDK sends 
 
 | Constraint | Current behavior |
 |---|---|
-| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL, advanced features, pipeline IDs |
+| Builder fields without stored-agent equivalents | One `UnsupportedFieldError.fields` list before network access: SAL and pipeline IDs |
 | Value-valued `template_variables` | Rejected; use `with_variable` definitions |
 | Unmapped multipart credentials, numeric v2 TTS `skip_patterns`, unmappable deprecated turn/greeting settings | Rejected rather than guessed or silently omitted |
-| Tools/MCP/custom provider destinations | Deferred backend support; the server may reject otherwise typed fields |
 | Number policies | Inbound `end_call` (including `on_voicemail`), `max_call_duration_ms`, `transfer_enabled`/`transfer` rules, and IPv4/CIDR/`*` `allowed_ips` are supported; SIP password references are not supported |
 | Writes and retry options | All low-level writes disable automatic retries, even when `max_retries` is requested; assignment has only its explicit one-conflict retry |
 | Agent and number creation | Agent and number creation do not support idempotency keys and reject explicit key arguments/headers. Secret set creation (`POST /secrets`) supports an optional `Idempotency-Key` header |
-| Routing | Public preview host and v1 project path are confirmed; availability follows rollout release notes; no preview region allowlist is hardcoded |
-| Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. `session.history()` returns the live `SessionHistory` window while the session is running. The v2 `get_history()` and turn analytics helpers remain unavailable on Platform sessions |
+| Routing | v3 requests use the production host unless you set an origin. `Area.CN` clients must set one, because the v3 API doesn't cover mainland China yet |
+| Session controls and analysis helpers | PATCH supports token, messages and LLM/MLLM params; `:speak`, `:inject`, and `:interrupt` return typed `SessionActionReceipt` responses. `session.history()` returns the live `SessionHistory` window while the session is running. The v2 `get_history()` and turn analytics helpers aren't available on v3 sessions |
 
-The adapter shares the existing client's HTTP transport, authentication. New resources use the confirmed public preview origin; the origin override applies only to these resources. These docs and offline tests do not establish live backend availability.
+The origin override applies only to v3 resources.
 
 ## Maintainer provenance
 
-The shared corrected [OpenAPI JSON](../../openapi.json) is the generation input; [openapi.yaml](../../openapi.yaml) is the equivalent release handoff. Run `python3 scripts/generate-v3-preview.py` to regenerate TypedDict wire models, sync/async resources and the packaged `src/agora_agent/v3/openapi.json` snapshot, then run Homebrew Ruff on generated Python. Transport, validation and AgentKit mapping are handwritten. All are protected by `.fernignore`; this is a local preview generator, **not Fern output**. Campaign retry fields have been removed from the current contract; no retry algorithm is implemented.
+[OpenAPI JSON](../../openapi.json) is the generation input, and [openapi.yaml](../../openapi.yaml) is the same contract as YAML. Run `python3 scripts/generate-v3-preview.py` to regenerate TypedDict wire models, sync/async resources and the packaged `src/agora_agent/v3/openapi.json` snapshot, then run Homebrew Ruff on generated Python. Transport, validation and AgentKit mapping are handwritten. All are protected by `.fernignore`; the output comes from a local script, **not Fern**. Campaign retry fields have been removed from the current contract; no retry algorithm is implemented.
 
 See [the v3 source](../../src/agora_agent/v3/client.py), [wire schemas](../../src/agora_agent/v3/types.py), [AgentKit mapping](../../src/agora_agent/agentkit/v3.py), and [offline contract tests](../../tests/custom/test_v3_preview.py). Preserve `.fernignore` protection when integrating a future canonical Fern namespace.
 
@@ -481,6 +535,6 @@ Saved handles start sessions by ID. Inline agents start ephemeral sessions.
 
 ## Session idempotency
 
-Session starts accept a 1–256 character visible ASCII `Idempotency-Key`. After an uncertain outcome, list sessions before retrying with the same key. A duplicate returns `409 IdempotencyKeyConflict` without the original response. The Preview contract does not guarantee campaign idempotency. Check campaign state before retrying a write.
+Session starts accept a 1–256 character visible ASCII `Idempotency-Key`. After an uncertain outcome, list sessions before retrying with the same key. A duplicate returns `409 IdempotencyKeyConflict` without the original response. The API does not guarantee campaign idempotency. Check campaign state before retrying a write.
 
 After an idempotent start succeeds, use a new session handle and a new key for a genuinely new session. Restarting the same successful handle with its old explicit key is rejected locally because the key already identifies a session. An initial failed/unknown request without a returned ID may retry on the same handle with the original key.

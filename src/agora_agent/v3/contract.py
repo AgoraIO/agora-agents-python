@@ -83,6 +83,10 @@ def validate(value, schema, path="body"):
         for key in schema.get("required", []):
             if key not in value:
                 raise V3ValidationError(path + "." + key + " is required")
+        for key, others in schema.get("dependentRequired", {}).items():
+            for other in others if key in value else ():
+                if other not in value:
+                    raise V3ValidationError(f"{path}.{other} is required when {key} is set")
         for limit, compare in (("minProperties", lambda a, b: a < b), ("maxProperties", lambda a, b: a > b)):
             if limit in schema and compare(len(value), schema[limit]):
                 raise V3ValidationError(path + " has an invalid number of properties")
@@ -170,6 +174,13 @@ def validate_write(method, path, body):
                 # Existing optional geofence supplement awaits backend rollout.
                 if tail in {"sessions", "sessions/ephemeral"} and isinstance(checking.get("transport"), dict):
                     checking["transport"].pop("geofence", None)
+                if method == "PATCH" and tail.startswith("agents/"):
+                    # The API accepts null to clear a field of realtime turn detection.
+                    # The contract's variants don't list it.
+                    pipeline = checking.get("pipeline")
+                    turn = pipeline.get("turn_detection") if isinstance(pipeline, dict) and pipeline.get("mode") == "realtime" else None
+                    if isinstance(turn, dict):
+                        pipeline["turn_detection"] = {key: item for key, item in turn.items() if item is not None or key == "type"}
                 validate(checking, schema)
                 if method == "POST" and tail in {"agents", "sessions/ephemeral"}:
                     agent = checking.get("agent", checking)

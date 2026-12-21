@@ -2,7 +2,7 @@
 
 Configure an immutable `Agent` with providers once. Create a session when you want a running conversation, or save the configuration when you want a persistent agent and inbound-number assignments. Async clients follow the same flow with awaitable network methods.
 
-Saving and project secrets/numbers are part of SDK preview `3.0.0a4`, installed with `python -m pip install agora-agents==3.0.0a4`. Use token authentication with the public preview origin as described in the [transport setup](./v3-api-preview.md#quick-start-with-staging).
+Install the SDK with `python -m pip install agora-agents`. The [quick start](./v3-api-preview.md#quick-start-with-staging) shows how to configure the client.
 
 ```python
 import os
@@ -86,7 +86,7 @@ ephemeral.start()
 ephemeral.stop()
 ```
 
-`idle_timeout` and `max_duration` are seconds, converted to integer milliseconds. `values`, `labels`, `token` (RTC only), `encryption`, `audio_scenario`, `graceful_stop`, `data_policy`, `geofence` and `idempotency_key` work for both saved and ephemeral sessions. Exactly one nonzero subscriber is required; wildcard subscriptions are unsupported. Agent UID `0` can request automatic assignment. Agent/subscriber UID types must match. The agreed contract permits string UIDs; numeric-only validation may remain during backend rollout.
+`idle_timeout` and `max_duration` are seconds, converted to integer milliseconds. `values`, `labels`, `token` (RTC only), `encryption`, `audio_scenario`, `graceful_stop`, `data_policy`, `geofence` and `idempotency_key` work for both saved and ephemeral sessions. Exactly one nonzero subscriber is required; wildcard subscriptions are unsupported. Agent UID `0` can request automatic assignment. Agent/subscriber UID types must match. AgentKit sends numeric UIDs as strings, so `1002` and `"1002"` are the same.
 
 `name` stays a local label for these sessions; it is never sent as `client_reference`. The obsolete `client_reference` option raises an error. Legacy inline sessions retain their existing name/transport behavior. Preset, pipeline-ID, expiry and explicit string-UID switches are rejected on saved/ephemeral sessions.
 
@@ -101,7 +101,11 @@ session = saved.create_session(
 
 Retention `none` disables retained conversation content and post-call extraction; the session resource and operational metadata can remain visible independently. Omit `data_policy` for the 30-day default. Passing `graceful_stop` enables it unless you set `enabled` to `False`. Graceful stop does not create a farewell message.
 
-Start, stop, `get_info` and a limited `update` are available for new session IDs; say/interrupt/think/history/turn helpers fail locally. `session.update({"token": "renewed", "llm": {"params": {"temperature": 0.2}}})` updates token and replaces active provider params. `messages` (or `llm.system_messages`) updates conversation messages on either transport; supplying both spellings is rejected. Realtime uses `mllm.params`. Credentials, URLs and other fields are rejected. Start accepts corrected 200/`create_ts`/uppercase statuses and rollout 201/`created_at`/lowercase; low-level data normalizes to uppercase and `create_ts`. Handle states remain lowercase (`FAILED` becomes `error`). STARTING sessions can be stopped or read. Stop failures propagate: `404 TaskNotFound` is not success; `409 TaskNotRunning` records stopped and `409 TaskConflict` records stopping, while preserving the error for the caller.
+A session can be `starting` after `start()` returns. Wait for `running` before calling `say()`, `inject()`, `interrupt()` or `update()`: the API answers `409 TaskNotRunning` until the agent is ready. `history()` reads the conversation while the session runs. `think()`, `get_history()` and the turn helpers aren't available in v3.
+
+`session.update({"token": "renewed", "llm": {"params": {"temperature": 0.2}}})` renews the token and replaces the provider params. `messages` replaces the conversation messages. Realtime agents use `mllm.params`. Credentials, URLs and other fields are rejected.
+
+`stop()` succeeds if the session has already ended or is already stopping. Other failures are raised, and you can call `stop()` again.
 
 ## Async applications
 
@@ -121,13 +125,12 @@ Use `await AsyncSavedAgent.get(client, saved_id)` to load another handle, and aw
 
 ## Advanced transport and compatibility
 
-The original builder always starts ephemeral sessions, even after saving. The returned saved handle starts sessions by ID. See [transport behavior and limits](./v3-api-preview.md) and the [complete low-level reference](../reference/v3.md) for ETags, raw headers, cursor pagination, strict mapping, project session reads, staging overrides and deferred features.
+The original builder always starts ephemeral sessions, even after saving. The returned saved handle starts sessions by ID. See [transport behavior and limits](./v3-api-preview.md) and the [complete low-level reference](../reference/v3.md) for ETags, raw headers, cursor pagination, strict mapping and project session reads.
 
-Advanced `client` resources remain available, including session start/stop and project queries; the existing `client.agents` running-session resource retains its behavior.
-
+The low-level `client.agents` and `client.sessions` resources cover the same operations.
 
 ## Campaign provisioning
 
-`client.campaigns` (or async `client.campaigns`) exposes the eight documented operations. Campaign creation and pause/resume/cancel accept `idempotency_key`; update requires `if_match`. Use raw GET to obtain the current ETag. Contact lists contain 1–5,000 entries and cannot be edited after creation. Retry pacing fields remain unconfirmed; the SDK implements no calling/retry algorithm. No contact-result, upload, event or webhook endpoints are invented. See the [campaign reference](../reference/v3.md#campaigns-eight-operations).
+`client.campaigns` (or async `client.campaigns`) exposes the eight documented operations. Campaign creation and pause/resume/cancel accept `idempotency_key`; update requires `if_match`. Use raw GET to obtain the current ETag. Contact lists contain 1–50,000 entries and cannot be edited after creation. See the [campaign reference](../reference/v3.md#campaigns-eight-operations).
 
-RTC geofence uses `area` (`global`, `north_america`, `europe`, `asia`, `india`, `japan`) and optional `exclude_area`, allowed only with global area. Set the geofence on each RTC session. This agreed correction still depends on backend rollout. Geofence is not saved-agent configuration.
+RTC geofence uses `area` (`global`, `north_america`, `europe`, `asia`, `india`, `japan`) and optional `exclude_area`, allowed only with global area. It belongs to the RTC session, not the saved agent. The v3 API doesn't support it yet, so starting a session that sets it fails.

@@ -25,7 +25,7 @@ client = Agora(
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `area` | `Area` | Yes | — | Region for API routing (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`) |
+| `area` | `Area` | No | `Area.US` | Selects the default vendors, the v3 host and the regional host for legacy v2 resources (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`). The v3 API doesn't cover `Area.CN` yet; see [regional routing](../guides/regional-routing.md) |
 | `app_id` | `str` | Yes | — | Agora App ID identifying the project |
 | `app_certificate` | `str` | Unless token or Basic auth supplied | `None` | Agora App Certificate for signing |
 | `auth_token` | `str` | No | — | Pre-built raw REST token; SDK sets `Authorization: agora token=<auth_token>` |
@@ -36,7 +36,7 @@ client = Agora(
 | `follow_redirects` | `bool` | No | `True` | Whether to follow HTTP redirects |
 | `httpx_client` | `httpx.Client` | No | `None` | Custom httpx client instance |
 | `debug` | `bool` | No | `False` | Log HTTP requests and responses when `True` |
-| `v3` | `V3Options` | No | `None` | Preview-only origin and headers; see the [v3 reference](./v3.md) |
+| `v3` | `V3Options` | No | `None` | Origin and header overrides; see the [v3 reference](./v3.md) |
 
 `app_id` is always required. Configure either a raw `auth_token`, both `customer_id` and `customer_secret` for Basic auth, or `app_certificate` for automatic Token007 signing. Basic credentials and `auth_token` are mutually exclusive. With token or Basic REST auth, `app_certificate` is optional and can still generate RTC transport tokens. Customer ID must not contain a colon.
 
@@ -140,16 +140,16 @@ Both `Agora` and `AsyncAgora` expose Fern-generated sub-clients as properties:
 
 | Property | Type (sync / async) | Description |
 |---|---|---|
-| `client.agents` | `AgentsClient` / `AsyncAgentsClient` | Start, stop, list, update agents |
-| `client.telephony` | `TelephonyClient` / `AsyncTelephonyClient` | Telephony operations |
-| `client.phone_numbers` | `PhoneNumbersClient` / `AsyncPhoneNumbersClient` | Phone number management |
+| `client.agents` | `AgentsClient` / `AsyncAgentsClient` | Saved agent configurations |
+| `client.sessions` | `SessionsClient` / `AsyncSessionsClient` | Start, stop, list and control sessions |
+| `client.campaigns` | `CampaignsClient` / `AsyncCampaignsClient` | Outbound call campaigns |
+| `client.secrets` | `SecretsClient` / `AsyncSecretsClient` | Stored credentials |
+| `client.numbers` | `NumbersClient` / `AsyncNumbersClient` | SIP numbers |
+| `client.telephony` | `TelephonyClient` / `AsyncTelephonyClient` | v2 telephony operations |
+| `client.phone_numbers` | `PhoneNumbersClient` / `AsyncPhoneNumbersClient` | v2 phone number management |
 
-These are lazily initialized on first access. For most use cases, prefer the [AgentSession](./session.md) API instead of calling `client.agents` directly.
-
-## v3 preview sub-client
-
-Use `client.agents` for saved configurations and `client.sessions` for runs. The same client exposes `client.secrets`, `client.numbers` and `client.campaigns`.
+These are created on first access. For most use cases, prefer the [AgentSession](./session.md) API. See the [v3 reference](./v3.md) for the first five.
 
 ## Project provisioning
 
-Use `client.secrets` and `client.numbers` for project provisioning (await methods with `AsyncAgora`). They share the underlying resources and transport with the advanced namespace. The [agent workflow](../guides/agent-workflow.md) combines these with `Agent.save()` and saved-handle updates. Existing `client.agents` continues to manage running sessions, so stored-agent CRUD stays available through `SavedAgent` or advanced `client.agents`.
+Use `client.secrets` and `client.numbers` for project provisioning (await methods with `AsyncAgora`). The [agent workflow](../guides/agent-workflow.md) combines these with `Agent.save()` and saved-handle updates. Numbers, campaigns and phone calls require `customer_id` and `customer_secret`.

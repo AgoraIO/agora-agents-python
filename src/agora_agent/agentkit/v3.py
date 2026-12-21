@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..v3 import PreconditionFailedError, V3ValidationError
 from ..v3._transport import contract_violation
+from ..v3.preview import preview_matches
 from ..v3.types import DataPolicy, GracefulStop, NumberResponse, RtcEncryption, RtcGeofence
 from .constants import AudioScenarioValue
 
@@ -157,6 +158,7 @@ def module(config, category, errors):
         ("tts", "amazon"): ("aws_access_key_id", "aws_secret_access_key"),
         ("tts", "google"): ("credentials",),
         ("tts", "sarvam"): ("api_subscription_key",),
+        ("tts", "tencent"): ("secret_id", "secret_key"),
         **{("tts", name): ("key",) for name in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
         ("avatar", "sensetime"): ("app_key",),
         ("avatar", "spatius"): ("spatius_api_key",),
@@ -233,6 +235,11 @@ def _turn(config, errors):
     return result
 
 
+# Providers that need explicit turn detection when the caller sets none.
+_DEFAULT_REALTIME_TURN = {"rime": {"type": "server_vad"}, "gemini_duplex": {"type": "server_vad"}}
+_SENSITIVITY = {f"{edge}_SENSITIVITY_{level.upper()}": level for edge in ("START", "END") for level in ("high", "low")}
+
+
 def _realtime_turn(config, errors):
     result = dump(config or {})
     if not result:
@@ -245,6 +252,10 @@ def _realtime_turn(config, errors):
     if cascaded_keys.intersection(result):
         errors.append("turn_detection (cascaded turn detection cannot be used on realtime pipelines)")
         return {}
+    for key in ("start_of_speech_sensitivity", "end_of_speech_sensitivity"):
+        value = result.get(key)
+        if isinstance(value, str):
+            result[key] = _SENSITIVITY.get(value, value)
     return result
 
 
@@ -266,7 +277,10 @@ def build_body(agent, name=None):
             errors.append("turn_detection (configure realtime turn detection on either the MLLM vendor or with_turn_detection, not both)")
         pipeline = {"mode": "realtime", "mllm": module(mllm_config, "mllm", errors)}
         raw_rt_turn = mllm_turn if mllm_turn is not None else agent._turn_detection
-        rt_turn = _realtime_turn(raw_rt_turn, errors)
+        vendor = pipeline["mllm"].get("vendor")
+        rt_turn = _realtime_turn(raw_rt_turn, errors) or dict(_DEFAULT_REALTIME_TURN.get(vendor, {}))
+        if vendor == "gemini_duplex" and rt_turn.get("type") != "server_vad":
+            errors.append("turn_detection (Gemini Live Duplex supports server_vad only)")
         if rt_turn:
             pipeline["turn_detection"] = rt_turn
         if agent._avatar is not None:
@@ -325,6 +339,19 @@ def build_body(agent, name=None):
 _MUTABLE = {"agent_name", "instructions", "messages", "greeting", "variables", "pipeline", "filler_words"}
 
 
+def require_stages(body):
+    """Name the stages a new cascaded agent or session is missing. Updates may send only what changed."""
+    pipeline = body.get("pipeline") or {}
+    if pipeline.get("mode") != "cascaded":
+        return
+    missing = [stage for stage in ("llm", "tts") if stage not in pipeline]
+    if missing:
+        raise V3ValidationError(
+            f"The agent is missing {' and '.join(stage.upper() for stage in missing)}. "
+            f"Add {' and '.join(f'with_{stage}(...)' for stage in missing)}, or use with_mllm(...) for a realtime agent."
+        )
+
+
 def replacement_patch(previous, desired, category=None):
     """Clear readable stale keys recursively. Never echo IDs or credential metadata."""
     result = copy.deepcopy(desired)
@@ -340,16 +367,27 @@ def replacement_patch(previous, desired, category=None):
             ("llm", "amazon"): {"api_key", "access_key", "secret_key"},
             ("tts", "amazon"): {"aws_access_key_id", "aws_secret_access_key"},
             ("tts", "google"): {"credentials"}, ("tts", "sarvam"): {"api_subscription_key"},
+            ("tts", "tencent"): {"secret_id", "secret_key"},
             **{("tts", vendor): {"key"} for vendor in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
             ("avatar", "sensetime"): {"app_key"}, ("avatar", "spatius"): {"spatius_api_key"},
         }.get((category, previous.get("vendor")), {"api_key"})
         result["credential"]["fields"] = {**{field: None for field in old_fields}, **result["credential"].get("fields", {})}
+    if category == "pipeline" and previous.get("mode") == desired.get("mode"):
+        # Provider headers are write-only, so the saved ones are invisible here.
+        # Clear them when the new configuration sets none.
+        for stage in ("llm", "tts", "mllm"):
+            if isinstance(previous.get(stage), dict) and isinstance(result.get(stage), dict) and not result[stage].get("headers"):
+                result[stage]["headers"] = None
     for key, old in previous.items():
         if category == "tts" and key == "model":
-            # ResolvedTts.model is a read-only response field; TtsPatch rejects top-level model.
+            # pipeline.tts.model is a read-only response field, so it is never patched.
+            # tts.params.model is writable and reaches this function with another category.
             continue
         if key == "pipeline" and key not in result:
             # pipeline is optional and non-nullable on PATCH; omit to keep unchanged.
+            continue
+        if category == "pipeline" and key in {"llm", "tts", "mllm"} and key not in result:
+            # The pipeline can't run without these stages, so leaving one out keeps the saved one.
             continue
         if category == "pipeline" and previous.get("mode") != desired.get("mode"):
             if desired.get("mode") == "realtime" and key in {"asr", "llm", "tts", "turn_detection", "silence_config"}:
@@ -357,13 +395,13 @@ def replacement_patch(previous, desired, category=None):
             if desired.get("mode") == "cascaded" and key in {"mllm", "turn_detection", "silence_config"}:
                 continue
         if key not in result:
-            # A variable's `extract` is a boolean (default false) in the GA
+            # A variable's `extract` is a boolean (default false) in the v3
             # schema; reset it with its default instead of a schema-invalid null.
             result[key] = False if category == "variable" and key == "extract" else None
         elif isinstance(old, dict) and isinstance(result[key], dict):
             if key == "credential":
                 if result[key].get("mode") == "managed":
-                    # Managed credentials have no fields. Clause GA rejects
+                    # Managed credentials have no fields. The API rejects
                     # "fields": null on PATCH /agents/{id}; {"mode": "managed"}
                     # replaces any previous BYOK credential as a whole.
                     result[key].pop("fields", None)
@@ -380,6 +418,8 @@ def replacement_patch(previous, desired, category=None):
                 next_category = "variable"  # one variable definition, whatever its name
             elif key in {"pipeline", "asr", "llm", "mllm", "tts", "avatar", "variables"}:
                 next_category = key
+            elif category == "tts" and key == "params":
+                next_category = "params"
             else:
                 next_category = category
             result[key] = replacement_patch(old, result[key], next_category)
@@ -399,10 +439,29 @@ def _require_client(agent, async_):
         raise TypeError("save_async requires AsyncAgora" if async_ else "save requires Agora")
 
 
+def _keep_stored_name(body, name, stored):
+    """Keep the stored name when the caller did not give one, instead of the generated placeholder."""
+    return body if name is not None else {**body, "agent_name": stored["agent_name"]}
+
+
+def _reject_preview(body, create_session):
+    """Early access providers can't be saved. Raise before any request."""
+    labels = list(dict.fromkeys(match.label for match in preview_matches(body.get("pipeline"))))
+    if labels:
+        verb = "is" if len(labels) == 1 else "are"
+        raise V3ValidationError(
+            f"{' and '.join(labels)} {verb} currently available for ephemeral sessions only. "
+            f"Use agent.{create_session}(...) to start a session without saving the agent."
+        )
+
+
 def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     _require_client(agent, False)
     body = build_body(agent, name)
+    _reject_preview(body, "create_session")
     from ..v3.contract import _extras
+    if agent_id is None:
+        require_stages(body)
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
     if agent_id is None:
@@ -410,7 +469,7 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     else:
         previous = raw.get(agent_id=agent_id)
         old = {k: v for k, v in previous.data.items() if k in _MUTABLE}
-        body = replacement_patch(old, body)
+        body = replacement_patch(old, _keep_stored_name(body, name, previous.data))
         response = raw.update(agent_id=agent_id, if_match=_require_etag(previous), **body)
     return SavedAgent(agent._client, response)
 
@@ -418,7 +477,10 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
 async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     _require_client(agent, True)
     body = build_body(agent, name)
+    _reject_preview(body, "create_async_session")
     from ..v3.contract import _extras
+    if agent_id is None:
+        require_stages(body)
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
     if agent_id is None:
@@ -426,7 +488,8 @@ async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     else:
         previous = await raw.get(agent_id=agent_id)
         old = {k: v for k, v in previous.data.items() if k in _MUTABLE}
-        response = await raw.update(agent_id=agent_id, if_match=_require_etag(previous), **replacement_patch(old, body))
+        response = await raw.update(agent_id=agent_id, if_match=_require_etag(previous),
+                                    **replacement_patch(old, _keep_stored_name(body, name, previous.data)))
     return AsyncSavedAgent(agent._client, response)
 
 

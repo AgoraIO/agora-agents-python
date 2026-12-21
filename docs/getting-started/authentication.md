@@ -26,7 +26,7 @@ agent = (
     .with_instructions("Be concise.").with_llm(OpenAI(
         model="gpt-4o-mini",
     ))
-    .with_tts(MiniMaxTTS(model="speech_2_6_turbo", voice_id="English_captivating_female1"))
+    .with_tts(MiniMaxTTS(model="speech-2.6-turbo", voice_id="English_captivating_female1"))
 )
 
 session = agent.create_session(
@@ -66,7 +66,7 @@ client = Agora(
 print(client.auth_mode)  # "token"
 ```
 
-New resources use `https://preview.ai.agora.io/conversational-ai/v1/projects/{appid}`. Do not send internal gateway headers or `X-Studio-Region`.
+New resources use `https://agents.api.agora.io/v1/projects/{appid}`. Do not send internal gateway headers or `X-Studio-Region`.
 
 A client with only a REST `auth_token` or Basic credentials cannot generate RTC join tokens. Supply `token=` when starting an ordinary legacy RTC session, or also configure the App Certificate for RTC signing. Saved/ephemeral RTC sessions accept their optional token through `transport.token`.
 

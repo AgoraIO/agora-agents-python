@@ -1,4 +1,4 @@
-"""Regression tests for Wave C3 high-priority SDK fixes and GA managed-mode alignment."""
+"""Regression tests for retries, saved-agent updates and managed credentials in v3."""
 
 from __future__ import annotations
 
@@ -261,3 +261,25 @@ def test_managed_cartesia_and_fishaudio_v3_save(tts_vendor, expected_vendor):
     assert tts_body["vendor"] == expected_vendor
     assert tts_body["credential"] == {"mode": "managed"}
     assert "url" not in tts_body
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize(("name", "expected"), [(None, "Support line"), ("New name", "New name")])
+@pytest.mark.asyncio
+async def test_saving_by_id_keeps_the_stored_name_unless_one_is_given(async_, name, expected):
+    patches = []
+
+    def handle(request):
+        if request.method == "PATCH":
+            patches.append(json.loads(request.content))
+        return httpx.Response(200, json={"agent_id": "a1", "agent_name": "Support line"}, headers={"ETag": '"1"'})
+
+    http = (httpx.AsyncClient if async_ else httpx.Client)(transport=httpx.MockTransport(handle))
+    client = (AsyncAgora if async_ else Agora)(area=Area.US, app_id="0" * 32, app_certificate="1" * 32, httpx_client=http)
+    agent = Agent(client=client).with_instructions("Help callers.")
+    if async_:
+        await agent.save_async(agent_id="a1", name=name)
+    else:
+        agent.save(agent_id="a1", name=name)
+
+    assert [patch["agent_name"] for patch in patches] == [expected]

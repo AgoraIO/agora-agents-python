@@ -8,8 +8,6 @@ info:
 servers:
   - url: https://agents.api.agora.io
     description: Global endpoint for the Conversational AI Platform REST API.
-  - url: https://jp.agents.api.agora.io
-    description: Japan endpoint. Use it for projects that run in Japan.
 x-docs-auth-links:
   tokenAuth: /en/api-reference/api-ref/conversational-ai/platform/authentication#token-authentication
   basicAuth: /en/api-reference/api-ref/conversational-ai/platform/authentication#basic-http-authentication

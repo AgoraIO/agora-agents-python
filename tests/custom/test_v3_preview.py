@@ -214,6 +214,15 @@ def test_cursor_pagination_and_loop_guard():
     assert calls[-1].url.params["cursor"] == "second"
 
 
+def managed_llm():
+    return OpenAI(model="gpt-5-mini")
+
+
+def any_tts():
+    """The TTS stage every cascaded agent needs, for tests about something else."""
+    return OpenAITTS(api_key=secret_ref("prod", "tts"), base_url="https://api.openai.com/v1/audio/speech", voice="alloy", model="tts-1")
+
+
 def configured(client):
     return (Agent(client=client)
         .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3"))
@@ -724,7 +733,8 @@ async def test_save_preserves_interaction_and_provider_languages(async_):
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "German"}, headers={"ETag": '"1"'})
     agent = (Agent(client=make_client(handler, async_))
              .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3", language="fr"))
-             .with_turn_detection({"language": "de-DE"}))
+             .with_turn_detection({"language": "de-DE"})
+             .with_llm(managed_llm()).with_tts(any_tts()))
     if async_:
         await agent.save_async(name="German")
     else:
@@ -733,7 +743,7 @@ async def test_save_preserves_interaction_and_provider_languages(async_):
     assert pipeline["asr"]["language"] == "de-DE"
     assert "language" not in pipeline["asr"].get("params", {})
     assert "language" not in pipeline.get("turn_detection", {})
-    v2 = agent.with_stt(DeepgramSTT(api_key="inline", model="nova-3", language="fr")).to_properties(channel="room", agent_uid="1", remote_uids=["*"], token="rtc",
+    v2 = Agent(client=agent._client).with_turn_detection({"language": "de-DE"}).with_stt(DeepgramSTT(api_key="inline", model="nova-3", language="fr")).to_properties(channel="room", agent_uid="1", remote_uids=["*"], token="rtc",
                              allow_missing_vendor_categories={"llm", "tts"}).model_dump(exclude_none=True)
     assert v2["asr"]["language"] == pipeline["asr"]["language"]
     assert v2["asr"]["params"]["language"] == "fr"
@@ -745,7 +755,7 @@ def test_explicit_interaction_language_uses_existing_managed_asr_fallback():
         requests.append(request)
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "Japanese"}, headers={"ETag": '"1"'})
     client = make_client(handler)
-    Agent(client=client).with_turn_detection({"language": "ja-JP"}).save(name="Japanese")
+    Agent(client=client).with_turn_detection({"language": "ja-JP"}).with_llm(managed_llm()).with_tts(any_tts()).save(name="Japanese")
     pipeline = json.loads(requests[0].content)["pipeline"]
     assert pipeline["asr"] == {"vendor": "ares", "language": "ja-JP", "credential": {"mode": "managed"}}
     assert "language" not in pipeline.get("turn_detection", {})
@@ -991,7 +1001,7 @@ def test_ephemeral_rejects_undocumented_options(option, value):
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_new_session_stop_404_propagates_and_controls_never_request(async_):
+async def test_new_session_stop_404_succeeds_and_controls_never_request(async_):
     calls = []
     def handler(request):
         calls.append(request)
@@ -1009,13 +1019,11 @@ async def test_new_session_stop_404_propagates_and_controls_never_request(async_
             result = getattr(session, method)(*args)
             if async_:
                 await result
-    from agora_agent.core.api_error import ApiError
-    with pytest.raises(ApiError, match="TaskNotFound"):
-        if async_:
-            await session.stop()
-        else:
-            session.stop()
-    assert session.status == "error"
+    if async_:
+        await session.stop()
+    else:
+        session.stop()
+    assert session.status == "stopped"
     assert len(calls) == 2
 
 
@@ -1263,14 +1271,19 @@ async def test_new_stop_conflict_distinctions(async_, reason, expected):
         return httpx.Response(409, json={"reason": reason}) if request.url.path.endswith(":stop") else httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "STARTING"})
     agent = configured(make_client(handler, async_))
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
-    if async_:
-        await session.start()
-        with pytest.raises(ApiError):
+    async def stop():
+        if async_:
+            await session.start()
             await session.stop()
-    else:
-        session.start()
-        with pytest.raises(ApiError):
+        else:
+            session.start()
             session.stop()
+
+    if reason == "Other":
+        with pytest.raises(ApiError):
+            await stop()
+    else:
+        await stop()
     assert session.status == expected
 
 
@@ -1289,14 +1302,12 @@ async def test_session_can_refresh_after_stop_conflict_finishes(async_):
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
     if async_:
         await session.start()
-        with pytest.raises(Exception):
-            await session.stop()
+        await session.stop()
         assert session.status == "stopping"
         await session.get_info()
     else:
         session.start()
-        with pytest.raises(Exception):
-            session.stop()
+        session.stop()
         assert session.status == "stopping"
         session.get_info()
     assert session.status == "stopped"
@@ -1312,8 +1323,8 @@ async def test_default_public_origin_and_signed_token(async_):
     result = client.agents.list()
     if async_:
         await result
-    assert calls[0].url.host == "preview.ai.agora.io"
-    assert calls[0].url.path.startswith("/conversational-ai/v1/projects/")
+    assert calls[0].url.host == "agents.api.agora.io"
+    assert calls[0].url.path.startswith("/v1/projects/")
     assert calls[0].headers["Authorization"].startswith("agora token=")
 
 
@@ -1620,8 +1631,8 @@ def test_public_avatar_vendor_keys_use_write_only_credential_envelope(vendor, re
 @pytest.mark.parametrize(
     ("option", "env", "host"),
     [
-        ("", "", "preview.ai.agora.io"),
-        ("  ", " \t", "preview.ai.agora.io"),
+        ("", "", "agents.api.agora.io"),
+        ("  ", " \t", "agents.api.agora.io"),
         (" ", "https://env.example", "env.example"),
         (None, "  https://env.example/  ", "env.example"),
         (" https://opt.example ", "https://env.example", "opt.example"),
@@ -1640,7 +1651,27 @@ async def test_blank_base_url_values_mean_unset(monkeypatch, async_, option, env
 
 
 @pytest.mark.parametrize("async_", [False, True])
-@pytest.mark.parametrize("origin", ["https://customer:secret@preview.ai.agora.io", "https://preview.ai.agora.io?", "https://preview.ai.agora.io#"])
+@pytest.mark.parametrize(
+    ("base_url", "expected"),
+    [
+        (None, "https://agents.api.agora.io/v1/projects/project/agents"),
+        ("https://preview.ai.agora.io", "https://preview.ai.agora.io/conversational-ai/v1/projects/project/agents"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_production_is_the_default_and_preview_needs_an_override(monkeypatch, async_, base_url, expected):
+    monkeypatch.delenv("AGORA_AGENTS_V3_BASE_URL", raising=False)
+    calls = []
+    client = make_client(lambda r: calls.append(r) or httpx.Response(200, json={}), async_)
+    client._v3_options = V3Options(base_url=base_url)
+    result = client.agents.list()
+    if async_:
+        await result
+    assert str(calls[0].url).split("?")[0] == expected
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize("origin", ["https://customer:secret@agents.api.agora.io", "https://agents.api.agora.io?", "https://agents.api.agora.io#"])
 @pytest.mark.asyncio
 async def test_public_origin_rejects_embedded_credentials(async_, origin):
     client = make_client(lambda _: pytest.fail("must not send"), async_)

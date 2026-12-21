@@ -4,9 +4,10 @@ dynamic = ["version"]
 
 [tool.poetry]
 name = "agora-agents"
-version = "3.0.0a4"
+version = "3.0.0"
 description = ""
 readme = "README.md"
+license = "MIT"
 authors = []
 keywords = []
 include = [
@@ -17,6 +18,7 @@ include = [
 ]
 
 classifiers = [
+    "License :: OSI Approved :: MIT License",
     "Intended Audience :: Developers",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",

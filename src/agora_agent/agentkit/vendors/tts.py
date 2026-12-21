@@ -413,8 +413,8 @@ class GradiumTTSOptions(BaseModel):
         default=None,
         description=(
             "Two-voice speakers, sent in order as params.speakers. Each reply starts with the first "
-            "speaker; a {Name} tag in the LLM output switches voice until the next tag. Confirm "
-            "multi-speaker access on the configured gateway."
+            "speaker; a {Name} tag in the LLM output switches voice until the next tag. Early "
+            "access: available for ephemeral sessions only"
         ),
     )
     sample_rate: Optional[int] = Field(default=None, description="Audio sample rate in Hz")

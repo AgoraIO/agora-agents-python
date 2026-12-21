@@ -1,4 +1,4 @@
-"""Comprehensive offline contract tests for Clause GA (#25 v5 + #27 v2) alignment."""
+"""Offline tests against the v3 API contract."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ async def test_session_actions_lowlevel_and_agentkit_receipts(async_: bool) -> N
                     "create_ts": 1700000000,
                     "start_ts": 1700000001,
                     "stop_ts": None,
-                    "labels": {"env": "ga"},
+                    "labels": {"env": "prod"},
                     "failure": None,
                 },
             )
@@ -98,7 +98,7 @@ async def test_session_actions_lowlevel_and_agentkit_receipts(async_: bool) -> N
     client = make_client(handler, async_)
     agent = configured(client)
     session = (agent.create_async_session if async_ else agent.create_session)(
-        channel="room", agent_uid="1", remote_uids=["2"], labels={"env": "ga"}
+        channel="room", agent_uid="1", remote_uids=["2"], labels={"env": "prod"}
     )
 
     if async_:
@@ -314,7 +314,7 @@ def test_session_unified_response_typed_fields_and_failure() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. Active Pipeline & Realtime Turn Detection (#25 v5 + #27 v2 / PR #448/#449/#454)
+# 3. Active Pipeline & Realtime Turn Detection
 # ---------------------------------------------------------------------------
 
 
@@ -577,7 +577,7 @@ def test_session_mllm_params_live_update_vs_launch_only() -> None:
             )
 
 
-def test_ga_cascaded_providers_custom_llm_generic_http_tts_ares_sarvam_minimax() -> None:
+def test_cascaded_providers_custom_llm_generic_http_tts_ares_sarvam_minimax() -> None:
     client = make_client(lambda _: pytest.fail("must not send"))
     key = secret_ref("prod", "key")
 
@@ -640,7 +640,7 @@ def test_ga_cascaded_providers_custom_llm_generic_http_tts_ares_sarvam_minimax()
 
 
 # ---------------------------------------------------------------------------
-# 4. Secrets, Numbers & Campaigns GA Alignment
+# 4. Secrets, Numbers & Campaigns
 # ---------------------------------------------------------------------------
 
 

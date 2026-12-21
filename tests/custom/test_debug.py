@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from agora_agent import Agent, Agora, Area, AsyncAgora, Gemini, GeminiSTT, GoogleTTS, V3Options
-from agora_agent.agentkit.debug import REDACTED, redact_secrets
+from agora_agent.agentkit.debug import REDACTED, mask_credential, redact_headers, redact_secrets, redact_url
 
 API_KEY = "test-google-api-key"
 APP_ID = "0" * 32
@@ -42,11 +42,11 @@ def test_redact_secrets_walks_nested_structures() -> None:
     )
 
     assert redacted == {
-        "appid": REDACTED,
+        "appid": f"0{REDACTED}0",
         "properties": {
-            "token": REDACTED,
-            "asr": {"vendor": "gemini", "params": {"api_key": REDACTED, "model": "m"}},
-            "mcp_servers": [{"name": "a", "headers": {"authorization": REDACTED}}],
+            "token": f"0{REDACTED}0",
+            "asr": {"vendor": "gemini", "params": {"api_key": f"t{REDACTED}y", "model": "m"}},
+            "mcp_servers": [{"name": "a", "headers": {"authorization": f"Bearer {REDACTED}"}}],
         },
     }
 
@@ -140,11 +140,11 @@ def test_redact_secrets_redacts_entire_credential_fields_map_and_secrets_map() -
     }
     redacted = redact_secrets(payload)
     assert redacted["pipeline"]["tts"]["credential"]["fields"] == {
-        "api_subscription_key": REDACTED,
-        "arbitrary_vendor_field": REDACTED,
+        "api_subscription_key": f"s{REDACTED}t",
+        "arbitrary_vendor_field": f"s{REDACTED}t",
         "empty_field": "",
     }
-    assert redacted["secrets"] == {"caller_chosen_name": REDACTED}
+    assert redacted["secrets"] == {"caller_chosen_name": f"s{REDACTED}e"}
     # Original input is never mutated.
     assert payload["pipeline"]["tts"]["credential"]["fields"]["api_subscription_key"] == "sk-sarvam-secret"
     assert payload["secrets"]["caller_chosen_name"] == "sk-secret-set-value"
@@ -185,6 +185,7 @@ def test_debug_logging_skips_secrets_writes_and_redacts_credential_fields_sync(c
                 "instructions": "Help",
                 "pipeline": {
                     "mode": "cascaded",
+                    "llm": {"model": "gpt-5-mini", "credential": {"mode": "managed"}},
                     "tts": {
                         "vendor": "sarvam",
                         "credential": {"mode": "byok", "fields": {"api_subscription_key": sarvam_secret}},
@@ -244,6 +245,7 @@ async def test_debug_logging_skips_secrets_writes_and_redacts_credential_fields_
                 "instructions": "Help",
                 "pipeline": {
                     "mode": "cascaded",
+                    "llm": {"model": "gpt-5-mini", "credential": {"mode": "managed"}},
                     "tts": {
                         "vendor": "sarvam",
                         "credential": {"mode": "byok", "fields": {"api_subscription_key": sarvam_secret}},
@@ -265,3 +267,54 @@ async def test_debug_logging_skips_secrets_writes_and_redacts_credential_fields_
     assert sarvam_secret not in log_text
     assert "body=<redacted secrets write>" in log_text
     assert REDACTED in log_text
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("", ""), ("short", REDACTED), ("a" * 11, REDACTED), ("abcdefghijkl", f"a{REDACTED}l"), ("a" + "x" * 200 + "z", f"a{REDACTED}z")],
+)
+def test_mask_keeps_only_the_ends_and_hides_the_length(value, expected) -> None:
+    assert mask_credential(value) == expected
+
+
+def test_every_value_under_nested_headers_is_masked() -> None:
+    secret = "custom-credential-value"
+    payload = {
+        "llm": {"headers": {"X-Tenant": secret, "Authorization": f"Bearer {secret}", "Content-Type": "application/json"}},
+        "mcp_servers": [{"headers": {"anything": secret, "list": [secret]}}],
+        "transfer": {"to": [{"headers": {"X-Route": secret}}]},
+    }
+    masked = f"c{REDACTED}e"
+    assert redact_secrets(payload) == {
+        "llm": {"headers": {"X-Tenant": masked, "Authorization": f"Bearer {masked}", "Content-Type": "application/json"}},
+        "mcp_servers": [{"headers": {"anything": masked, "list": [masked]}}],
+        "transfer": {"to": [{"headers": {"X-Route": masked}}]},
+    }
+
+
+def test_http_headers_mask_unknown_values_and_keep_safe_ones() -> None:
+    assert redact_headers(
+        {"Authorization": 'agora token="007abcdefghijk"', "X-Custom": "custom-credential", "User-Agent": "sdk", "Agora-Request-Id": "r"}
+    ) == {
+        "Authorization": f"agora 0{REDACTED}k",
+        "X-Custom": f"c{REDACTED}l",
+        "User-Agent": "sdk",
+        "Agora-Request-Id": "r",
+    }
+
+
+def test_url_user_info_and_credential_queries_are_masked() -> None:
+    secret = "custom-credential-value"
+    url = f"wss://user:{secret}@host.example:443/live?access_token={secret}&model=m"
+    expected = f"wss://{REDACTED}@host.example:443/live?access_token=c{REDACTED}e&model=m"
+    assert redact_secrets({"url": url, "urls": [url]}) == {"url": expected, "urls": [expected]}
+    assert redact_url(url) == expected
+    assert redact_secrets({"url": "https://host.example/a?q=1"}) == {"url": "https://host.example/a?q=1"}
+
+
+def test_structured_credentials_are_masked_and_token_limits_stay_readable() -> None:
+    assert redact_secrets({"credentials": {"private": "custom-credential"}, "access_token": "custom-credential", "max_tokens": 1024}) == {
+        "credentials": {"private": f"c{REDACTED}l"},
+        "access_token": f"c{REDACTED}l",
+        "max_tokens": 1024,
+    }

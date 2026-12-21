@@ -1,103 +1,63 @@
 ---
 sidebar_position: 10
-title: Preview Endpoint
-description: How AgentSession routes preview providers and pins the agora-feature gate header.
+title: Early Access Providers
+description: Use early access providers in ephemeral sessions.
 ---
 
-# Preview Endpoint
+<a id="preview-endpoint"></a>
 
-Some providers may be released through a preview gateway before their production API is available. `AgentSession`
-and `AsyncAgentSession` detect registered preview providers from the resolved start request and route the entire
-session automatically.
+# Early access providers
 
-OpenAI GPT Live, Gemini STT, Gemini Live, and Gemini TTS have graduated to the production gateway and use the normal regional
-endpoint. Existing imports from `agora_agent.agentkit.preview` remain supported as compatibility aliases.
+Some providers are available before their general release. Use them like any other provider: configure the agent, create a session and start it. The SDK detects them from the session configuration and needs no extra settings. Your project must have access to the provider.
 
 ```python
-from agora_agent import Agent, OpenAIGPTLive
+import os
+
+from agora_agent import Agent, RimePrism
 
 session = (
-    Agent(client)
-    .with_instructions("Be concise").with_mllm(OpenAIGPTLive(api_key=openai_api_key))
-    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
+    Agent(client=client)
+    .with_instructions("Help the caller.")
+    .with_greeting("Hi, how can I help?")
+    .with_mllm(RimePrism(api_key=os.environ["RIME_API_KEY"]))
+    .create_session(channel="support", agent_uid="1002", remote_uids=["1001"])
 )
-agent_id = session.start()
+session.start()
 ```
 
-Preview providers use the preview base URL and `agora-feature` gate. Sessions using `GeminiSTT`, `GeminiLive`, `GeminiTTS`, or GPT
-Live use the client's normal production regional endpoint without that header.
+## Providers
 
-Use the single production `GeminiLive(api_key=..., model=...)` class with `with_mllm`. The model IDs are
-`models/gemini-3.8-live` and `models/gemini-3.8-live-extended-thinking`; the low-latency ID is the default. Set
-`thinking_level="medium"` for extended thinking. `GeminiLive` sends it only for the extended-thinking ID. The Gemini
-credential is sent once as `mllm.api_key`, never as `mllm.params.api_key`.
+| Provider | Configuration | Detected from | `agora-feature` |
+|---|---|---|---|
+| Gemini Live 4, Live Translate and Live 1 | `GeminiLive(model=...)` | `mllm.vendor` is `gemini` and the model is `gemini-4-live`, `gemini-4-live-translate` or `models/gemini-live-1` | `gemini` |
+| Gemini Live Duplex | `GeminiLiveDuplex` | `mllm.vendor` is `gemini_duplex` | `gemini` |
+| Gemini transcription | `GeminiSTT(model=...)` | `asr.vendor` is `gemini` and the model is `gemini-transcribe-live-1` or `gemini-transcribe-1` | `gemini` |
+| Fish Audio Realtime-1 Mini | `FishAudioRealtime` | `mllm.vendor` is `openai`, the URL is `wss://api.fish.audio/v1/realtime` and the model is `realtime-1-mini` | `fish-audio` |
+| Rime Prism | `RimePrism` | `mllm.vendor` is `rime` | `avatar-actions` |
+| Soniox Omnio | `SonioxOmnio` | `mllm.vendor` is `soniox` | `avatar-actions` |
+| Gradium Full-Duplex TTS (multiple speakers) | `GradiumTTS(speakers=[...])` | `tts.vendor` is `gradium` and `tts.params.speakers` isn't empty | `avatar-actions` |
 
-## Session-scoped routing
+Other models from these companies, such as Rime TTS, single-voice Gradium and production Gemini models, aren't early access and work everywhere.
 
-Preview routing does not mutate the bound `Agora` or `AsyncAgora` client. A session that needs a preview feature
-receives private generated clients configured with:
+See the [vendor reference](../reference/vendors.md) for each provider's options. Set instructions, greetings and messages on the agent.
 
-- `https://partner.ai.agora.io/preview/api/conversational-ai-agent` as the base URL.
-- `agora-feature` as the feature gate header.
-- All custom headers, authentication settings, timeouts, and the supplied `httpx` client from the original client.
+## Ephemeral sessions only
 
-The gate header is applied after caller-provided and per-call headers, so it cannot be accidentally blanked or replaced. It is
-kept on every request made through that session. Production sessions created from the same client continue using
-the regional production endpoint.
+Early access providers work with sessions created by `agent.create_session(...)` or `agent.create_async_session(...)`. Saving an agent that uses one, or updating a saved agent to use one, raises `V3ValidationError` before any request is sent. These providers are intended for RTC sessions.
 
-## Adding a preview provider
+## How requests are sent
 
-Preview vendor classes should use the same `BaseSTT`, `BaseLLM`, `BaseMLLM`, `BaseTTS`, or `BaseAvatar` interfaces
-as production vendors. Register the vendor and its feature gate in `_PREVIEW_FEATURES_BY_CATEGORY` in
-`agentkit/preview/client.py`.
+The SDK adds the `agora-feature` header to the request that starts the ephemeral session. The host, path and authentication are the same as for any other session. An agent that uses several early access providers sends each value once, separated by commas.
 
-The registry is keyed first by request category and then by the serialized vendor name:
+- Low-level calls to `client.sessions.start_ephemeral(...)` get the header too.
+- If you set `agora-feature` yourself, the SDK keeps your values and adds any it needs.
+- Stopping, updating, speaking and reading history need no header, so `client.stop_agent(...)` works with an agent ID.
+- `agora-feature` is sent to Agora. It is unrelated to a provider's `headers` option, which Agora sends to that provider.
 
-```python
-_PREVIEW_FEATURES_BY_CATEGORY = {
-    "asr": {"new_vendor": "new-vendor-feature"},
-    "mllm": {},
-}
-```
+## Adding a provider
 
-Detection uses the fully resolved request body rather than the Python class, so hand-written configs and preset
-resolution follow the same routing behavior. If Fern's production request union does not contain the preview
-vendor yet, the registered config bypasses that generated union while retaining normal validation for production
-providers. `None` values are removed before the preview request is sent.
+Add a rule to `PREVIEW_RULES` in `src/agora_agent/v3/preview.py`. A rule matches the final request, so it covers builders and raw request bodies. Add a builder if the provider needs one, and cover both in `tests/custom/test_preview.py`.
 
-Add routing tests for both synchronous and asynchronous sessions when registering a provider. Tests should verify
-the preview base URL, exact feature header, all lifecycle requests, caller-header precedence, and that the original
-client remains configured for production.
+## Moving a provider to production
 
-## Gemini 3.8 Flash TTS production migration
-
-`GeminiTTS` emits `tts.vendor = "gemini"` with `api_key`, `model`, `voice`,
-and optional `style` inside `tts.params`. It defaults to `gemini-3.8-flash-tts`
-and `Puck`. Model names are sent unchanged; there is no automatic fallback or
-model rewriting.
-Model strings remain open for future model IDs. Blank keys are rejected.
-
-Existing v2.11.0 calls now use the client's configured regional production
-endpoint throughout both synchronous and asynchronous session lifecycles.
-Handwritten Gemini TTS configs follow the same route, and no preview feature
-header is added. `GeminiTTS` and `GeminiTTSModels` now live in `agentkit.vendors.tts`
-and are registered in the global vendor catalog. Imports from the package root,
-`agora_agent.agentkit.preview`, and `agora_agent.agentkit.preview.gemini_tts`
-remain aliases to the same production objects. `skip_patterns` maps to the
-generated top-level TTS field. `additional_params` is merged into `tts.params`,
-with named options taking precedence. The provider does not expose a configurable sample rate.
-
-```python
-from agora_agent import GeminiTTS, GeminiTTSModels
-
-agent.with_tts(GeminiTTS(
-    api_key=google_api_key,
-    model=GeminiTTSModels.FLASH_38,
-    voice="Puck",
-    style="warm and reassuring",
-))
-```
-
-Greeting audio for `gemini-3.8-flash-tts` was verified in the Next.js, Python,
-and Go demos on 2026-09-22. A successful start response alone does not
-establish that synthesis works; verify audio delivery when testing.
+Delete its rule. The SDK then stops sending the header and allows the provider in saved agents. Update the table above and the changelog.

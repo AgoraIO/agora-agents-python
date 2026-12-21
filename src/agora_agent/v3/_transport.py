@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Generic, Iterator, Mapping, Optional, Type, TypeVar
+from typing import Any, Dict, Generic, Iterator, Mapping, Optional, Type, TypeVar
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -21,12 +21,17 @@ from .errors import (
 )
 
 _UNSET: Any = object()
+# The v3 host for each region. None means that v3 isn't available there yet.
+V3_HOSTS: Dict[str, Optional[str]] = {
+    "global": "https://agents.api.agora.io",
+    "cn": None,
+}
 T = TypeVar("T")
 
 
 @dataclass(frozen=True)
 class V3Options:
-    """Optional origin/header overrides; default public preview uses the v1 project path."""
+    """Optional origin/header overrides; the default host depends on the client's region."""
     base_url: Optional[str] = None
     headers: Mapping[str, str] = field(default_factory=dict)
 
@@ -147,8 +152,13 @@ class Resource:
         base = (
             (self.options.base_url or "").strip()
             or os.environ.get("AGORA_AGENTS_V3_BASE_URL", "").strip()
-            or "https://preview.ai.agora.io"
+            or V3_HOSTS[getattr(self.owner, "area_scope", "global")]
         )
+        if not base:
+            raise V3ConfigurationError(
+                "The v3 API isn't available in mainland China yet. "
+                "Use SDK v2.21 for the CN region, or set a v3 base URL."
+            )
         parsed = urlsplit(base)
         if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment or parsed.username is not None or parsed.password is not None or "?" in base or "#" in base:
             raise V3ConfigurationError("v3 base_url must be an HTTP(S) origin without query or fragment")
@@ -181,6 +191,13 @@ class Resource:
                 raise V3ConfigurationError(message)
             if any(k.lower() == "idempotency-key" for source in (merged, options.get("additional_headers", {})) for k in source):
                 raise V3ValidationError(message)
+        if method == "POST" and path.endswith("/sessions/ephemeral"):
+            from .preview import with_preview_header
+            transport = getattr(wrapper.httpx_client, "httpx_client", None)
+            options["additional_headers"] = with_preview_header(
+                payload, options.get("additional_headers"),
+                getattr(transport, "headers", None), wrapper.get_custom_headers(), merged,
+            )
         query_params = dict(params or {})
         if method == "GET" and resource == "sessions" and query_params.get("status") is not None:
             status_val = query_params["status"]
@@ -193,7 +210,8 @@ class Resource:
         # Retrying these POSTs can create duplicate resources; staging ignores number idempotency.
         if method != "GET":
             options["max_retries"] = 0
-        if parsed.hostname in {"agents.api.agora.io", "jp.agents.api.agora.io"}:
+        # The production host serves /v1/projects without the gateway prefix.
+        if parsed.hostname == "agents.api.agora.io":
             path = path[len("/conversational-ai"):]
         return dict(path=path, method=method, base_url=base, json=_body(body),
                     headers=merged, params=query_params, request_options=options)

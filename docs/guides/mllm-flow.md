@@ -6,7 +6,7 @@ description: Use supported global or CN realtime multimodal models for end-to-en
 
 # MLLM Flow (Multimodal)
 
-For v3, use OpenAI Realtime, Azure OpenAI, Gemini Live, Vertex AI, OpenAI GPT Live or xAI. Qwen Omni is outside this platform contract. Gemini 4 Live and Gemini Live Translate require RTC and preview access.
+For v3, use OpenAI Realtime, Azure OpenAI, Gemini Live, Vertex AI, OpenAI GPT Live or xAI. Fish Audio Realtime, Gemini 4 Live, Gemini Live Translate, Gemini Live Duplex, Rime Prism and Soniox Omnio are [early access providers](./preview-endpoint.md).
 
 The MLLM (Multimodal LLM) flow uses a single model to handle both audio input and output — no separate STT or TTS step. This gives the model direct access to voice tone, pacing, and emotion.
 
@@ -17,7 +17,7 @@ MLLM vendors supported by AgentKit:
 - **Gemini Live** — direct Google AI API access for audio-native Gemini models
 - **Vertex AI** — Gemini Live through Google Cloud Vertex AI
 - **xAI Grok** — xAI Realtime API
-- **Qwen Omni** — Alibaba Cloud Qwen Omni Realtime for `Area.CN`
+- **Qwen Omni** — Alibaba Cloud Qwen Omni Realtime for `Area.CN`, which the v3 API doesn't cover yet
 
 ## Enable MLLM Mode
 
