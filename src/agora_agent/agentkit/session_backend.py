@@ -17,7 +17,7 @@ def create_session(owner, *, asynchronous=False, channel=None, agent_uid=None, r
                    audio_scenario=None, graceful_stop=None, data_policy=None, geofence=None, debug=None, warn=None, _telephony=None, **unsupported):
     from ..pool_client import Agora, AsyncAgora
     from .agent_session import AgentSession, AsyncAgentSession
-    from .v3 import build_body, require_stages, dump
+    from .v3 import build_body, dump, require_stages
     client = owner._client
     if not isinstance(client, AsyncAgora if asynchronous else Agora):
         raise TypeError("Session requires AsyncAgora" if asynchronous else "Session requires Agora")

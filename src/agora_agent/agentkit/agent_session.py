@@ -48,7 +48,6 @@ from .presets import (
 from .preview.client import apply_preview_shape, create_preview_session_clients, required_preview_features
 from .token import _parse_numeric_uid, generate_convo_ai_token
 
-
 # A new session can be "starting" until the agent joins. The API decides which operations it accepts then.
 _ACTIVE_STATUSES = ("starting", "running")
 

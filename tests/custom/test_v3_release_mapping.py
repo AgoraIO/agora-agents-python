@@ -42,9 +42,8 @@ def test_gemini_sensitivity_values_are_normalized(level, nested):
 
 
 def test_tencent_tts_credentials_leave_params():
-    from agora_agent.cn import TencentTTS
-
     from agora_agent.agentkit.v3 import module
+    from agora_agent.cn import TencentTTS
 
     errors = []
     tts = module(TencentTTS(app_id="app", secret_id="id", secret_key="key", voice_type=1).to_config(), "tts", errors)
