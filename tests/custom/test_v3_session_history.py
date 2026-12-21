@@ -1,4 +1,4 @@
-"""GA ``GET /v1/projects/{appid}/sessions/{agent_session_id}/history`` (offline, mocked HTTP)."""
+"""``GET /v1/projects/{appid}/sessions/{agent_session_id}/history`` (offline, mocked HTTP)."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _history(status: str = "running", **extra: Any) -> Dict[str, Any]:
-    """A GA history window: greeting, voice turn, :speak line and :inject turn."""
+    """A history window: greeting, voice turn, :speak line and :inject turn."""
     return {
         "agent_session_id": SID,
         "status": status,
@@ -107,7 +107,7 @@ async def test_history_empty_items_and_optional_start_ts(async_: bool) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("async_", [False, True])
 async def test_history_accepts_unknown_additive_fields(async_: bool) -> None:
-    """Phase 2 enrichment (retained history, extra metadata) must not break GA callers."""
+    """Phase 2 enrichment (retained history, extra metadata) must not break existing callers."""
     payload = _history(
         "stopped",
         stop_ts=1737111999,

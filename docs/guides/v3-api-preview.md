@@ -32,7 +32,7 @@ Define function tools and MCP servers directly on the model. Remove the old adva
 Audit preset and pipeline IDs, speech controls, history and turn retrieval before switching.
 
 
-For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers all 36 GA operations, including session actions (`:speak`, `:inject`, `:interrupt`), conversation history (`sessions.history`, or `session.history()` in AgentKit) and eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
+For the everyday builder → session or saved-agent flow, start with the [agent workflow guide](./agent-workflow.md). Use `Agent.save()` to save a reusable configuration and assign it to an existing inbound number. The client covers all 36 operations, including session actions (`:speak`, `:inject`, `:interrupt`), conversation history (`sessions.history`, or `session.history()` in AgentKit) and eight campaign operations. See the [complete v3 reference](../reference/v3.md) for method arguments and required headers.
 
 | Object or API | Meaning | Available now |
 |---|---|---|
@@ -133,7 +133,7 @@ session = agent.create_session(
 
 Region constants now use lowercase values. Choose `global`, `north_america`, `europe`, `asia`, `india`, or `japan`. Only `global` allows excluding one non-global region.
 
-**Rollout pending.** The engineering OpenAPI file omits this field. Confirm backend support before relying on regional restrictions.
+**Rollout pending.** The v3 API contract omits this field. Confirm backend support before relying on regional restrictions.
 
 ## RTC media encryption
 

@@ -17,7 +17,7 @@ Read one topic for routine changes. Follow the detailed notes for behavior chang
 
 ## Design and migration
 
-- [GrillMe decisions](L2/agentkit-design-decisions.md)
+- [AgentKit design decisions](L2/agentkit-design-decisions.md)
 - [Session lifecycle](L2/session-lifecycle.md)
 - [Provider integration](L2/provider-integration.md)
 - [Migration checklist](L2/v2-v3-migration.md)

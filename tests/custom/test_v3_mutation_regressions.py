@@ -2,7 +2,7 @@
 
 Covers PY-05 (non-string RTC token), PY-19 (nested server_vad_config),
 PY-22 (GCM2 encryption serialization), managed credentials on
-PATCH /agents/{id} (Clause GA rejects "fields": null), variable `extract`
+PATCH /agents/{id} (the API rejects "fields": null), variable `extract`
 clearing and the MiniMax default speech speed.
 """
 

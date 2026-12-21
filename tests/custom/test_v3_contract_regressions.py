@@ -1,4 +1,4 @@
-"""Regression tests for Wave C3 high-priority SDK fixes and GA managed-mode alignment."""
+"""Regression tests for retries, saved-agent updates and managed credentials in v3."""
 
 from __future__ import annotations
 

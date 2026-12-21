@@ -973,7 +973,7 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `api_key` | string, required | `mllm.api_key` |
 | `url` | string | `mllm.url`; overrides base/path. Only the legacy `/v1/live` route on OpenAI's host is rewritten to `/v1/live/sessions`. Custom endpoints are preserved. |
 | `model` | `str` | `params.model`. Defaults to gpt-live-1. |
-| `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects require PR #1522; use params after rollout. |
+| `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects are not available yet. |
 | `base_url` | `str` | `params.base_url`. Host when url is omitted; default wss://api.openai.com. |
 | `path` | `str` | `params.path`. WebSocket path; default /v1/live/sessions. |
 | `alpha_selector` | `str` | Optional `params.alpha_selector` for preview contracts; omitted by default. |
@@ -997,7 +997,7 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `turn_detection` | object | Unsupported in v3; ignored with a warning. |
 | `input_audio_transcription` | object | Legacy Realtime option; rejected for GPT Live v3. |
 
-Backend PR #1522 is not assumed to be deployed, so custom voice objects, `responses_params`, and first-class `context_management` have no typed options. After rollout, opt in through raw `params`; before rollout, use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
+Custom voice objects, `responses_params`, and first-class `context_management` have no typed options because the API does not support them yet. After rollout, opt in through raw `params`; before rollout, use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
 
 For complete examples and main-body settings, see [GPT Live v3](../guides/openai-gpt-live-v3.md).
 

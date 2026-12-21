@@ -356,13 +356,13 @@ def replacement_patch(previous, desired, category=None):
             if desired.get("mode") == "cascaded" and key in {"mllm", "turn_detection", "silence_config"}:
                 continue
         if key not in result:
-            # A variable's `extract` is a boolean (default false) in the GA
+            # A variable's `extract` is a boolean (default false) in the v3
             # schema; reset it with its default instead of a schema-invalid null.
             result[key] = False if category == "variable" and key == "extract" else None
         elif isinstance(old, dict) and isinstance(result[key], dict):
             if key == "credential":
                 if result[key].get("mode") == "managed":
-                    # Managed credentials have no fields. Clause GA rejects
+                    # Managed credentials have no fields. The API rejects
                     # "fields": null on PATCH /agents/{id}; {"mode": "managed"}
                     # replaces any previous BYOK credential as a whole.
                     result[key].pop("fields", None)

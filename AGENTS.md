@@ -2,7 +2,7 @@
 
 ## Working on v3
 
-Start with the [repository card](docs/ai/L0_repo_card.md). Follow the relevant links for your change. Read the [GrillMe decisions](docs/ai/L2/agentkit-design-decisions.md) before changing AgentKit behavior. Keep the public guides, request tests and this record aligned. The shared rationale lives in the Fern configuration repository at `platform/AGENTKIT-DECISIONS.md`.
+Start with the [repository card](docs/ai/L0_repo_card.md). Follow the relevant links for your change. Read the [AgentKit design decisions](docs/ai/L2/agentkit-design-decisions.md) before changing AgentKit behavior. Keep the public guides, request tests and this record aligned.
 
 ## Release branches
 
