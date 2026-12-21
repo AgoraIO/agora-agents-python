@@ -89,6 +89,7 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 - **Tencent TTS** — `secret_id` and `secret_key` are sent as credentials.
 - **Gemini Live turn detection** — `START_SENSITIVITY_*` and `END_SENSITIVITY_*` values are accepted.
 - **`Retry-After` handling** — The client now respects the `retry-after-ms` response header.
+- **`Pool` export** — `from agora_agent import Pool` and `from agora_agent import *` work again.
 
 ## [v3.0.0-alpha.4] — 2026-11-06
 

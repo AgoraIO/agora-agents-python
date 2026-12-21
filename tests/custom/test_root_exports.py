@@ -64,3 +64,10 @@ def test_all_includes_agentkit_vendor_exports() -> None:
     assert "SpatiusAvatar" in agora_agent.__all__
     assert "CNAgent" in agora_agent.__all__
     assert "AgentClient" in agora_agent.__all__
+
+
+def test_every_root_export_resolves() -> None:
+    import agora_agent
+
+    missing = [name for name in agora_agent.__all__ if not hasattr(agora_agent, name)]
+    assert missing == []
