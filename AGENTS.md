@@ -6,9 +6,7 @@ Start with the [repository card](docs/ai/L0_repo_card.md). Follow the relevant l
 
 ## Release branches
 
-- Keep `main` stable. Open the consolidated `release/v3-platform` PR directly against `main`. Use a dedicated worktree for release work.
-- Maintain v2 fixes on `release/v2.x`, which starts at the published `v2.21.0` tag. Target maintenance PRs there. Review relevant provider fixes against the Platform contract before porting them to v3.
-- Check package versions, publishing workflows and distribution channels before creating a tag. Pushing a version tag can publish packages.
+- `main` is v3. `release/v2.x` is v2, which still receives patches. Check which one a change belongs to before you branch.
+- Target v2 fixes at `release/v2.x` and never merge one branch into the other. If a fix belongs in both, open a pull request for each and adapt it to that version's API.
+- Read [RELEASING.md](RELEASING.md) before changing versions or tags. For a v2 release, follow the `RELEASING.md` on `release/v2.x`. Pushing a `v*` tag starts a release, so get a maintainer's approval first.
 - Before retiring a branch, verify its changes are preserved and check open PR bases, installation instructions, GitHub Actions and Fern targets.
-
-Match the Git tag to the package version, such as `v3.0.0` for `3.0.0` or `v3.0.0-beta.1` for `3.0.0b1`. Keep the hyphen in beta tags, because the release workflow uses it to mark a prerelease. Run `python scripts/check_release_workflow.py --tag v3.0.0` first.
