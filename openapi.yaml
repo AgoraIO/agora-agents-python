@@ -2837,6 +2837,62 @@ components:
           description: >-
             What the variable means. Required when `extract` is `true`, where it serves as the
             extraction instruction.
+    VariableDefinitionUpdate:
+      type: object
+      description: >-
+        Partial merge-patch update for a variable definition. Omit fields to keep their saved
+        values, or set nullable fields such as `options` or `description` to `null` to remove them.
+      properties:
+        type:
+          oneOf:
+            - type: string
+              enum:
+                - str
+                - int
+                - float
+                - bool
+                - date
+                - datetime
+            - type: "null"
+          description: >-
+            The data type of the variable value. Pass `date` and `datetime` values as ISO 8601
+            strings, for example `"2026-09-30"` and `"2026-09-30T14:00:00Z"`.
+        required:
+          type:
+            - boolean
+            - "null"
+          description: >-
+            Whether a value is required in `values` when you start a session, or in each campaign
+            contact.
+        options:
+          oneOf:
+            - type: array
+              minItems: 1
+              maxItems: 100
+              uniqueItems: true
+              items:
+                type:
+                  - string
+                  - number
+                  - boolean
+            - type: "null"
+          description: >-
+            The allowed values, 1 to 100 unique items of the declared `type`. Set to `null` to
+            remove the allowed-values list.
+        extract:
+          type:
+            - boolean
+            - "null"
+          description: >-
+            Whether to extract this variable from the transcript after the session ends.
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: >-
+            What the variable means. Set to `null` to remove the description (only when `extract`
+            is `false`).
     Variables:
       type: object
       propertyNames:
@@ -3701,23 +3757,32 @@ components:
         agent_name:
           $ref: "#/components/schemas/AgentName"
         instructions:
-          $ref: "#/components/schemas/Instructions"
+          oneOf:
+            - $ref: "#/components/schemas/Instructions"
+            - type: "null"
         messages:
-          $ref: "#/components/schemas/Messages"
+          oneOf:
+            - $ref: "#/components/schemas/Messages"
+            - type: "null"
         variables:
-          type: object
+          type:
+            - object
+            - "null"
           propertyNames:
             pattern: ^[a-z][a-z0-9_]{0,63}$
           additionalProperties:
             oneOf:
-              - $ref: "#/components/schemas/VariableDefinition"
+              - $ref: "#/components/schemas/VariableDefinitionUpdate"
               - type: "null"
           description: >-
             Changes to the variables, keyed by variable name. Each definition you pass merges into
             the saved definition field by field, so set a field such as `options` to `null` to
-            remove it. Set a variable to `null` to remove the variable.
+            remove it. Set a variable to `null` to remove the variable, or set `variables` to
+            `null` to clear all variables.
         greeting:
-          type: object
+          type:
+            - object
+            - "null"
           additionalProperties: true
           description: >-
             Changes to the greeting. Pass any of the `greeting` fields of [Create an
@@ -3736,11 +3801,14 @@ components:
             `pause_state_enabled` are cleared for you; when you change a realtime
             `turn_detection.type`, the previous variant's fields are cleared.
         filler_words:
-          type: object
+          type:
+            - object
+            - "null"
           additionalProperties: true
           description: >-
             Changes to the filler words. Pass any of the `filler_words` fields of [Create an
-            agent](/en/api-reference/api-ref/conversational-ai/platform/create-agent).
+            agent](/en/api-reference/api-ref/conversational-ai/platform/create-agent). Set it to
+            `null` to remove filler words.
     Agent:
       type: object
       required:
