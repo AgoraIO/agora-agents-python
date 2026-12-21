@@ -87,7 +87,7 @@ Start the agent session. Generates an RTC token if not provided, validates avata
 |---|---|---|
 | **Signature** | `start() -> str` | `async start() -> str` |
 | **Returns** | Agent ID | Agent ID |
-| **Raises** | `RuntimeError` if not in `idle`, `stopped`, or `error` state | Same |
+| **Raises** | `RuntimeError` if a session is active on this handle, or if starting could dial a phone number twice | Same |
 | **Raises** | `ValueError` if avatar/TTS sample rate mismatch or an enabled avatar is used with MLLM | Same |
 
 <!-- snippet: fragment -->
@@ -101,12 +101,14 @@ agent_id = await session.start()
 
 ### `stop()`
 
-Stop the agent session. If the agent has already stopped (404 from API), transitions to `stopped` without raising.
+Stop the agent session. Succeeds if the session has already ended or is already stopping. Stopping is asynchronous, so `status` can be `stopping` afterwards. Call `get_info()` to confirm that the session has ended.
+
+If the request fails, the session may still be running. It keeps its ID, and you can call `stop()` again.
 
 | | Sync | Async |
 |---|---|---|
 | **Signature** | `stop() -> None` | `async stop() -> None` |
-| **Raises** | `RuntimeError` if not in `running` state | Same |
+| **Raises** | `RuntimeError` if there is no session to stop, or the API error if the request fails | Same |
 
 <!-- snippet: fragment -->
 ```python
@@ -325,8 +327,20 @@ Supported Agora-managed models:
 | Current State | Allowed Actions |
 |---|---|
 | `idle` | `start()` |
-| `starting` | (waiting for API) |
+| `starting` | `stop()` once `start()` has returned, `get_info()` |
 | `running` | `stop()`, `say()`, `interrupt()`, `history()`, `update()`, `get_history()`, `get_info()` |
-| `stopping` | (waiting for API) |
+| `stopping` | `stop()`, `get_info()`, `start()` (checks that the previous session has ended) |
 | `stopped` | `start()` (restart) |
-| `error` | `start()` (retry) |
+| `error` | `start()` (retry), and `stop()` if the previous `stop()` failed |
+
+A status the SDK doesn't recognize is returned as is. The session counts as active, so you can stop it.
+
+### Restarting a session
+
+After a `stopping` status or a failed `stop()`, `start()` first looks up the previous session:
+
+- If it has ended, the new session starts.
+- If it is still active, `start()` raises an error with its ID. Call `stop()` again, or create a new session.
+- If the lookup fails, RTC sessions still start, because the API rejects a second agent on the same channel and UID. Phone calls raise instead, because a second start would dial again.
+
+A phone call whose `start()` failed without a clear answer, such as a timeout, can only be retried if you passed `idempotency_key`. A newly created session is never blocked by an earlier one.

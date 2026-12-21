@@ -991,7 +991,7 @@ def test_ephemeral_rejects_undocumented_options(option, value):
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_new_session_stop_404_propagates_and_controls_never_request(async_):
+async def test_new_session_stop_404_succeeds_and_controls_never_request(async_):
     calls = []
     def handler(request):
         calls.append(request)
@@ -1009,13 +1009,11 @@ async def test_new_session_stop_404_propagates_and_controls_never_request(async_
             result = getattr(session, method)(*args)
             if async_:
                 await result
-    from agora_agent.core.api_error import ApiError
-    with pytest.raises(ApiError, match="TaskNotFound"):
-        if async_:
-            await session.stop()
-        else:
-            session.stop()
-    assert session.status == "error"
+    if async_:
+        await session.stop()
+    else:
+        session.stop()
+    assert session.status == "stopped"
     assert len(calls) == 2
 
 
@@ -1263,14 +1261,19 @@ async def test_new_stop_conflict_distinctions(async_, reason, expected):
         return httpx.Response(409, json={"reason": reason}) if request.url.path.endswith(":stop") else httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "STARTING"})
     agent = configured(make_client(handler, async_))
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
-    if async_:
-        await session.start()
-        with pytest.raises(ApiError):
+    async def stop():
+        if async_:
+            await session.start()
             await session.stop()
-    else:
-        session.start()
-        with pytest.raises(ApiError):
+        else:
+            session.start()
             session.stop()
+
+    if reason == "Other":
+        with pytest.raises(ApiError):
+            await stop()
+    else:
+        await stop()
     assert session.status == expected
 
 
@@ -1289,14 +1292,12 @@ async def test_session_can_refresh_after_stop_conflict_finishes(async_):
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
     if async_:
         await session.start()
-        with pytest.raises(Exception):
-            await session.stop()
+        await session.stop()
         assert session.status == "stopping"
         await session.get_info()
     else:
         session.start()
-        with pytest.raises(Exception):
-            session.stop()
+        session.stop()
         assert session.status == "stopping"
         session.get_info()
     assert session.status == "stopped"

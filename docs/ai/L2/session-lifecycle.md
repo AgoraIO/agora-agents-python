@@ -13,7 +13,7 @@ Read when changing start, stop or recovery.
 | GET `/sessions/{agent_session_id}/history` | Read the conversation window (`SessionHistory`). `status` is any `SessionStatus`, `start_ts` is Unix seconds, `items` may be empty. Keep the response open to additive fields. `403 HistoryDisabled`, `404 TaskNotFound`, `409 TaskNotRunning` |
 | POST `/sessions/{agent_session_id}:stop` | No body. Returns `Session` (`stopping` or `stopped`). |
 
-Use `AgentSession.get(client, session_id)` to resume control after restart. If the ID is known, `client.sessions.stop(agent_session_id=session_id)` needs no preceding list or get. A local stop transition or a successful response can precede remote completion. The returned status may be `stopping`. Poll by ID if completion matters. Check status casing at the adapter boundary. Preserve 404 and 409 reasons. A timeout does not establish completion.
+Use `AgentSession.get(client, session_id)` to resume control after restart. If the ID is known, `client.sessions.stop(agent_session_id=session_id)` needs no preceding list or get. A local stop transition or a successful response can precede remote completion. The returned status may be `stopping`. Poll by ID if completion matters. Check status casing at the adapter boundary. Preserve 404 and 409 reasons. A timeout does not establish completion, so a failed stop keeps the session ID and stays retryable. Restarting after `stopping` or a failed stop looks up the previous session first.
 
 For an unknown ID, narrow the list by channel, status and start time and follow opaque cursors. Phone sessions have no RTC channel. Never stop the first result on a name match. Reconcile an ambiguous start before retrying and reuse its idempotency key.
 

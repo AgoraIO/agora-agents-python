@@ -465,8 +465,8 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         client with the same credentials used to start the agent and call this
         method.
 
-        If the agent has already stopped (e.g., timed out or crashed), this
-        method returns successfully rather than raising.
+        If the agent has already stopped or is already stopping, this method
+        returns successfully rather than raising.
 
         Parameters
         ----------
@@ -482,8 +482,10 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         try:
             self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
-            if e.status_code == 404:
-                return  # Agent already stopped — treat as success
+            from .agentkit.agent_session import is_session_ended_error, is_session_stopping_error
+
+            if is_session_ended_error(e) or is_session_stopping_error(e):
+                return
             raise
 
 
@@ -812,8 +814,8 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         a client with the same credentials used to start the agent and call this
         method.
 
-        If the agent has already stopped (e.g., timed out or crashed), this
-        method returns successfully rather than raising.
+        If the agent has already stopped or is already stopping, this method
+        returns successfully rather than raising.
 
         Parameters
         ----------
@@ -829,8 +831,10 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         try:
             await self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
-            if e.status_code == 404:
-                return  # Agent already stopped — treat as success
+            from .agentkit.agent_session import is_session_ended_error, is_session_stopping_error
+
+            if is_session_ended_error(e) or is_session_stopping_error(e):
+                return
             raise
 
 

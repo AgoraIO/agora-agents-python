@@ -27,7 +27,7 @@ idle → starting → running → stopping → stopped
 | `running` | Agent is active and processing audio |
 | `stopping` | `stop()` called, waiting for graceful shutdown |
 | `stopped` | Agent has stopped (can be restarted) |
-| `error` | An error occurred (can be restarted) |
+| `error` | The session failed, or a request failed. After a failed `stop()` you can call it again |
 
 You can check the current state with `session.status`.
 
@@ -207,4 +207,4 @@ session = agent.create_session(channel=f"demo-channel-{int(time.time())}", agent
 session.say('Hello!')  # RuntimeError: Cannot say in idle state
 ```
 
-The `stop()` method handles already-stopped agents gracefully — if the API returns a 404 (agent already gone), the session transitions to `stopped` without raising.
+The `stop()` method succeeds if the session has already ended or is already stopping. If the request fails, the session keeps its ID and you can call `stop()` again. See [restarting a session](../reference/session.md#restarting-a-session).
