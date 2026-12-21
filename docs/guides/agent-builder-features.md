@@ -1,14 +1,13 @@
 ---
 sidebar_position: 5
 title: Agent Builder Features
-description: Configure SAL, advanced features, parameters, geofence, labels, RTC, filler words, and more.
+description: Configure tools, filler words, and more.
 ---
 
 # Agent Builder Features
 
 The Agent builder supports many configuration options beyond the core LLM, TTS, and STT vendors. This guide shows how to use each feature.
 
-For string values with a finite set of options (e.g. `data_channel`, `sal_mode`, `area`), use the type-safe constants (`DataChannel`, `SalModeValues`, `GeofenceArea`, etc.) instead of raw strings to avoid typos and get IDE autocomplete.
 
 Unless noted otherwise, examples below assume you already created a client:
 
@@ -24,99 +23,32 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 
 | Feature | Method | Description |
 |---|---|---|
-| `sal` | `with_sal(config)` | Selective Attention Locking — speaker recognition and noise suppression |
-| `advanced_features` | `with_advanced_features(features)` | Enable MLLM, RTM, SAL, tools |
-| `tools` | `with_tools(enabled=True)` | Enable MCP and inline LLM tool invocation |
-| `parameters` | `with_parameters(params)` | Silence config, farewell config, data channel |
-| `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
-| `max_history` | LLM vendor option | Max conversation turns in LLM context |
-| `geofence` | `with_geofence(config)` | Restrict backend server regions |
-| `labels` | `with_labels(labels)` | Custom key-value labels (returned in callbacks) |
-| `rtc` | `with_rtc(config)` | RTC media encryption |
+| `pipeline.silence_config` | `with_silence` | Prompt the participant after silence |
+| `failure_message` | LLM vendor option | Message spoken when LLM fails |
+| `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
 
-## SAL (Selective Attention Locking)
+## Tool configuration
 
-SAL helps the agent focus on the primary speaker and suppress background noise. Enable it via `advanced_features` and configure with `with_sal`:
+Pass inline function tools and MCP servers to the LLM or realtime vendor. AgentKit sends them with the model. Function tool names can contain only letters and digits, such as `getWeather`, and each tool needs a description. See the [upgrade guide](./v3-api-preview.md) for all the rules. The platform enables client signaling automatically. The v3 API has no Selective Attention Locking (SAL) setting, so starting or saving an agent that uses `with_sal()` fails.
 
-```python
-from agora_agent import (
-    Agent,
-    Agora,
-    Area,
-    AdvancedFeatures,
-    SalConfig,
-    SalModeValues,
-    OpenAI,
-    ElevenLabsTTS,
-    DeepgramSTT,
-)
+## Silence handling
 
-agent = (
-    Agent(client=client,
-        advanced_features=AdvancedFeatures(enable_sal=True),
-    )
-    .with_sal(SalConfig(
-        sal_mode=SalModeValues.LOCKING,
-        sample_urls={'primary-speaker': 'https://example.com/voiceprint.pcm'},
-    ))
-    .with_llm(OpenAI(
-        api_key='your-key',
-        base_url='https://api.openai.com/v1/chat/completions',
-        model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
-    ))
-    .with_tts(ElevenLabsTTS(key='your-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='your-key', model='nova-2', language='en-US'))
-)
-```
-
-Use `SalModeValues.LOCKING` or `SalModeValues.RECOGNITION` for type safety.
-
-## Advanced Features
-
-Enable MLLM, RTM, SAL, or tools:
-
-```python
-from agora_agent import Agent, AdvancedFeatures, OpenAIRealtime
-
-# MLLM mode (see mllm-flow guide)
-agent = Agent(client=client).with_mllm(OpenAIRealtime(api_key='...'))
-
-# RTM signaling for custom data delivery
-agent = Agent(client=client, advanced_features=AdvancedFeatures(enable_rtm=True))
-
-# Enable tool invocation via MCP
-agent = Agent(client=client).with_tools()
-```
-
-## Session Parameters
-
-Configure silence handling, farewell behavior, and data channel:
+Choose how long the agent waits before prompting the user.
 
 ```python
 from agora_agent import (
     Agent,
-    SessionParams,
     SilenceConfig,
-    FarewellConfig,
     SilenceActionValues,
-    DataChannel,
 )
 
 agent = (
     Agent(client=client)
-    .with_parameters(SessionParams(
-        silence_config=SilenceConfig(
-            timeout_ms=10000,
-            action=SilenceActionValues.SPEAK,
-            content="I'm still here. Take your time.",
-        ),
-        farewell_config=FarewellConfig(
-            graceful_enabled=True,
-            graceful_timeout_seconds=10,
-        ),
-        data_channel=DataChannel.RTM,  # or DataChannel.DATASTREAM
+    .with_silence(SilenceConfig(
+        timeout_ms=10000,
+        action=SilenceActionValues.SPEAK,
+        content="I'm still here. Take your time.",
     ))
     .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
     .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
@@ -141,127 +73,31 @@ agent = (
 )
 ```
 
-## Geofence
+## Filler words
 
-Restrict which geographic regions the backend can use:
-
-```python
-from agora_agent import Agent, GeofenceConfig, GeofenceArea, GeofenceExcludeArea
-
-agent = (
-    Agent(client=client)
-    .with_geofence(GeofenceConfig(area=GeofenceArea.NORTH_AMERICA))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-
-# Global with exclusion
-agent = (
-    Agent(client=client)
-    .with_geofence(GeofenceConfig(area=GeofenceArea.GLOBAL, exclude_area=GeofenceExcludeArea.EUROPE))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-```
-
-Use `GeofenceArea` and `GeofenceExcludeArea` for type-safe region values.
-
-## Labels
-
-Attach custom labels returned in notification callbacks:
+While the agent waits for the LLM, it can play a short phrase. This example waits 1.5 seconds and shuffles the phrases.
 
 ```python
-agent = (
-    Agent(client=client)
-    .with_labels({
-        'environment': 'production',
-        'team': 'support',
-        'version': '1.2.0',
-    })
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
+support = agent.with_filler_words({
+    "trigger": {"response_wait_ms": 1500},
+    "content": {"mode": "static", "phrases": ["Let me check.", "One moment."]},
+})
 ```
 
-## RTC Encryption
+AgentKit enables filler words when configured. Set `"enabled": False` alongside the trigger and content to disable playback while keeping those settings. If you supply a trigger, its mode defaults to `fixed_time` and `response_wait_ms` must be an integer from 100 to 10,000. Omit the whole configuration to leave filler words off on a new agent.
 
-Configure RTC media encryption:
-
-```python
-from agora_agent import Agent, RtcConfig
-
-agent = (
-    Agent(client=client)
-    .with_rtc(RtcConfig(
-        encryption_key='your-32-byte-key',
-        encryption_mode=5,  # AES_128_GCM
-    ))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-```
-
-## Filler Words
-
-Play filler words while waiting for the LLM response:
-
-```python
-from agora_agent import (
-    Agent,
-    FillerWordsConfig,
-    FillerWordsTrigger,
-    FillerWordsTriggerFixedTimeConfig,
-    FillerWordsContent,
-    FillerWordsContentStaticConfig,
-    FillerWordsSelectionRule,
-)
-
-agent = (
-    Agent(client=client)
-    .with_filler_words(FillerWordsConfig(
-        enable=True,
-        trigger=FillerWordsTrigger(
-            mode='fixed_time',
-            fixed_time_config=FillerWordsTriggerFixedTimeConfig(response_wait_ms=2000),
-        ),
-        content=FillerWordsContent(
-            mode='static',
-            static_config=FillerWordsContentStaticConfig(
-                phrases=['Let me think...', 'One moment...', 'Hmm...'],
-                selection_rule=FillerWordsSelectionRule.SHUFFLE,
-            ),
-        ),
-    ))
-    .with_llm(OpenAI(api_key='...', base_url='https://api.openai.com/v1/chat/completions', model='gpt-4o-mini'))
-    .with_tts(ElevenLabsTTS(key='...', model_id='...', voice_id='...', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
-    .with_stt(DeepgramSTT(api_key='...', model='nova-2'))
-)
-```
+Use `static` with 1–100 phrases and a selection rule of `shuffle` (default) or `round_robin`. For `generated` content, supply nonblank instructions directly on the content object. The agent uses its own BYOK OpenAI, Groq, or xAI LLM with OpenAI style, a model, and no custom headers.
 
 ## Properties (Getters)
 
 Read back configuration via properties:
 
 ```python
-from agora_agent import Agent, GeofenceConfig, GeofenceArea
+from agora_agent import Agent
 
-agent = (
-    Agent(client=client)
-    .with_geofence(GeofenceConfig(area=GeofenceArea.EUROPE))
-    .with_labels({'env': 'staging'})
-)
+agent = Agent(client=client)
 
-agent.geofence       # GeofenceConfig(area='EUROPE')
-agent.labels         # {'env': 'staging'}
 agent.sal            # SalConfig | None
-agent.advanced_features
-agent.parameters
-agent.failure_message
-agent.rtc
 agent.filler_words
 agent.config         # Full read-only snapshot
 ```
@@ -270,23 +106,11 @@ agent.config         # Full read-only snapshot
 
 ```python
 from agora_agent import Agora, Area
-from agora_agent import (
 import time
+from agora_agent import (
     Agent,
-    AdvancedFeatures,
-    SessionParams,
     SilenceConfig,
-    FarewellConfig,
-    GeofenceConfig,
-    GeofenceArea,
-    FillerWordsConfig,
-    FillerWordsTrigger,
-    FillerWordsTriggerFixedTimeConfig,
-    FillerWordsContent,
-    FillerWordsContentStaticConfig,
     SilenceActionValues,
-    DataChannel,
-    FillerWordsSelectionRule,
 )
 from agora_agent import OpenAI, ElevenLabsTTS, DeepgramSTT
 
@@ -298,45 +122,24 @@ client = Agora(
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_greeting('Hello! How can I help?').with_instructions('You are a helpful voice assistant.').with_llm(OpenAI(
         api_key='your-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful voice assistant.'}],
-        greeting_message='Hello! How can I help?',
         failure_message='Sorry, I had trouble processing that.',
         max_history=20,
     ))
     .with_tts(ElevenLabsTTS(key='your-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
     .with_stt(DeepgramSTT(api_key='your-key', model='nova-2', language='en-US'))
-    .with_advanced_features(AdvancedFeatures(enable_rtm=True))
-    .with_parameters(SessionParams(
-        silence_config=SilenceConfig(
-            timeout_ms=8000,
-            action=SilenceActionValues.SPEAK,
-            content="I'm listening.",
-        ),
-        farewell_config=FarewellConfig(
-            graceful_enabled=True,
-            graceful_timeout_seconds=5,
-        ),
+    .with_silence(SilenceConfig(
+        timeout_ms=8000,
+        action=SilenceActionValues.SPEAK,
+        content="I'm listening.",
     ))
-    .with_geofence(GeofenceConfig(area=GeofenceArea.NORTH_AMERICA))
-    .with_labels({'app': 'voice-assistant', 'version': '2.0'})
-    .with_filler_words(FillerWordsConfig(
-        enable=True,
-        trigger=FillerWordsTrigger(
-            mode='fixed_time',
-            fixed_time_config=FillerWordsTriggerFixedTimeConfig(response_wait_ms=1500),
-        ),
-        content=FillerWordsContent(
-            mode='static',
-            static_config=FillerWordsContentStaticConfig(
-                phrases=['Let me think...', 'One moment please.'],
-                selection_rule=FillerWordsSelectionRule.SHUFFLE,
-            ),
-        ),
-    ))
+    .with_filler_words({
+        "trigger": {"response_wait_ms": 1500},
+        "content": {"mode": "static", "phrases": ["Let me check.", "One moment."]},
+    })
 )
 
 session = agent.create_session(
@@ -354,5 +157,5 @@ agent_id = session.start()
 
 - [Agent Reference](../reference/agent.md) — full API signatures
 - [Cascading Flow](./cascading-flow.md) — ASR → LLM → TTS setup
-- [MLLM Flow](./mllm-flow.md) — multimodal flow with `advanced_features.enable_mllm`
+- [MLLM Flow](./mllm-flow.md) — multimodal flow with `mllm.enable`
 - [Regional Routing](./regional-routing.md) — client area and geofence

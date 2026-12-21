@@ -1,664 +1,355 @@
-"""Tests for provider-agnostic preview routing infrastructure."""
-
+"""Early access providers: detection, the feature header, builders and the save guard."""
+import asyncio
+import inspect
 import json
-from typing import Dict, List
 
 import httpx
 import pytest
-from pydantic import ConfigDict, ValidationError
+from pydantic import ValidationError
 
 from agora_agent import (
-    SONIOX_OMNIO_URL,
     Agent,
+    AgentSession,
     Agora,
     Area,
     AsyncAgora,
+    DeepgramSTT,
     FishAudioRealtime,
-    FishAudioRealtimeModels,
-    Gemini,
-    GoogleTTS,
+    GeminiLive,
+    GeminiLiveDuplex,
+    GeminiSTT,
+    GradiumTTS,
+    OpenAI,
     OpenAIRealtime,
+    RimePrism,
+    RimeTTS,
     SonioxOmnio,
-    SonioxOmnioModels,
 )
-from agora_agent.agentkit import AdvancedFeatures
-from agora_agent.agentkit.debug import REDACTED, redact_secrets
-from agora_agent.agentkit.preview import (
-    PREVIEW_API_BASE_URL,
-    PREVIEW_FEATURE_HEADER,
-    PreviewFeatures,
-    create_preview_session_clients,
-    required_preview_features,
-)
-from agora_agent.agentkit.preview import client as preview_client
-from agora_agent.agentkit.vendors import BaseMLLM, BaseSTT
+from agora_agent.agentkit.v3 import build_body
+from agora_agent.agentkit.vendors import GEMINI_LIVE_MODEL_TABLE, GEMINI_PREVIEW_MLLM_MODELS
+from agora_agent.agentkit.vendors.catalog import GLOBAL_VENDOR_NAMESPACE
+from agora_agent.agentkit.vendors.namespaces import GlobalMLLMVendors
+from agora_agent.cn import QwenOmni
+from agora_agent.v3 import V3Options, V3ValidationError
+from agora_agent.v3.preview import PREVIEW_FEATURE_HEADER, PreviewFeatures, required_preview_features
 
-API_KEY = "test-google-api-key"
-APP_ID = "0" * 32
-APP_CERTIFICATE = "1" * 32
-TEST_FEATURE = "future-asr"
-TEST_VENDOR = "future_preview"
-FISH_AUDIO_URL = "wss://api.fish.audio/v1/realtime"
-FISH_AUDIO_MODEL = "realtime-1-mini"
+both = pytest.mark.parametrize("async_", [False, True])
+FISH_URL = "wss://api.fish.audio/v1/realtime"
+SPEAKERS = [{"name": "Harper", "voice_id": "v1"}, {"name": "Nolan", "voice_id": "v2"}]
 
 
-class _PreviewSTT(BaseSTT):
-    model_config = ConfigDict(extra="forbid")
-
-    def to_config(self) -> Dict[str, object]:
-        return {
-            "vendor": TEST_VENDOR,
-            "params": {"preview_option": True, "optional": None},
-        }
+async def call(result):
+    return await result if inspect.isawaitable(result) else result
 
 
-class _Recorder(httpx.MockTransport):
-    def __init__(self) -> None:
-        self.requests: List[httpx.Request] = []
-        super().__init__(self._handle)
+class Recorder:
+    def __init__(self, *replies):
+        self.requests = []
+        self.replies = list(replies)
 
-    def _handle(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request):
         self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        reply = self.replies.pop(0) if self.replies else None
+        if isinstance(reply, Exception):
+            raise reply
+        if reply is not None:
+            return reply
+        return httpx.Response(201 if request.method == "POST" else 200, headers={"ETag": "1"}, json={
+            "agent_session_id": "s1", "status": "running", "create_ts": 1})
+
+    @property
+    def features(self):
+        return [request.headers.get(PREVIEW_FEATURE_HEADER) for request in self.requests]
 
 
-@pytest.fixture
-def registered_preview_asr(monkeypatch):
-    monkeypatch.setitem(preview_client._PREVIEW_FEATURES_BY_CATEGORY["asr"], TEST_VENDOR, TEST_FEATURE)
+def client_for(handler, async_=False, headers=None, v3_headers=None):
+    """A client on the default production host."""
+    transport = httpx.MockTransport(handler)
+    http = httpx.AsyncClient(transport=transport) if async_ else httpx.Client(transport=transport)
+    return (AsyncAgora if async_ else Agora)(area=Area.US, app_id="project", auth_token="token", httpx_client=http,
+                                             headers=headers, v3=V3Options(headers=v3_headers or {}))
 
 
-def _complete_preview_agent(client) -> Agent:
-    return (
-        Agent(client=client)
-        .with_stt(_PreviewSTT())
-        .with_llm(Gemini(api_key=API_KEY, model="gemini-2.0-flash"))
-        .with_tts(
-            GoogleTTS(
-                key=API_KEY,
-                voice_name="en-US-Chirp3-HD-Charon",
-                language_code="en-US",
-            )
-        )
-    )
+def realtime(client, mllm):
+    return Agent(client=client).with_mllm(mllm)
 
 
-def test_gemini_is_not_registered_for_preview_routing() -> None:
-    assert required_preview_features({"asr": {"vendor": "gemini"}}) == []
+def cascaded(client, *, stt=None, tts=None):
+    return (Agent(client=client).with_stt(stt or DeepgramSTT(api_key="k", model="nova-3"))
+            .with_llm(OpenAI(model="gpt-4o-mini"))
+            .with_tts(tts or RimeTTS(key="k", speaker="astra", model_id="mistv2")))
 
 
-def test_gpt_live_is_not_registered_for_preview_routing() -> None:
-    assert required_preview_features({"mllm": {"vendor": "openai_gpt_live"}}) == []
+def session_for(agent, async_, channel="c"):
+    create = agent.create_async_session if async_ else agent.create_session
+    return create(channel=channel, agent_uid="1", remote_uids=["2"])
 
 
-@pytest.mark.parametrize(
-    ("mllm", "features"),
-    [
-        ({"vendor": "openai", "url": FISH_AUDIO_URL, "params": {"model": FISH_AUDIO_MODEL}}, ["fish-audio"]),
-        ({"vendor": "openai", "url": FISH_AUDIO_URL, "params": {"model": "gpt-realtime"}}, []),
-        (
-            {"vendor": "openai", "url": "wss://example.test/realtime", "params": {"model": FISH_AUDIO_MODEL}},
-            [],
-        ),
-        ({"vendor": "openai", "params": {"model": FISH_AUDIO_MODEL}}, []),
-        ({"vendor": "gemini", "url": FISH_AUDIO_URL, "params": {"model": FISH_AUDIO_MODEL}}, []),
-        ({"url": FISH_AUDIO_URL, "params": {"model": FISH_AUDIO_MODEL}}, []),
-        ({"vendor": "openai", "url": FISH_AUDIO_URL}, []),
-    ],
-)
-def test_fish_audio_preview_routing_uses_resolved_mllm_config(mllm, features) -> None:
-    assert required_preview_features({"mllm": mllm}) == features
-
-
-def _fish_audio_realtime() -> OpenAIRealtime:
-    return OpenAIRealtime(
-        api_key="test-fish-key",
-        url=FISH_AUDIO_URL,
-        model=FISH_AUDIO_MODEL,
-        voice="test-fish-voice",
-        input_audio_transcription={},
-    )
-
-
-def _assert_fish_audio_start(request: httpx.Request) -> None:
-    properties = json.loads(request.content)["properties"]
-    assert properties["advanced_features"]["enable_mllm"] is True
-    assert properties["mllm"] == {
-        "vendor": "openai",
-        "url": FISH_AUDIO_URL,
-        "api_key": "test-fish-key",
-        "params": {
-            "model": FISH_AUDIO_MODEL,
-            "voice": "test-fish-voice",
-            "input_audio_transcription": {},
-        },
-    }
-
-
-def test_fish_audio_session_lifecycle_stays_on_preview() -> None:
-    recorder = _Recorder()
-    with httpx.Client(transport=recorder) as transport:
-        client = Agora(
-            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
-            headers={"x-custom": "kept"}, httpx_client=transport,
-        )
-        session = (
-            Agent(client)
-            .with_advanced_features(AdvancedFeatures(enable_rtm=True))
-            .with_mllm(_fish_audio_realtime())
-            .create_session(channel="fish-preview", agent_uid="1", remote_uids=["100"])
-        )
-        session.start()
-        session.say("hello")
-        session.interrupt()
-        session.get_history()
-        session.stop()
-
-        Agent(client).with_mllm(OpenAIRealtime(api_key="test-openai-key", model="gpt-realtime")).create_session(
-            channel="openai-realtime", agent_uid="1", remote_uids=["100"],
-        ).start()
-
-    assert len(recorder.requests) == 6
-    for request in recorder.requests[:5]:
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == ["fish-audio"]
-        assert request.headers["x-custom"] == "kept"
-    _assert_fish_audio_start(recorder.requests[0])
-    properties = json.loads(recorder.requests[0].content)["properties"]
-    assert properties["advanced_features"]["enable_rtm"] is True
-    assert properties["parameters"]["data_channel"] == "rtm"
-    production_request = recorder.requests[-1]
-    assert str(production_request.url).startswith(f"{client.get_current_url()}/")
-    assert PREVIEW_FEATURE_HEADER not in production_request.headers
+PREVIEW_AGENTS = {
+    "rime": (lambda c: realtime(c, RimePrism(api_key="k")), "avatar-actions", "Rime Prism"),
+    "soniox": (lambda c: realtime(c, SonioxOmnio(api_key="k")), "avatar-actions", "Soniox Omnio"),
+    "duplex": (lambda c: realtime(c, GeminiLiveDuplex(api_key="k")), "gemini", "Gemini Live Duplex"),
+    "live-4": (lambda c: realtime(c, GeminiLive(api_key="k", model=" gemini-4-live ")), "gemini", "gemini-4-live"),
+    "translate": (lambda c: realtime(c, GeminiLive(api_key="k", model="gemini-4-live-translate")), "gemini", "gemini-4-live-translate"),
+    "live-1": (lambda c: realtime(c, GeminiLive(api_key="k", model="models/gemini-live-1")), "gemini", "models/gemini-live-1"),
+    "fish": (lambda c: realtime(c, FishAudioRealtime(api_key="k", voice="v")), "fish-audio", "Fish Audio Realtime"),
+    "fish-openai": (lambda c: realtime(c, OpenAIRealtime(api_key="k", url=FISH_URL, model="realtime-1-mini")), "fish-audio", "Fish Audio Realtime"),
+    "asr-live": (lambda c: cascaded(c, stt=GeminiSTT(api_key="k", model="gemini-transcribe-live-1")), "gemini", "gemini-transcribe-live-1"),
+    "asr": (lambda c: cascaded(c, stt=GeminiSTT(api_key="k", model="gemini-transcribe-1")), "gemini", "gemini-transcribe-1"),
+    "gradium": (lambda c: cascaded(c, tts=GradiumTTS(api_key="k", speakers=SPEAKERS)), "avatar-actions", "Gradium Full-Duplex TTS"),
+    "two": (lambda c: cascaded(c, stt=GeminiSTT(api_key="k", model="gemini-transcribe-1"), tts=GradiumTTS(api_key="k", speakers=SPEAKERS)),
+            "gemini,avatar-actions", "gemini-transcribe-1 and Gradium Full-Duplex TTS are"),
+}
+PRODUCTION_AGENTS = {
+    "openai": lambda c: realtime(c, OpenAIRealtime(api_key="k", model="gpt-realtime")),
+    "gemini": lambda c: realtime(c, GeminiLive(api_key="k")),
+    "qwen": lambda c: realtime(c, QwenOmni(api_key="k", url="wss://example.com/v1")),
+    "gemini-asr": lambda c: cascaded(c, stt=GeminiSTT(api_key="k")),
+    "rime-tts": cascaded,
+    "gradium": lambda c: cascaded(c, tts=GradiumTTS(api_key="k", voice_id="v1")),
+}
 
 
 @pytest.mark.asyncio
-async def test_fish_audio_async_session_uses_preview() -> None:
-    recorder = _Recorder()
-    async with httpx.AsyncClient(transport=recorder) as transport:
-        client = AsyncAgora(
-            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
-            headers={"Agora-Feature": "caller-value"}, httpx_client=transport,
-        )
-        session = Agent(client).with_mllm(_fish_audio_realtime()).create_async_session(
-            channel="fish-preview", agent_uid="1", remote_uids=["100"],
-        )
-        await session.start()
-        await session.stop()
-
-    assert len(recorder.requests) == 2
-    assert PreviewFeatures.FISH_AUDIO == "fish-audio"
-    for request in recorder.requests:
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [PreviewFeatures.FISH_AUDIO]
-    _assert_fish_audio_start(recorder.requests[0])
+@both
+@pytest.mark.parametrize("name", PREVIEW_AGENTS)
+async def test_start_sends_the_feature_and_later_operations_do_not(name, async_):
+    build, feature, _ = PREVIEW_AGENTS[name]
+    seen = Recorder()
+    session = session_for(build(client_for(seen, async_)), async_)
+    await call(session.start())
+    await call(session.get_info())
+    await call(session.say("Hi"))
+    await call(session.interrupt())
+    await call(session.stop())
+    assert seen.features == [feature, None, None, None, None]
+    assert seen.requests[0].url.path == "/v1/projects/project/sessions/ephemeral"
+    assert {request.url.host for request in seen.requests} == {"agents.api.agora.io"}
+    assert PREVIEW_FEATURE_HEADER not in seen.requests[0].content.decode()
 
 
-def test_fish_audio_realtime_minimum_config_matches_openai_realtime() -> None:
-    config = FishAudioRealtime(api_key="k", voice="v").to_config()
-    assert config == {
-        "vendor": "openai",
-        "api_key": "k",
-        "url": FISH_AUDIO_URL,
-        "params": {
-            "model": FISH_AUDIO_MODEL,
-            "voice": "v",
-            "input_audio_transcription": {},
-        },
-    }
-    assert FishAudioRealtimeModels.MINI == FISH_AUDIO_MODEL
-    assert config == OpenAIRealtime(
-        api_key="k", url=FISH_AUDIO_URL, model=FISH_AUDIO_MODEL, voice="v",
-        input_audio_transcription={},
-    ).to_config()
-    assert config["params"]["input_audio_transcription"] == {}
-    assert required_preview_features({"mllm": config}) == ["fish-audio"]
+@pytest.mark.asyncio
+@both
+@pytest.mark.parametrize("name", PRODUCTION_AGENTS)
+async def test_production_providers_send_no_feature(name, async_):
+    seen = Recorder()
+    await call(session_for(PRODUCTION_AGENTS[name](client_for(seen, async_)), async_).start())
+    assert seen.features == [None]
 
 
-def test_fish_audio_realtime_overrides() -> None:
-    messages = [{"role": "system", "content": "hi"}]
-    kwargs = dict(
-        api_key="k", voice="v", greeting_message="hello", messages=messages,
-        instructions="be brief", params={"temperature": 0.5},
+@pytest.mark.parametrize("pipeline,expected", [
+    ({"mllm": {"vendor": "gemini_duplex", "model": "anything"}}, ["gemini"]),
+    ({"mllm": {"vendor": "rime"}}, ["avatar-actions"]),
+    ({"mllm": {"vendor": "soniox", "params": {"model": "future"}}}, ["avatar-actions"]),
+    ({"mllm": {"vendor": "gemini", "params": {"model": "gemini-4-live"}}}, ["gemini"]),
+    ({"mllm": {"vendor": "gemini", "model": "gemini-4-live-next"}}, []),
+    ({"mllm": {"vendor": "vertexai", "model": "gemini-4-live"}}, []),
+    ({"mllm": {"vendor": "openai", "url": FISH_URL, "params": {"model": "realtime-1-mini"}}}, ["fish-audio"]),
+    ({"mllm": {"vendor": "openai", "url": FISH_URL + "/", "model": "realtime-1-mini"}}, []),
+    ({"mllm": {"vendor": "openai", "url": FISH_URL, "model": "realtime-2"}}, []),
+    ({"mllm": {"vendor": "openai", "model": "realtime-1-mini"}}, []),
+    ({"mllm": {"vendor": "acme"}}, []),
+    ({"mllm": {"vendor": "Rime"}}, []),
+    ({"asr": {"vendor": "gemini", "model": "gemini-transcribe-1"}}, ["gemini"]),
+    ({"asr": {"vendor": "google", "model": "gemini-transcribe-1"}}, []),
+    ({"tts": {"vendor": "rime"}}, []),
+    ({"tts": {"vendor": "gradium", "params": {"speakers": []}}}, []),
+    ({"tts": {"vendor": "gradium", "params": {"speakers": "v1"}}}, []),
+    ({"tts": {"vendor": "gradium", "params": {"speakers": SPEAKERS}}, "asr": {"vendor": "gemini", "model": "gemini-transcribe-1"}},
+     ["gemini", "avatar-actions"]),
+    ({"mllm": {"vendor": "rime"}, "tts": {"vendor": "gradium", "params": {"speakers": SPEAKERS}}}, ["avatar-actions"]),
+    ({"mllm": None}, []),
+    (None, []),
+])
+def test_detection_uses_exact_matches(pipeline, expected):
+    assert required_preview_features(pipeline) == expected
+
+
+def raw_start(client, vendor="rime", request_options=None):
+    params = {"flag": False, "n": 0, "list": [], "nested": {"a": []}}
+    return client.sessions.start_ephemeral(
+        agent={"pipeline": {"mode": "realtime", "mllm": {
+            "vendor": vendor, "credential": {"mode": "byok", "fields": {"api_key": "k"}}, "params": params}}},
+        transport={"type": "rtc", "channel": "c", "uid": "1", "subscribe_uids": ["2"]},
+        request_options=request_options,
     )
-    config = FishAudioRealtime(**kwargs).to_config()
-    assert config["greeting_message"] == "hello"
-    assert config["messages"] == messages
-    assert config["params"]["input_audio_transcription"] == {}
-    assert config == OpenAIRealtime(
-        url=FISH_AUDIO_URL, model=FISH_AUDIO_MODEL,
-        input_audio_transcription={}, **kwargs,
-    ).to_config()
 
 
-def test_fish_audio_realtime_rejects_input_audio_transcription() -> None:
-    with pytest.raises(ValidationError, match="not configurable"):
-        FishAudioRealtime(api_key="k", voice="v", input_audio_transcription={"model": "x"})
+@pytest.mark.asyncio
+@both
+async def test_raw_bodies_are_detected_and_sent_unchanged(async_):
+    seen = Recorder()
+    client = client_for(seen, async_)
+    await call(raw_start(client))
+    await call(raw_start(client, "acme"))
+    assert seen.features == ["avatar-actions", None]
+    for request in seen.requests:
+        assert json.loads(request.content)["agent"]["pipeline"]["mllm"]["params"] == {
+            "flag": False, "n": 0, "list": [], "nested": {"a": []}}
 
 
-def test_fish_audio_realtime_default_transcription_is_not_shared() -> None:
-    first = FishAudioRealtime(api_key="k", voice="v")
-    first.to_config()["params"]["input_audio_transcription"]["model"] = "mutated"
-    assert FishAudioRealtime(api_key="k", voice="v").to_config()["params"]["input_audio_transcription"] == {}
+@pytest.mark.asyncio
+@both
+@pytest.mark.parametrize("supplied,expected", [
+    ("custom", "avatar-actions,custom"), ("", "avatar-actions"), (" avatar-actions , custom,custom", "avatar-actions,custom"),
+])
+@pytest.mark.parametrize("source", ["client", "v3", "request"])
+async def test_caller_features_are_kept_and_detected_ones_cannot_be_removed(async_, supplied, expected, source):
+    seen = Recorder()
+    supplied_headers = {"Agora-Feature": supplied, "X-Other": "1"}
+    client = client_for(seen, async_, supplied_headers if source == "client" else None, supplied_headers if source == "v3" else None)
+    options = {"additional_headers": supplied_headers} if source == "request" else None
+    await call(raw_start(client, request_options=options))
+    request = seen.requests[0]
+    assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [expected]
+    assert request.headers["X-Other"] == "1"
+    # The caller's own objects are never changed.
+    assert supplied_headers == {"Agora-Feature": supplied, "X-Other": "1"}
 
 
-@pytest.mark.parametrize("kwargs", [{"voice": "v"}, {"api_key": "k"}, {"api_key": "k", "voice": ""}, {"api_key": "k", "voice": "  "}])
-def test_fish_audio_realtime_requires_api_key_and_voice(kwargs) -> None:
+@pytest.mark.asyncio
+@both
+async def test_a_retry_after_a_failed_start_sends_the_feature_again(async_):
+    seen = Recorder(httpx.ReadTimeout("slow"), httpx.Response(503, json={"reason": "X"}))
+    session = session_for(realtime(client_for(seen, async_), RimePrism(api_key="k")), async_)
+    for _ in range(2):
+        with pytest.raises(Exception):
+            await call(session.start())
+    await call(session.start())
+    assert seen.features == ["avatar-actions"] * 3
+
+
+@pytest.mark.asyncio
+async def test_concurrent_sessions_on_one_client_stay_separate():
+    seen = Recorder()
+    client = client_for(seen, True)
+    agents = [PREVIEW_AGENTS["rime"][0](client), PRODUCTION_AGENTS["openai"](client), PREVIEW_AGENTS["fish"][0](client)]
+    await asyncio.gather(*(session_for(agent, True, f"c{i}").start() for i, agent in enumerate(agents)))
+    by_channel = {json.loads(r.content)["transport"]["channel"]: r.headers.get(PREVIEW_FEATURE_HEADER) for r in seen.requests}
+    assert by_channel == {"c0": "avatar-actions", "c1": None, "c2": "fish-audio"}
+    assert PREVIEW_FEATURE_HEADER not in (client._client_wrapper.get_custom_headers() or {})
+
+
+@pytest.mark.asyncio
+@both
+@pytest.mark.parametrize("name", PREVIEW_AGENTS)
+async def test_saving_and_updating_are_rejected_before_any_request(name, async_):
+    build, _, label = PREVIEW_AGENTS[name]
+    seen = Recorder()
+    agent = build(client_for(seen, async_))
+    idiom = "create_async_session" if async_ else "create_session"
+    for options in ({"name": "n"}, {"agent_id": "a"}):
+        with pytest.raises(V3ValidationError) as error:
+            await call((agent.save_async if async_ else agent.save)(**options))
+        assert str(error.value).startswith(label)
+        assert "currently available for ephemeral sessions only. Use agent." + idiom in str(error.value)
+    assert seen.requests == []
+
+
+@pytest.mark.asyncio
+@both
+async def test_updating_a_saved_agent_is_rejected_before_any_request(async_):
+    from agora_agent.agentkit.v3 import AsyncSavedAgent, SavedAgent
+
+    stored = httpx.Response(200, headers={"ETag": "1"}, json={"agent_id": "a", "agent_name": "n", "pipeline": {}, "create_ts": 1, "update_ts": 1})
+    seen = Recorder(stored)
+    client = client_for(seen, async_)
+    saved = await call((AsyncSavedAgent if async_ else SavedAgent).get(client, "a"))
+    with pytest.raises(V3ValidationError, match="Rime Prism is currently available for ephemeral sessions only"):
+        await call(saved.update(PREVIEW_AGENTS["rime"][0](client)))
+    assert [request.method for request in seen.requests] == ["GET"]
+
+
+@pytest.mark.asyncio
+@both
+async def test_low_level_and_unknown_vendor_saves_stay_open(async_):
+    seen = Recorder()
+    client = client_for(seen, async_)
+    for vendor in ("rime", "acme"):
+        await call(client.agents.create(agent_name="n", pipeline={"mode": "realtime", "mllm": {
+            "vendor": vendor, "credential": {"mode": "byok", "fields": {"api_key": "$secrets.a.b"}}}}))
+    await call(client.sessions.start(agent_id="a", transport={"type": "rtc", "channel": "c", "uid": "1", "subscribe_uids": ["2"]}))
+    assert seen.features == [None, None, None]
+
+
+def test_directly_constructed_sessions_point_to_create_session():
+    seen = Recorder()
+    client = client_for(seen, False)
+    for name in ("rime", "gradium"):
+        session = AgentSession(client=client, agent=PREVIEW_AGENTS[name][0](client), app_id=client.app_id, name="n",
+                               channel="c", agent_uid="1", remote_uids=["2"], token="t")
+        with pytest.raises(ValueError, match="create_session"):
+            session.start()
+    assert seen.requests == []
+
+
+def mllm_of(vendor, turn=None):
+    agent = realtime(client_for(lambda _: None), vendor)
+    return build_body(agent.with_turn_detection(turn) if turn else agent)["pipeline"]
+
+
+def test_builder_defaults():
+    credential = {"mode": "byok", "fields": {"api_key": "k"}}
+    assert mllm_of(RimePrism(api_key="k")) == {
+        "mode": "realtime", "turn_detection": {"type": "server_vad"},
+        "mllm": {"vendor": "rime", "credential": credential, "url": "wss://prism.api.rime.ai/v1/realtime", "params": {"voice": "aurora"}}}
+    assert mllm_of(SonioxOmnio(api_key="k", voice=" ", model="", url="")) == {
+        "mode": "realtime",
+        "mllm": {"vendor": "soniox", "credential": credential, "model": "omnio-v1", "params": {"voice": "Emma"},
+                 "url": "wss://interactions-rt.soniox.com/v1/interactions-websocket"}}
+    assert mllm_of(GeminiLiveDuplex(api_key=" k ", model=" ", google_search=False)) == {
+        "mode": "realtime", "turn_detection": {"type": "server_vad"},
+        "mllm": {"vendor": "gemini_duplex", "credential": credential, "model": "models/gemini-live-duplex-1",
+                 "params": {"google_search": False}, "url": "wss://generativelanguage.googleapis.com/v1beta/interactions/live"}}
+    assert mllm_of(FishAudioRealtime(api_key="k", voice="v")) == {
+        "mode": "realtime",
+        "mllm": {"vendor": "openai", "credential": credential, "model": "realtime-1-mini", "url": FISH_URL,
+                 "params": {"voice": "v", "input_audio_transcription": {}}}}
+
+
+def test_builder_options_and_untouched_params():
+    params = {"flag": False, "n": 0, "list": [], "nested": {"a": []}}
+    assert mllm_of(RimePrism(api_key="k", params={**params, "voice": "luna"}))["mllm"]["params"] == {**params, "voice": "luna"}
+    soniox = SonioxOmnio(api_key="k", params=params, single_language=False, initial_language="en", language_hints=[], speed=0.7)
+    assert mllm_of(soniox)["mllm"]["params"] == {
+        **params, "voice": "Emma", "single_language": False, "initial_language": "en", "language_hints": [], "speed": 0.7}
+    translate = GeminiLive(api_key="k", model="gemini-4-live-translate", translate_to="es", echo_target_language=False, thinking_level="low")
+    assert mllm_of(translate)["mllm"]["params"] == {"voice": "Puck", "translate_to": "es", "echo_target_language": False}
+    assert mllm_of(GeminiLive(api_key="k", model="gemini-4-live", thinking_level="low"))["mllm"]["params"]["thinking_level"] == "low"
+
+
+@pytest.mark.parametrize("turn", [{"mode": "server_vad", "server_vad_config": {"silence_duration_ms": 0}}, {"type": "server_vad", "silence_duration_ms": 0}])
+def test_turn_detection_can_be_set_on_the_vendor_or_the_agent(turn):
+    expected = {"type": "server_vad", "silence_duration_ms": 0}
+    for vendor in (RimePrism, GeminiLiveDuplex):
+        assert mllm_of(vendor(api_key="k", turn_detection=turn))["turn_detection"] == expected
+        assert mllm_of(vendor(api_key="k"), turn)["turn_detection"] == expected
+
+
+def test_duplex_accepts_server_vad_only():
+    with pytest.raises(ValidationError, match="server_vad"):
+        GeminiLiveDuplex(api_key="k", turn_detection={"mode": "agora_vad"})
+    with pytest.raises(V3ValidationError, match="server_vad only"):
+        mllm_of(GeminiLiveDuplex(api_key="k"), {"type": "semantic_vad"})
+    with pytest.raises(ValidationError, match="GeminiLiveDuplex"):
+        GeminiLive(api_key="k", model="models/gemini-live-duplex-1")
+
+
+@pytest.mark.parametrize("build", [
+    lambda: RimePrism(api_key=" "), lambda: SonioxOmnio(api_key=" "), lambda: GeminiLiveDuplex(api_key=" "),
+    lambda: FishAudioRealtime(api_key="k", voice=" "), lambda: FishAudioRealtime(api_key="k", voice="v", input_audio_transcription={}),
+    lambda: SonioxOmnio(api_key="k", params={"turn_detection": {}}), lambda: SonioxOmnio(api_key="k", params={"input_audio_transcription": {}}),
+])
+def test_invalid_builder_options(build):
     with pytest.raises(ValidationError):
-        FishAudioRealtime(**kwargs)
-
-
-def _fish_audio_realtime_class() -> FishAudioRealtime:
-    return FishAudioRealtime(api_key="test-fish-key", voice="test-fish-voice")
-
-
-def test_fish_audio_realtime_session_lifecycle_stays_on_preview() -> None:
-    recorder = _Recorder()
-    with httpx.Client(transport=recorder) as transport:
-        client = Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
-        session = (
-            Agent(client)
-            .with_mllm(_fish_audio_realtime_class())
-            .create_session(channel="fish-preview", agent_uid="1", remote_uids=["100"])
-        )
-        session.start()
-        session.stop()
-
-    assert len(recorder.requests) == 2
-    for request in recorder.requests:
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == ["fish-audio"]
-    _assert_fish_audio_start(recorder.requests[0])
-
-
-@pytest.mark.asyncio
-async def test_fish_audio_realtime_async_session_uses_preview() -> None:
-    recorder = _Recorder()
-    async with httpx.AsyncClient(transport=recorder) as transport:
-        client = AsyncAgora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
-        session = Agent(client).with_mllm(_fish_audio_realtime_class()).create_async_session(
-            channel="fish-preview", agent_uid="1", remote_uids=["100"],
-        )
-        await session.start()
-        await session.stop()
-
-    assert len(recorder.requests) == 2
-    for request in recorder.requests:
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == ["fish-audio"]
-    _assert_fish_audio_start(recorder.requests[0])
-
-
-def test_fish_audio_realtime_custom_url_falls_back_to_production() -> None:
-    recorder = _Recorder()
-    with httpx.Client(transport=recorder) as transport:
-        client = Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
-        Agent(client).with_mllm(
-            FishAudioRealtime(api_key="k", voice="v", url="wss://example.test/realtime")
-        ).create_session(channel="c", agent_uid="1", remote_uids=["100"]).start()
-
-    request = recorder.requests[0]
-    assert str(request.url).startswith(f"{client.get_current_url()}/")
-    assert PREVIEW_FEATURE_HEADER not in request.headers
-
-
-def test_registered_provider_routes_session_to_preview(registered_preview_asr) -> None:
-    recorder = _Recorder()
-    client = Agora(
-        area=Area.US,
-        app_id=APP_ID,
-        app_certificate=APP_CERTIFICATE,
-        headers={PREVIEW_FEATURE_HEADER: "caller-value", "x-custom": "kept"},
-        httpx_client=httpx.Client(transport=recorder),
-    )
-    production_url = client.get_current_url()
-
-    _complete_preview_agent(client).create_session(
-        channel="preview-channel",
-        agent_uid="1",
-        remote_uids=["100"],
-    ).start()
-
-    request = recorder.requests[0]
-    assert str(request.url).startswith(PREVIEW_API_BASE_URL)
-    assert request.headers[PREVIEW_FEATURE_HEADER] == TEST_FEATURE
-    assert request.headers["x-custom"] == "kept"
-    assert client.get_current_url() == production_url
-    assert client._client_wrapper.get_base_url() == production_url
-    custom_headers = client._client_wrapper.get_custom_headers()
-    assert custom_headers is not None
-    assert custom_headers[PREVIEW_FEATURE_HEADER] == "caller-value"
-    assert b'"preview_option":true' in request.content
-    assert b'"optional"' not in request.content
-
-
-@pytest.mark.asyncio
-async def test_registered_provider_routes_async_session_to_preview(registered_preview_asr) -> None:
-    recorder = _Recorder()
-    client = AsyncAgora(
-        area=Area.US,
-        app_id=APP_ID,
-        app_certificate=APP_CERTIFICATE,
-        httpx_client=httpx.AsyncClient(transport=recorder),
-    )
-
-    session = _complete_preview_agent(client).create_async_session(
-        channel="preview-channel",
-        agent_uid="1",
-        remote_uids=["100"],
-    )
-    await session.start()
-
-    request = recorder.requests[0]
-    assert str(request.url).startswith(PREVIEW_API_BASE_URL)
-    assert request.headers[PREVIEW_FEATURE_HEADER] == TEST_FEATURE
-
-
-def test_preview_client_factory_supports_sync_and_async_clients() -> None:
-    sync_client = Agora(
-        area=Area.US,
-        app_id=APP_ID,
-        app_certificate=APP_CERTIFICATE,
-        httpx_client=httpx.Client(transport=_Recorder()),
-    )
-    async_client = AsyncAgora(
-        area=Area.US,
-        app_id=APP_ID,
-        app_certificate=APP_CERTIFICATE,
-        httpx_client=httpx.AsyncClient(transport=_Recorder()),
-    )
-
-    sync_agents, sync_management = create_preview_session_clients(sync_client, [TEST_FEATURE])
-    async_agents, async_management = create_preview_session_clients(async_client, [TEST_FEATURE])
-
-    for generated_client in (sync_agents, sync_management, async_agents, async_management):
-        wrapper = generated_client._raw_client._client_wrapper
-        assert wrapper.get_base_url() == PREVIEW_API_BASE_URL
-        custom_headers = wrapper.get_custom_headers()
-        assert custom_headers is not None
-        assert custom_headers[PREVIEW_FEATURE_HEADER] == TEST_FEATURE
-
-
-def test_sync_preview_gate_survives_case_variant_per_call_headers() -> None:
-    recorder = _Recorder()
-    client = Agora(
-        area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
-        headers={"Agora-Feature": "caller-value"},
-        httpx_client=httpx.Client(transport=recorder),
-    )
-    agents, _ = create_preview_session_clients(client, [TEST_FEATURE])
-    agents.stop(APP_ID, "agent-1", request_options={"additional_headers": {"AGORA-FEATURE": "wrong", "Authorization": "agora token=fake-token"}})
-    assert recorder.requests[0].headers.get_list(PREVIEW_FEATURE_HEADER) == [TEST_FEATURE]
-    assert recorder.requests[0].headers["Authorization"] == "agora token=fake-token"
-    custom_headers = client._client_wrapper.get_custom_headers()
-    assert custom_headers is not None
-    assert custom_headers["Agora-Feature"] == "caller-value"
-
-
-@pytest.mark.asyncio
-async def test_async_preview_gate_survives_case_variant_per_call_headers() -> None:
-    recorder = _Recorder()
-    client = AsyncAgora(
-        area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
-        headers={"Agora-Feature": "caller-value"},
-        httpx_client=httpx.AsyncClient(transport=recorder),
-    )
-    agents, _ = create_preview_session_clients(client, [TEST_FEATURE])
-    await agents.stop(APP_ID, "agent-1", request_options={"additional_headers": {"AGORA-FEATURE": "wrong", "Authorization": "agora token=fake-token"}})
-    assert recorder.requests[0].headers.get_list(PREVIEW_FEATURE_HEADER) == [TEST_FEATURE]
-    assert recorder.requests[0].headers["Authorization"] == "agora token=fake-token"
-    custom_headers = client._client_wrapper.get_custom_headers()
-    assert custom_headers is not None
-    assert custom_headers["Agora-Feature"] == "caller-value"
-
-
-SONIOX_URL = "wss://interactions-rt.soniox.com/v1/interactions-websocket"
-SONIOX_FEATURE = "avatar-actions"
-SONIOX_SYSTEM_PROMPT = "You are Emma, a friendly assistant."
-SONIOX_GREETING = "Hi, I'm Emma. How can I help?"
-
-
-def _soniox_omnio() -> SonioxOmnio:
-    return SonioxOmnio(
-        api_key="test-soniox-key",
-        instructions=SONIOX_SYSTEM_PROMPT,
-        greeting_message=SONIOX_GREETING,
-    )
-
-
-def _expected_soniox_mllm() -> Dict[str, object]:
-    return {
-        "vendor": "soniox",
-        "url": SONIOX_URL,
-        "api_key": "test-soniox-key",
-        "greeting_message": SONIOX_GREETING,
-        "messages": [{"role": "system", "content": SONIOX_SYSTEM_PROMPT}],
-        "params": {"model": "omnio-v1", "voice": "Emma"},
-    }
-
-
-def _assert_soniox_start(request: httpx.Request) -> None:
-    properties = json.loads(request.content)["properties"]
-    assert properties["advanced_features"] == {"enable_rtm": True, "enable_mllm": True}
-    assert properties["mllm"] == _expected_soniox_mllm()
-    for absent in ("asr", "llm", "tts", "turn_detection"):
-        assert absent not in properties
-    body = json.dumps(properties)
-    assert '"enable":' not in body
-    assert "turn_detection" not in body
-    assert "input_audio_transcription" not in body
-
-
-def test_soniox_omnio_constants() -> None:
-    assert SONIOX_OMNIO_URL == SONIOX_URL
-    assert SonioxOmnioModels.V1 == "omnio-v1"
-    assert PreviewFeatures.SONIOX_OMNIO == SONIOX_FEATURE
-
-
-def test_soniox_omnio_default_body() -> None:
-    assert _soniox_omnio().to_config() == _expected_soniox_mllm()
-    assert SonioxOmnio(api_key="k").to_config() == {
-        "vendor": "soniox",
-        "url": SONIOX_URL,
-        "api_key": "k",
-        "params": {"model": "omnio-v1", "voice": "Emma"},
-    }
-
-
-def test_soniox_omnio_all_options() -> None:
-    tool = {"type": "function", "name": "lookup", "description": "Look up", "parameters": {"type": "object"}}
-    config = SonioxOmnio(
-        api_key="k",
-        voice="Adrian",
-        model=SonioxOmnioModels.V1,
-        url="wss://example.test/omnio",
-        instructions="system prompt",
-        messages=[{"role": "user", "content": "earlier turn"}],
-        greeting_message="hello",
-        failure_message="sorry",
-        single_language=True,
-        initial_language="en",
-        language_hints=["en", "es"],
-        speed=1.2,
-        params={"custom": 1, "voice": "ignored", "speed": 0.1},
-        tools=[tool],
-    ).to_config()
-    assert config == {
-        "vendor": "soniox",
-        "url": "wss://example.test/omnio",
-        "api_key": "k",
-        "greeting_message": "hello",
-        "failure_message": "sorry",
-        "messages": [
-            {"role": "system", "content": "system prompt"},
-            {"role": "user", "content": "earlier turn"},
-        ],
-        "params": {
-            "custom": 1,
-            "model": "omnio-v1",
-            "voice": "Adrian",
-            "single_language": True,
-            "initial_language": "en",
-            "language_hints": ["en", "es"],
-            "speed": 1.2,
-        },
-        "tools": [tool],
-    }
-
-
-def test_soniox_omnio_messages_without_instructions() -> None:
-    messages = [{"role": "system", "content": "only"}]
-    assert SonioxOmnio(api_key="k", messages=messages).to_config()["messages"] == messages
-
-
-def test_soniox_omnio_empty_messages_without_instructions_are_omitted() -> None:
-    assert "messages" not in SonioxOmnio(api_key="k", messages=[]).to_config()
-
-
-def test_soniox_omnio_empty_messages_with_instructions() -> None:
-    config = SonioxOmnio(api_key="k", instructions="sys", messages=[]).to_config()
-    assert config["messages"] == [{"role": "system", "content": "sys"}]
-
-
-@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
-def test_soniox_omnio_blank_voice_model_url_use_defaults(blank: str) -> None:
-    config = SonioxOmnio(api_key="k", voice=blank, model=blank, url=blank).to_config()
-    assert config["url"] == SONIOX_URL
-    assert config["params"] == {"model": "omnio-v1", "voice": "Emma"}
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {},
-        {"api_key": ""},
-        {"api_key": "   "},
-        {"api_key": "\t\n"},
-        {"api_key": "k", "turn_detection": {"type": "server_vad"}},
-        {"api_key": "k", "input_audio_transcription": {}},
-        {"api_key": "k", "params": {"turn_detection": {}}},
-        {"api_key": "k", "params": {"input_audio_transcription": {}}},
-    ],
-)
-def test_soniox_omnio_rejects_invalid_options(kwargs) -> None:
-    with pytest.raises(ValidationError):
-        SonioxOmnio(**kwargs)
-
-
-def test_soniox_omnio_debug_redaction_hides_api_key() -> None:
-    redacted = redact_secrets({"mllm": _soniox_omnio().to_config()})
-    assert redacted["mllm"]["api_key"] == REDACTED
-    assert "test-soniox-key" not in json.dumps(redacted)
-
-
-@pytest.mark.parametrize(
-    ("mllm", "features"),
-    [
-        ({"vendor": "soniox", "url": SONIOX_URL, "params": {"model": "omnio-v1"}}, [SONIOX_FEATURE]),
-        ({"vendor": "soniox", "params": {"model": "omnio-v2"}}, [SONIOX_FEATURE]),
-        ({"vendor": "soniox", "params": {"model": "some-future-model"}}, [SONIOX_FEATURE]),
-        ({"vendor": "soniox", "params": {}}, [SONIOX_FEATURE]),
-        ({"vendor": "soniox", "params": None}, [SONIOX_FEATURE]),
-        ({"vendor": "soniox"}, [SONIOX_FEATURE]),
-        ({"vendor": "openai", "params": {"model": "omnio-v1"}}, []),
-        ({"vendor": "openai", "url": SONIOX_URL, "params": {"model": "omnio-v1"}}, []),
-    ],
-)
-def test_soniox_omnio_preview_routing_uses_resolved_mllm_config(mllm, features) -> None:
-    assert required_preview_features({"mllm": mllm}) == features
-
-
-def test_soniox_omnio_session_lifecycle_stays_on_preview() -> None:
-    recorder = _Recorder()
-    with httpx.Client(transport=recorder) as transport:
-        client = Agora(
-            area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE,
-            headers={"x-custom": "kept"}, httpx_client=transport,
-        )
-        session = (
-            Agent(client)
-            .with_advanced_features(AdvancedFeatures(enable_rtm=True))
-            .with_mllm(_soniox_omnio())
-            .create_session(channel="soniox-preview", agent_uid="1", remote_uids=["100"])
-        )
-        session.start()
-        session.say("hello")
-        session.interrupt()
-        session.get_history()
-        session.stop()
-
-    assert len(recorder.requests) == 5
-    for request in recorder.requests:
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
-        assert request.headers["x-custom"] == "kept"
-    assert str(recorder.requests[0].url).endswith("/join")
-    _assert_soniox_start(recorder.requests[0])
-
-
-@pytest.mark.asyncio
-async def test_soniox_omnio_async_session_uses_preview() -> None:
-    recorder = _Recorder()
-    async with httpx.AsyncClient(transport=recorder) as transport:
-        client = AsyncAgora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
-        session = (
-            Agent(client)
-            .with_advanced_features(AdvancedFeatures(enable_rtm=True))
-            .with_mllm(_soniox_omnio())
-            .create_async_session(channel="soniox-preview", agent_uid="1", remote_uids=["100"])
-        )
-        await session.start()
-        await session.stop()
-
-    assert len(recorder.requests) == 2
-    for request in recorder.requests:
-        assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-        assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
-    _assert_soniox_start(recorder.requests[0])
-
-
-class _RawMLLM(BaseMLLM):
-    model_config = ConfigDict(extra="forbid")
-    config: Dict[str, object]
-
-    def to_config(self) -> Dict[str, object]:
-        return dict(self.config)
-
-
-def _start_raw_mllm(config: Dict[str, object]) -> httpx.Request:
-    recorder = _Recorder()
-    with httpx.Client(transport=recorder) as transport:
-        client = Agora(area=Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE, httpx_client=transport)
-        Agent(client).with_advanced_features(AdvancedFeatures(enable_rtm=True)).with_mllm(
-            _RawMLLM(config=config)
-        ).create_session(channel="c", agent_uid="1", remote_uids=["100"]).start()
-    return recorder.requests[0]
-
-
-def test_hand_written_soniox_config_routes_to_preview() -> None:
-    request = _start_raw_mllm(_expected_soniox_mllm())
-    assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-    assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
-    _assert_soniox_start(request)
-
-
-@pytest.mark.parametrize(
-    "params",
-    [{"model": "omnio-v9", "voice": "Emma"}, {"voice": "Emma"}, None],
-)
-def test_hand_written_soniox_config_with_any_model_routes_to_preview(params) -> None:
-    config = _expected_soniox_mllm()
-    if params is None:
-        del config["params"]
-    else:
-        config["params"] = params
-    request = _start_raw_mllm(config)
-    assert str(request.url).startswith(f"{PREVIEW_API_BASE_URL}/")
-    assert request.headers.get_list(PREVIEW_FEATURE_HEADER) == [SONIOX_FEATURE]
-
-
-def test_hand_written_openai_config_with_omnio_model_stays_on_production() -> None:
-    config = _expected_soniox_mllm()
-    config["vendor"] = "openai"
-    request = _start_raw_mllm(config)
-    assert not str(request.url).startswith(PREVIEW_API_BASE_URL)
-    assert PREVIEW_FEATURE_HEADER not in request.headers
+        build()
+
+
+def test_catalogs_and_model_table():
+    for name, vendor in {"rime": RimePrism, "soniox": SonioxOmnio, "fishaudio": FishAudioRealtime, "gemini_duplex": GeminiLiveDuplex}.items():
+        assert GLOBAL_VENDOR_NAMESPACE.mllm[name] is vendor
+        assert getattr(GlobalMLLMVendors, name) is vendor
+    assert GEMINI_PREVIEW_MLLM_MODELS == {"gemini-4-live", "gemini-4-live-translate", "models/gemini-live-1"}
+    assert {name for name, row in GEMINI_LIVE_MODEL_TABLE.items() if row.extended_thinking} == {
+        "models/gemini-3.8-live-extended-thinking", "gemini-4-live", "models/gemini-live-1"}
+    assert PreviewFeatures.RIME_PRISM == PreviewFeatures.SONIOX_OMNIO == PreviewFeatures.GRADIUM_SPEAKERS == "avatar-actions"

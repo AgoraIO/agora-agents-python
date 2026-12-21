@@ -11,16 +11,16 @@ from .vendors.cn import (
     CosyVoiceTTS,
     DeepSeekLLM,
     FengmingSTT,
-    MiniMaxTTS as MiniMaxCNTTS,
+    QwenSTT,
+    StepFunSTT,
     MiniMaxDuplexTTS,
+    MiniMaxTTS as MiniMaxCNTTS,
     MicrosoftSTT as MicrosoftCNSTT,
     MicrosoftTTS as MicrosoftCNTTS,
     QwenOmni,
-    QwenSTT,
     SenseTimeAvatar,
     SpatiusAvatar,
     StepFunTTS,
-    StepFunSTT,
     TencentLLM,
     TencentSTT,
     TencentTTS,
@@ -58,18 +58,7 @@ from .vendors.llm import (
     SpekoLLM,
     VertexAILLM,
 )
-from .vendors.mllm import (
-    AzureOpenAIRealtime,
-    FishAudioRealtime,
-    GeminiLive,
-    GeminiLiveDuplex,
-    OpenAIGPTLive,
-    OpenAIRealtime,
-    SonioxOmnio,
-    RimePrism,
-    VertexAI,
-    XaiGrok,
-)
+from .vendors.mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
 from .vendors.tts import (
     AmazonTTS,
     CartesiaTTS,
@@ -95,8 +84,8 @@ from .vendors.tts import (
 )
 from .vendors.avatar import AkoolAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar, LiveAvatarAvatar
 
-CNSTT = typing.Union[TencentSTT, FengmingSTT, MicrosoftCNSTT, XfyunSTT, XfyunBigModelSTT, XfyunDialectSTT, StepFunSTT, QwenSTT]
-CNTTS = typing.Union[MiniMaxCNTTS, MiniMaxDuplexTTS, TencentTTS, BytedanceTTS, MicrosoftCNTTS, CosyVoiceTTS, BytedanceDuplexTTS, StepFunTTS, GenericTTS]
+CNSTT = typing.Union[QwenSTT, StepFunSTT, TencentSTT, FengmingSTT, MicrosoftCNSTT, XfyunSTT, XfyunBigModelSTT, XfyunDialectSTT]
+CNTTS = typing.Union[MiniMaxDuplexTTS, MiniMaxCNTTS, TencentTTS, BytedanceTTS, MicrosoftCNTTS, CosyVoiceTTS, BytedanceDuplexTTS, StepFunTTS, GenericTTS]
 CNLLM = typing.Union[AliyunLLM, BytedanceLLM, DeepSeekLLM, TencentLLM]
 CNMLLM = QwenOmni
 CNAvatar = typing.Union[SenseTimeAvatar, SpatiusAvatar]
@@ -154,7 +143,7 @@ GlobalLLM = typing.Union[
     CustomLLM,
     SpekoLLM,
 ]
-GlobalMLLM = typing.Union[OpenAIRealtime, FishAudioRealtime, SonioxOmnio, RimePrism, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, GeminiLiveDuplex, VertexAI, XaiGrok]
+GlobalMLLM = typing.Union[OpenAIRealtime, OpenAIGPTLive, AzureOpenAIRealtime, GeminiLive, VertexAI, XaiGrok]
 GlobalAvatar = typing.Union[AkoolAvatar, LiveAvatarAvatar, AnamAvatar, GenericAvatar, HeyGenAvatar]
 
 

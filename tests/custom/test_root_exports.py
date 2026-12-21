@@ -16,15 +16,12 @@ def test_root_exports_match_agentkit_for_common_symbols() -> None:
         "MiniMaxCNTTS",
         "TencentSTT",
         "OpenAI",
-        "SpekoLLM",
-        "SpekoSTT",
-        "SpekoTTS",
         "SpatiusAvatar",
         "AgentPresets",
         "generate_rtc_token",
         "generate_client_token",
         "CredentialMode",
-        "DataChannel",
+        "AudioScenario",
     ):
         assert getattr(agora_agent, name) is getattr(agentkit, name)
 
@@ -67,3 +64,10 @@ def test_all_includes_agentkit_vendor_exports() -> None:
     assert "SpatiusAvatar" in agora_agent.__all__
     assert "CNAgent" in agora_agent.__all__
     assert "AgentClient" in agora_agent.__all__
+
+
+def test_every_root_export_resolves() -> None:
+    import agora_agent
+
+    missing = [name for name in agora_agent.__all__ if not hasattr(agora_agent, name)]
+    assert missing == []

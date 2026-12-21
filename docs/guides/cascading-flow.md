@@ -28,11 +28,10 @@ client = Agora(
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a friendly customer support agent.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a friendly customer support agent.'}],
     ))
     .with_tts(ElevenLabsTTS(key='your-elevenlabs-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
     .with_stt(DeepgramSTT(api_key='your-deepgram-key', language='en-US', model='nova-2'))
@@ -61,11 +60,10 @@ async def main():
 
     agent = (
         Agent(client=client)
-        .with_llm(OpenAI(
+        .with_instructions('You are a friendly customer support agent.').with_llm(OpenAI(
             api_key='your-openai-key',
             base_url='https://api.openai.com/v1/chat/completions',
             model='gpt-4o-mini',
-            system_messages=[{'role': 'system', 'content': 'You are a friendly customer support agent.'}],
         ))
         .with_tts(ElevenLabsTTS(key='your-elevenlabs-key', model_id='eleven_flash_v2_5', voice_id='your-voice-id', base_url='wss://api.elevenlabs.io/v1', sample_rate=24000))
         .with_stt(DeepgramSTT(api_key='your-deepgram-key', language='en-US', model='nova-2'))
@@ -96,11 +94,10 @@ client = Agora(
 
 agent = (
     Agent(client=client)
-    .with_llm(AzureOpenAI(
+    .with_instructions('You are a helpful assistant for enterprise customers.').with_llm(AzureOpenAI(
         api_key='your-azure-key',
         endpoint='https://your-resource.openai.azure.com',
         deployment_name='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant for enterprise customers.'}],
     ))
     .with_tts(MicrosoftTTS(
         key='your-azure-speech-key',
@@ -147,12 +144,10 @@ from agora_agent import Agent, Agora, Area, OpenAI
 
 client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-certificate')
 
-agent = Agent(client=client).with_llm(OpenAI(
+agent = Agent(client=client).with_greeting('Hi there! What can I do for you?').with_instructions('You are a helpful assistant.').with_llm(OpenAI(
     api_key='your-openai-key',
     base_url='https://api.openai.com/v1/chat/completions',
     model='gpt-4o-mini',
-    system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
-    greeting_message='Hi there! What can I do for you?',
 ))
 ```
 

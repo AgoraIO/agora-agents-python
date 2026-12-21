@@ -1,10 +1,12 @@
 import json
-from typing import List
+import logging
+from typing import Any, Dict, List
 
 import httpx
+import pytest
 
-from agora_agent import Agent, Agora, Area, Gemini, GeminiSTT, GoogleTTS
-from agora_agent.agentkit.debug import REDACTED, redact_secrets
+from agora_agent import Agent, Agora, Area, AsyncAgora, Gemini, GeminiSTT, GoogleTTS, V3Options
+from agora_agent.agentkit.debug import REDACTED, mask_credential, redact_headers, redact_secrets, redact_url
 
 API_KEY = "test-google-api-key"
 APP_ID = "0" * 32
@@ -18,7 +20,13 @@ class _Recorder(httpx.MockTransport):
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(200, json={"agent_id": "agent-1"})
+        return httpx.Response(200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1"})
+
+
+def test_redact_rtzr_credentials():
+    original = {"credential": {"mode": "byok", "fields": {"client_id": "id", "client_secret": "secret"}}}
+    assert redact_secrets(original)["credential"]["fields"] == {"client_id": REDACTED, "client_secret": REDACTED}
+    assert original["credential"]["fields"]["client_secret"] == "secret"
 
 
 def test_redact_secrets_walks_nested_structures() -> None:
@@ -34,11 +42,11 @@ def test_redact_secrets_walks_nested_structures() -> None:
     )
 
     assert redacted == {
-        "appid": REDACTED,
+        "appid": f"0{REDACTED}0",
         "properties": {
-            "token": REDACTED,
-            "asr": {"vendor": "gemini", "params": {"api_key": REDACTED, "model": "m"}},
-            "mcp_servers": [{"name": "a", "headers": {"authorization": REDACTED}}],
+            "token": f"0{REDACTED}0",
+            "asr": {"vendor": "gemini", "params": {"api_key": f"t{REDACTED}y", "model": "m"}},
+            "mcp_servers": [{"name": "a", "headers": {"authorization": f"Bearer {REDACTED}"}}],
         },
     }
 
@@ -107,49 +115,206 @@ def test_debug_output_redacts_credentials_without_changing_request(capsys) -> No
 
     output = capsys.readouterr().out
     assert API_KEY not in output
-    assert "gemini-3.7-transcribe-live" in output
+    assert recorder.requests[0].headers["Authorization"] not in output
 
     sent = json.loads(recorder.requests[0].content)
-    assert sent["properties"]["asr"]["params"]["api_key"] == API_KEY
+    assert sent["agent"]["pipeline"]["asr"]["credential"]["fields"]["api_key"] == API_KEY
 
 
-def _debug_json(output: str, label: str) -> dict:
-    prefix = f"[Agora Debug] {label}: "
-    lines = [line for line in output.splitlines() if line.startswith(prefix)]
-    assert len(lines) == 1, output
-    return json.loads(lines[0][len(prefix):])
+def test_redact_secrets_redacts_entire_credential_fields_map_and_secrets_map() -> None:
+    payload: Dict[str, Any] = {
+        "pipeline": {
+            "tts": {
+                "vendor": "sarvam",
+                "credential": {
+                    "mode": "byok",
+                    "fields": {
+                        "api_subscription_key": "sk-sarvam-secret",
+                        "arbitrary_vendor_field": "sk-custom-secret",
+                        "empty_field": "",
+                    },
+                },
+            }
+        },
+        "secrets": {"caller_chosen_name": "sk-secret-set-value"},
+    }
+    redacted = redact_secrets(payload)
+    assert redacted["pipeline"]["tts"]["credential"]["fields"] == {
+        "api_subscription_key": f"s{REDACTED}t",
+        "arbitrary_vendor_field": f"s{REDACTED}t",
+        "empty_field": "",
+    }
+    assert redacted["secrets"] == {"caller_chosen_name": f"s{REDACTED}e"}
+    # Original input is never mutated.
+    assert payload["pipeline"]["tts"]["credential"]["fields"]["api_subscription_key"] == "sk-sarvam-secret"
+    assert payload["secrets"]["caller_chosen_name"] == "sk-secret-set-value"
 
 
-def test_debug_output_matches_the_wire_request_and_shows_redacted_headers(capsys) -> None:
-    from agora_agent.agentkit.preview import PREVIEW_API_BASE_URL, GeminiLive
+def test_debug_logging_skips_secrets_writes_and_redacts_credential_fields_sync(caplog) -> None:
+    captured: List[httpx.Request] = []
+    create_secret = "sk-create-custom-value-991"
+    set_key_secret = "sk-setkey-single-value-992"
+    sarvam_secret = "sk-sarvam-provider-value-993"
 
-    recorder = _Recorder()
+    def handle(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.url.path.endswith("/secrets"):
+            return httpx.Response(201, json={"name": "prod", "keys": ["custom_tok"], "create_ts": 1, "update_ts": 1}, headers={"ETag": '"1"'})
+        if "/secrets/prod/keys/" in request.url.path:
+            return httpx.Response(200, json={"key": "custom_tok"}, headers={"ETag": '"2"'})
+        return httpx.Response(
+            201,
+            json={"agent_session_id": "s1", "status": "running", "create_ts": 1},
+            headers={"ETag": '"1"'},
+        )
+
     client = Agora(
         area=Area.US,
         app_id=APP_ID,
         app_certificate=APP_CERTIFICATE,
-        httpx_client=httpx.Client(transport=recorder),
+        debug=True,
+        v3=V3Options(base_url="https://mock.agora.test"),
     )
-    Agent(client=client).with_mllm(GeminiLive(api_key=API_KEY, model="gemini-4-live")).create_session(
-        channel="debug-channel", agent_uid="1", remote_uids=["100"], debug=True
-    ).start()
+    client._client_wrapper.httpx_client.httpx_client._transport = httpx.MockTransport(handle)
 
-    output = capsys.readouterr().out
-    assert API_KEY not in output
-    assert APP_ID not in output
-    assert APP_CERTIFICATE not in output
+    with caplog.at_level(logging.DEBUG, logger="agora_agent"):
+        client.secrets.create(name="prod", secrets={"custom_tok": create_secret})
+        client.secrets.set_key(name="prod", key="custom_tok", value=set_key_secret)
+        client.sessions.start_ephemeral(
+            agent={
+                "instructions": "Help",
+                "pipeline": {
+                    "mode": "cascaded",
+                    "llm": {"model": "gpt-5-mini", "credential": {"mode": "managed"}},
+                    "tts": {
+                        "vendor": "sarvam",
+                        "credential": {"mode": "byok", "fields": {"api_subscription_key": sarvam_secret}},
+                        "params": {"model": "bulbul:v3", "speaker": "shubh"},
+                    },
+                },
+            },
+            transport={"type": "rtc", "channel": "dbg", "subscribe_uids": ["100"]},
+        )
 
-    request = recorder.requests[0]
-    printed_body = _debug_json(output, "Request body")
-    assert printed_body == redact_secrets(json.loads(request.content))
-    for absent in ("appid", "preset", "pipeline_id"):
-        assert absent not in printed_body
-    for absent in ("asr", "llm", "tts"):
-        assert absent not in printed_body["properties"]
+    assert len(captured) == 3
+    assert json.loads(captured[0].content)["secrets"]["custom_tok"] == create_secret
+    assert json.loads(captured[1].content)["value"] == set_key_secret
+    assert json.loads(captured[2].content)["agent"]["pipeline"]["tts"]["credential"]["fields"]["api_subscription_key"] == sarvam_secret
 
-    printed_headers = {key.lower(): value for key, value in _debug_json(output, "Request headers").items()}
-    assert printed_headers["agora-feature"] == request.headers["agora-feature"] == "gemini"
-    assert printed_headers["content-type"] == "application/json"
-    assert printed_headers["authorization"] == f"agora {REDACTED}"
-    assert request.headers["authorization"].startswith("agora token=")
-    assert f"[Agora Debug] Request: POST {PREVIEW_API_BASE_URL}/v2/projects/{REDACTED}/join" in output
+    log_text = caplog.text
+    assert create_secret not in log_text
+    assert set_key_secret not in log_text
+    assert sarvam_secret not in log_text
+    assert "body=<redacted secrets write>" in log_text
+    assert REDACTED in log_text
+
+
+@pytest.mark.asyncio
+async def test_debug_logging_skips_secrets_writes_and_redacts_credential_fields_async(caplog) -> None:
+    captured: List[httpx.Request] = []
+    create_secret = "sk-async-create-value-994"
+    set_key_secret = "sk-async-setkey-value-995"
+    sarvam_secret = "sk-async-sarvam-value-996"
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.url.path.endswith("/secrets"):
+            return httpx.Response(201, json={"name": "prod", "keys": ["custom_tok"], "create_ts": 1, "update_ts": 1}, headers={"ETag": '"1"'})
+        if "/secrets/prod/keys/" in request.url.path:
+            return httpx.Response(200, json={"key": "custom_tok"}, headers={"ETag": '"2"'})
+        return httpx.Response(
+            201,
+            json={"agent_session_id": "s1", "status": "running", "create_ts": 1},
+            headers={"ETag": '"1"'},
+        )
+
+    client = AsyncAgora(
+        area=Area.US,
+        app_id=APP_ID,
+        app_certificate=APP_CERTIFICATE,
+        debug=True,
+        v3=V3Options(base_url="https://mock.agora.test"),
+    )
+    client._client_wrapper.httpx_client.httpx_client._transport = httpx.MockTransport(handle)
+
+    with caplog.at_level(logging.DEBUG, logger="agora_agent"):
+        await client.secrets.create(name="prod", secrets={"custom_tok": create_secret})
+        await client.secrets.set_key(name="prod", key="custom_tok", value=set_key_secret)
+        await client.sessions.start_ephemeral(
+            agent={
+                "instructions": "Help",
+                "pipeline": {
+                    "mode": "cascaded",
+                    "llm": {"model": "gpt-5-mini", "credential": {"mode": "managed"}},
+                    "tts": {
+                        "vendor": "sarvam",
+                        "credential": {"mode": "byok", "fields": {"api_subscription_key": sarvam_secret}},
+                        "params": {"model": "bulbul:v3", "speaker": "shubh"},
+                    },
+                },
+            },
+            transport={"type": "rtc", "channel": "dbg", "subscribe_uids": ["100"]},
+        )
+
+    assert len(captured) == 3
+    assert json.loads(captured[0].content)["secrets"]["custom_tok"] == create_secret
+    assert json.loads(captured[1].content)["value"] == set_key_secret
+    assert json.loads(captured[2].content)["agent"]["pipeline"]["tts"]["credential"]["fields"]["api_subscription_key"] == sarvam_secret
+
+    log_text = caplog.text
+    assert create_secret not in log_text
+    assert set_key_secret not in log_text
+    assert sarvam_secret not in log_text
+    assert "body=<redacted secrets write>" in log_text
+    assert REDACTED in log_text
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("", ""), ("short", REDACTED), ("a" * 11, REDACTED), ("abcdefghijkl", f"a{REDACTED}l"), ("a" + "x" * 200 + "z", f"a{REDACTED}z")],
+)
+def test_mask_keeps_only_the_ends_and_hides_the_length(value, expected) -> None:
+    assert mask_credential(value) == expected
+
+
+def test_every_value_under_nested_headers_is_masked() -> None:
+    secret = "custom-credential-value"
+    payload = {
+        "llm": {"headers": {"X-Tenant": secret, "Authorization": f"Bearer {secret}", "Content-Type": "application/json"}},
+        "mcp_servers": [{"headers": {"anything": secret, "list": [secret]}}],
+        "transfer": {"to": [{"headers": {"X-Route": secret}}]},
+    }
+    masked = f"c{REDACTED}e"
+    assert redact_secrets(payload) == {
+        "llm": {"headers": {"X-Tenant": masked, "Authorization": f"Bearer {masked}", "Content-Type": "application/json"}},
+        "mcp_servers": [{"headers": {"anything": masked, "list": [masked]}}],
+        "transfer": {"to": [{"headers": {"X-Route": masked}}]},
+    }
+
+
+def test_http_headers_mask_unknown_values_and_keep_safe_ones() -> None:
+    assert redact_headers(
+        {"Authorization": 'agora token="007abcdefghijk"', "X-Custom": "custom-credential", "User-Agent": "sdk", "Agora-Request-Id": "r"}
+    ) == {
+        "Authorization": f"agora 0{REDACTED}k",
+        "X-Custom": f"c{REDACTED}l",
+        "User-Agent": "sdk",
+        "Agora-Request-Id": "r",
+    }
+
+
+def test_url_user_info_and_credential_queries_are_masked() -> None:
+    secret = "custom-credential-value"
+    url = f"wss://user:{secret}@host.example:443/live?access_token={secret}&model=m"
+    expected = f"wss://{REDACTED}@host.example:443/live?access_token=c{REDACTED}e&model=m"
+    assert redact_secrets({"url": url, "urls": [url]}) == {"url": expected, "urls": [expected]}
+    assert redact_url(url) == expected
+    assert redact_secrets({"url": "https://host.example/a?q=1"}) == {"url": "https://host.example/a?q=1"}
+
+
+def test_structured_credentials_are_masked_and_token_limits_stay_readable() -> None:
+    assert redact_secrets({"credentials": {"private": "custom-credential"}, "access_token": "custom-credential", "max_tokens": 1024}) == {
+        "credentials": {"private": f"c{REDACTED}l"},
+        "access_token": f"c{REDACTED}l",
+        "max_tokens": 1024,
+    }

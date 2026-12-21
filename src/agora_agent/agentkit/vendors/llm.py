@@ -4,9 +4,9 @@ from ...types.llm_tool import LlmTool
 from .base import BaseLLM, McpServerInput, dump_config_models, ensure_mcp_transport
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-LlmGreetingConfigs = Dict[str, Any]
+_OPENAI_MANAGED_MODELS = {"gpt-4o-mini", "gpt-4.1-mini", "gpt-5-nano", "gpt-5-mini", "gpt-5.6-luna"}  # Legacy CN compatibility only.
+
 LlmToolInput = Union[Dict[str, Any], LlmTool]
-_OPENAI_MANAGED_MODELS = {"gpt-4o-mini", "gpt-4.1-mini", "gpt-5-nano", "gpt-5-mini"}
 
 
 _dump_optional_model = dump_config_models
@@ -21,15 +21,11 @@ class OpenAIOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -44,10 +40,6 @@ class OpenAIOptions(BaseModel):
             raise ValueError("OpenAI requires base_url when api_key is set")
         if self.api_key is None and self.base_url is not None:
             raise ValueError("OpenAI base_url is only valid when api_key is set")
-        if self.api_key is None and self.model.strip().lower() not in _OPENAI_MANAGED_MODELS:
-            raise ValueError("OpenAI requires api_key unless using a supported Agora-managed model")
-        if self.api_key is None and self.vendor is not None:
-            raise ValueError("OpenAI Agora-managed mode does not allow vendor")
         return self
 
 
@@ -76,22 +68,13 @@ class OpenAI(OpenAIOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
-        if self.vendor is not None:
-            config["vendor"] = self.vendor
+        config["vendor"] = self.vendor or "openai"
         if self.mcp_servers is not None:
             config["mcp_servers"] = ensure_mcp_transport(self.mcp_servers)
         if self.tools is not None:
@@ -107,32 +90,36 @@ class AzureOpenAIOptions(BaseModel):
 
     api_key: str = Field(..., description="Azure OpenAI API key")
     model: str = Field(..., description="Azure deployment model name")
-    endpoint: str = Field(..., description="Azure endpoint URL")
+    endpoint: Optional[str] = Field(default=None, description="Azure endpoint URL")
+    resource_name: Optional[str] = Field(default=None, description="Azure resource name; alternative to endpoint")
     deployment_name: str = Field(..., description="Azure deployment name")
     api_version: str = Field(default="2024-08-01-preview", description="Azure API version")
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[LlmToolInput]] = Field(default=None)
     max_history: Optional[int] = Field(default=None, gt=0, description="Maximum number of conversation history messages to cache")
 
+    @model_validator(mode="after")
+    def _validate_endpoint(self) -> "AzureOpenAIOptions":
+        if not self.endpoint and not self.resource_name:
+            raise ValueError("AzureOpenAI requires endpoint or resource_name")
+        return self
+
 
 class AzureOpenAI(AzureOpenAIOptions, BaseLLM):
     def to_config(self) -> Dict[str, Any]:
+        endpoint = self.endpoint or f"https://{self.resource_name}.openai.azure.com"
         url = (
-            f"{self.endpoint}/openai/deployments/"
+            f"{endpoint.rstrip('/')}/openai/deployments/"
             f"{self.deployment_name}/chat/completions"
             f"?api-version={self.api_version}"
         )
@@ -157,18 +144,10 @@ class AzureOpenAI(AzureOpenAIOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
         if self.mcp_servers is not None:
@@ -190,15 +169,11 @@ class AnthropicOptions(BaseModel):
     max_tokens: int = Field(..., gt=0)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Dict[str, str] = Field(..., description="Anthropic request headers")
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -226,22 +201,13 @@ class Anthropic(AnthropicOptions, BaseLLM):
             "input_modalities": self.input_modalities or ["text"],
         }
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
-        if self.vendor is not None:
-            config["vendor"] = self.vendor
+        config["vendor"] = self.vendor or "anthropic"
         if self.mcp_servers is not None:
             config["mcp_servers"] = ensure_mcp_transport(self.mcp_servers)
         if self.tools is not None:
@@ -262,15 +228,11 @@ class GeminiOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_k: Optional[int] = Field(default=None, gt=0)
     max_output_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -296,29 +258,21 @@ class Gemini(GeminiOptions, BaseLLM):
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{self.model}:streamGenerateContent?alt=sse&key={self.api_key}"
             ),
+            "api_key": self.api_key,
             "params": params,
             "style": "gemini",
             "input_modalities": self.input_modalities or ["text"],
         }
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
         if self.headers is not None:
             config["headers"] = self.headers
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
-        if self.vendor is not None:
-            config["vendor"] = self.vendor
+        config["vendor"] = self.vendor or "gemini"
         if self.mcp_servers is not None:
             config["mcp_servers"] = ensure_mcp_transport(self.mcp_servers)
         if self.tools is not None:
@@ -338,15 +292,11 @@ class GroqOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -382,22 +332,13 @@ class Groq(GroqOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
-        if self.vendor is not None:
-            config["vendor"] = self.vendor
+        config["vendor"] = self.vendor or "groq"
         if self.mcp_servers is not None:
             config["mcp_servers"] = ensure_mcp_transport(self.mcp_servers)
         if self.tools is not None:
@@ -417,15 +358,11 @@ class CustomLLMOptions(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -461,18 +398,10 @@ class CustomLLM(CustomLLMOptions, BaseLLM):
         if self.headers is not None:
             config["headers"] = self.headers
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
         if self.vendor is not None:
@@ -519,15 +448,11 @@ class VertexAILLMOptions(BaseModel):
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_k: Optional[int] = Field(default=None, gt=0)
     max_output_tokens: Optional[int] = Field(default=None, gt=0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -561,24 +486,15 @@ class VertexAILLM(VertexAILLMOptions, BaseLLM):
             "input_modalities": self.input_modalities or ["text"],
         }
 
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
         if self.headers is not None:
             config["headers"] = self.headers
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
-        if self.vendor is not None:
-            config["vendor"] = self.vendor
+        config["vendor"] = self.vendor or "vertexai"
         if self.mcp_servers is not None:
             config["mcp_servers"] = ensure_mcp_transport(self.mcp_servers)
         if self.tools is not None:
@@ -593,28 +509,34 @@ class VertexAILLM(VertexAILLMOptions, BaseLLM):
 class AmazonBedrockOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    access_key: str = Field(..., description="AWS access key ID")
-    secret_key: str = Field(..., description="AWS secret access key")
+    api_key: Optional[str] = Field(default=None, description="Bedrock API key")
+    access_key: Optional[str] = Field(default=None, description="AWS access key ID")
+    secret_key: Optional[str] = Field(default=None, description="AWS secret access key")
     region: str = Field(..., description="AWS region")
     model: str = Field(..., description="Amazon Bedrock model identifier")
     max_tokens: Optional[int] = Field(default=None, gt=0)
     url: Optional[str] = Field(default=None, description="Amazon Bedrock converse stream endpoint URL")
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[LlmToolInput]] = Field(default=None)
     max_history: Optional[int] = Field(default=None, gt=0, description="Maximum number of conversation history messages to cache")
+
+    @model_validator(mode="after")
+    def _validate_credentials(self) -> "AmazonBedrockOptions":
+        if self.api_key is not None:
+            if not self.api_key.strip() or self.access_key is not None or self.secret_key is not None:
+                raise ValueError("Provide a Bedrock api_key or access_key and secret_key, not both")
+        elif not self.access_key or not self.secret_key:
+            raise ValueError("Provide a Bedrock api_key or access_key and secret_key")
+        return self
 
 
 class AmazonBedrock(AmazonBedrockOptions, BaseLLM):
@@ -629,32 +551,26 @@ class AmazonBedrock(AmazonBedrockOptions, BaseLLM):
 
         config: Dict[str, Any] = {
             "url": self.url or f"https://bedrock-runtime.{self.region}.amazonaws.com/model/{self.model}/converse-stream",
-            "access_key": self.access_key,
-            "secret_key": self.secret_key,
             "region": self.region,
             "model": self.model,
             "params": params,
             "style": "bedrock",
             "input_modalities": self.input_modalities or ["text"],
         }
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
+        if self.api_key is not None:
+            config["api_key"] = self.api_key
+        else:
+            config["access_key"] = self.access_key
+            config["secret_key"] = self.secret_key
         if self.headers is not None:
             config["headers"] = self.headers
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
-        if self.vendor is not None:
-            config["vendor"] = self.vendor
+        config["vendor"] = self.vendor or "amazon"
         if self.mcp_servers is not None:
             config["mcp_servers"] = ensure_mcp_transport(self.mcp_servers)
         if self.tools is not None:
@@ -672,15 +588,11 @@ class DifyOptions(BaseModel):
     model: str = Field(..., description="Dify model identifier")
     user: Optional[str] = Field(default=None, description="Dify user identifier")
     conversation_id: Optional[str] = Field(default=None, description="Dify conversation ID")
-    system_messages: Optional[List[Dict[str, Any]]] = Field(default=None)
-    greeting_message: Optional[str] = Field(default=None)
-    greeting_audio_url: Optional[str] = Field(default=None)
     failure_message: Optional[str] = Field(default=None)
     input_modalities: Optional[List[str]] = Field(default=None)
     params: Optional[Dict[str, Any]] = Field(default=None)
     headers: Optional[Dict[str, str]] = Field(default=None)
     output_modalities: Optional[List[str]] = Field(default=None)
-    greeting_configs: Optional[LlmGreetingConfigs] = Field(default=None)
     template_variables: Optional[Dict[str, str]] = Field(default=None)
     vendor: Optional[str] = Field(default=None)
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -705,22 +617,13 @@ class Dify(DifyOptions, BaseLLM):
         }
         if self.headers is not None:
             config["headers"] = self.headers
-        if self.system_messages is not None:
-            config["system_messages"] = self.system_messages
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
-        if self.greeting_audio_url is not None:
-            config["greeting_audio_url"] = self.greeting_audio_url
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.greeting_configs is not None:
-            config["greeting_configs"] = _dump_optional_model(self.greeting_configs)
         if self.template_variables is not None:
             config["template_variables"] = self.template_variables
-        if self.vendor is not None:
-            config["vendor"] = self.vendor
+        config["vendor"] = self.vendor or "dify"
         if self.mcp_servers is not None:
             config["mcp_servers"] = ensure_mcp_transport(self.mcp_servers)
         if self.tools is not None:

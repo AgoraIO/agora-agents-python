@@ -6,6 +6,8 @@ description: Use supported global or CN realtime multimodal models for end-to-en
 
 # MLLM Flow (Multimodal)
 
+For v3, use OpenAI Realtime, Azure OpenAI, Gemini Live, Vertex AI, OpenAI GPT Live or xAI. Fish Audio Realtime, Gemini 4 Live, Gemini Live Translate, Gemini Live Duplex, Rime Prism and Soniox Omnio are [early access providers](./preview-endpoint.md).
+
 The MLLM (Multimodal LLM) flow uses a single model to handle both audio input and output — no separate STT or TTS step. This gives the model direct access to voice tone, pacing, and emotion.
 
 MLLM vendors supported by AgentKit:
@@ -15,11 +17,11 @@ MLLM vendors supported by AgentKit:
 - **Gemini Live** — direct Google AI API access for audio-native Gemini models
 - **Vertex AI** — Gemini Live through Google Cloud Vertex AI
 - **xAI Grok** — xAI Realtime API
-- **Qwen Omni** — Alibaba Cloud Qwen Omni Realtime for `Area.CN`
+- **Qwen Omni** — Alibaba Cloud Qwen Omni Realtime for `Area.CN`, which the v3 API doesn't cover yet
 
 ## Enable MLLM Mode
 
-Call `agent.with_mllm(vendor)` to enable MLLM mode. The SDK turns MLLM on by sending `advanced_features.enable_mllm: true`, merged with any `advanced_features` you set (for example `enable_rtm`). It never sends `mllm.enable`, and drops it if a custom vendor config returns it: with `mllm.enable` in the start body, alone or alongside `enable_mllm`, RTM `message.metrics` (such as ttfb) never arrive, although audio and transcripts work (currently a known Conversational AI API bug, reported to the API team; only Gemini Live was verified). Cascading sessions never get `enable_mllm`. MLLM sessions do not require TTS, STT, or LLM vendors. Avatars are currently supported only with the cascading ASR + LLM + TTS pipeline.
+Call `agent.with_mllm(vendor)` to enable MLLM mode. The builder sets `mllm.enable = True` automatically. MLLM sessions do not require TTS, STT, or LLM vendors. Avatars are currently supported only with the cascading ASR + LLM + TTS pipeline.
 
 Set the agent instance name when you create the session:
 
@@ -95,9 +97,7 @@ asyncio.run(main())
 
 ## Gemini Live
 
-Use `GeminiLive` for Gemini voice models. The legacy and Gemini 3.8 models use the production endpoint. The 3.8
-Extended Thinking model accepts `thinking_level`. The Gemini 4 voice and translation models use the preview
-endpoint. [Gemini Live preview models](preview-endpoint.md#gemini-live-preview-models)
+Use `GeminiLive` for the existing Gemini Live models and both Gemini 3.8 models. All use the production route; Extended Thinking also accepts `thinking_level`.
 
 Gemini Live uses a Google AI API key:
 
@@ -160,7 +160,6 @@ mllm = OpenAIRealtime(
     api_key='your-openai-key',
     model='gpt-4o-realtime-preview',
     url='wss://custom-endpoint.example.com',
-    greeting_message='Hello! I am ready to help.',
     input_modalities=['audio', 'text'],
     output_modalities=['audio', 'text'],
     params={'temperature': 0.8},

@@ -25,19 +25,20 @@ client = Agora(
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `area` | `Area` | Yes | — | Region for API routing (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`) |
-| `app_id` | `str` | Yes* | — | Agora App ID (app-credentials mode) |
-| `app_certificate` | `str` | Yes* | — | Agora App Certificate (app-credentials mode) |
-| `customer_id` | `str` | Yes* | — | Customer ID (Basic Auth mode) |
-| `customer_secret` | `str` | Yes* | — | Customer Secret (Basic Auth mode) |
+| `area` | `Area` | No | `Area.US` | Selects the default vendors, the v3 host and the regional host for legacy v2 resources (`Area.US`, `Area.EU`, `Area.AP`, `Area.CN`). The v3 API doesn't cover `Area.CN` yet; see [regional routing](../guides/regional-routing.md) |
+| `app_id` | `str` | Yes | — | Agora App ID identifying the project |
+| `app_certificate` | `str` | Unless token or Basic auth supplied | `None` | Agora App Certificate for signing |
 | `auth_token` | `str` | No | — | Pre-built raw REST token; SDK sets `Authorization: agora token=<auth_token>` |
+| `customer_id` | `str` | With `customer_secret` | `None` | Customer ID for Basic REST authentication |
+| `customer_secret` | `str` | With `customer_id` | `None` | Customer Secret for Basic REST authentication |
 | `headers` | `Dict[str, str]` | No | `None` | Additional headers sent with every request |
 | `timeout` | `float` | No | `60` | Request timeout in seconds |
 | `follow_redirects` | `bool` | No | `True` | Whether to follow HTTP redirects |
 | `httpx_client` | `httpx.Client` | No | `None` | Custom httpx client instance |
 | `debug` | `bool` | No | `False` | Log HTTP requests and responses when `True` |
+| `v3` | `V3Options` | No | `None` | Origin and header overrides; see the [v3 reference](./v3.md) |
 
-*Provide either `app_id` + `app_certificate`, or `customer_id` + `customer_secret`. `auth_token` is mutually exclusive with `customer_id` / `customer_secret`.
+`app_id` is always required. Configure either a raw `auth_token`, both `customer_id` and `customer_secret` for Basic auth, or `app_certificate` for automatic Token007 signing. Basic credentials and `auth_token` are mutually exclusive. With token or Basic REST auth, `app_certificate` is optional and can still generate RTC transport tokens. Customer ID must not contain a colon.
 
 When `area=Area.CN`, the constructor returns a `CNAgora` instance; global areas return `GlobalAgoraClient`. Both are subclasses of `Agora` and behave the same at runtime.
 
@@ -77,8 +78,7 @@ client = AsyncAgora(
 
 ### `stop_agent(agent_id: str) -> None`
 
-Stop a running agent by ID on the regional production endpoint without holding an `AgentSession` reference. The
-method treats 404 as success. [Stopping a preview agent by ID](../guides/preview-endpoint.md#stopping-a-preview-agent-by-id)
+Stop a running agent by ID without holding an `AgentSession` reference. Idempotent when the agent has already stopped (404 is treated as success).
 
 <!-- snippet: fragment -->
 ```python
@@ -140,8 +140,16 @@ Both `Agora` and `AsyncAgora` expose Fern-generated sub-clients as properties:
 
 | Property | Type (sync / async) | Description |
 |---|---|---|
-| `client.agents` | `AgentsClient` / `AsyncAgentsClient` | Start, stop, list, update agents |
-| `client.telephony` | `TelephonyClient` / `AsyncTelephonyClient` | Telephony operations |
-| `client.phone_numbers` | `PhoneNumbersClient` / `AsyncPhoneNumbersClient` | Phone number management |
+| `client.agents` | `AgentsClient` / `AsyncAgentsClient` | Saved agent configurations |
+| `client.sessions` | `SessionsClient` / `AsyncSessionsClient` | Start, stop, list and control sessions |
+| `client.campaigns` | `CampaignsClient` / `AsyncCampaignsClient` | Outbound call campaigns |
+| `client.secrets` | `SecretsClient` / `AsyncSecretsClient` | Stored credentials |
+| `client.numbers` | `NumbersClient` / `AsyncNumbersClient` | SIP numbers |
+| `client.telephony` | `TelephonyClient` / `AsyncTelephonyClient` | v2 telephony operations |
+| `client.phone_numbers` | `PhoneNumbersClient` / `AsyncPhoneNumbersClient` | v2 phone number management |
 
-These are lazily initialized on first access. For most use cases, prefer the [AgentSession](./session.md) API instead of calling `client.agents` directly.
+These are created on first access. For most use cases, prefer the [AgentSession](./session.md) API. See the [v3 reference](./v3.md) for the first five.
+
+## Project provisioning
+
+Use `client.secrets` and `client.numbers` for project provisioning (await methods with `AsyncAgora`). The [agent workflow](../guides/agent-workflow.md) combines these with `Agent.save()` and saved-handle updates. Numbers, campaigns and phone calls require `customer_id` and `customer_secret`.

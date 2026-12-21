@@ -4,13 +4,21 @@ dynamic = ["version"]
 
 [tool.poetry]
 name = "agora-agents"
-version = "v2.21.0"
+version = "3.0.0b1"
 description = ""
 readme = "README.md"
+license = "MIT"
 authors = []
 keywords = []
+include = [
+    { path = "src/agora_agent/v3/openapi.json", format = ["wheel", "sdist"] },
+    { path = "openapi.json", format = "sdist" },
+    { path = "openapi.yaml", format = "sdist" },
+    { path = "scripts/generate-v3-preview.py", format = "sdist" },
+]
 
 classifiers = [
+    "License :: OSI Approved :: MIT License",
     "Intended Audience :: Developers",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",

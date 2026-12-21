@@ -21,8 +21,8 @@ from .mllm import (
     GeminiLiveDuplex,
     OpenAIGPTLive,
     OpenAIRealtime,
-    SonioxOmnio,
     RimePrism,
+    SonioxOmnio,
     VertexAI,
     XaiGrok,
 )
@@ -89,9 +89,9 @@ class GlobalSTTVendors:
 
 
 class CNSTTVendors:
-    qwen = cn_vendors.QwenSTT
-    stepfun = cn_vendors.StepFunSTT
     fengming = cn_vendors.FengmingSTT
+    stepfun = cn_vendors.StepFunSTT
+    qwen = cn_vendors.QwenSTT
     tencent = cn_vendors.TencentSTT
     microsoft = cn_vendors.MicrosoftSTT
     xfyun = cn_vendors.XfyunSTT
@@ -161,8 +161,8 @@ class GlobalTTSVendors:
 
 
 class CNTTSVendors:
-    minimax_duplex = cn_vendors.MiniMaxDuplexTTS
     minimax = cn_vendors.MiniMaxTTS
+    minimax_duplex = cn_vendors.MiniMaxDuplexTTS
     tencent = cn_vendors.TencentTTS
     bytedance = cn_vendors.BytedanceTTS
     microsoft = cn_vendors.MicrosoftTTS

@@ -8,7 +8,7 @@ description: Debug logging, raw response data, retries, timeouts, and custom htt
 
 ## Debug Logging
 
-Enable HTTP request/response logging by passing `debug=True` when creating the client. This logs each request (method, URL, headers, body preview) and response (status, headers) before and after it is sent. Authorization headers are redacted.
+Enable HTTP request/response logging by passing `debug=True` when creating the client. This logs each request (method, URL, headers, body preview) and response (status, headers) before and after it is sent. Credentials in headers, URLs and bodies are masked. Longer values keep their first and last characters, such as `s********9`, so you can check which key was used.
 
 ```python
 from agora_agent import Agora, Area
@@ -26,10 +26,11 @@ session = agent.create_session(
     agent_uid="1",
     remote_uids=["100"],
     name=f"conversation-{int(time.time())}",
-    debug=True,
 )
 session.start()  # Logs: HTTP request POST .../agents/start ...
 ```
+
+To print only one session's API calls, pass `debug=True` to `create_session()` instead. This also works with a custom `httpx_client`.
 
 The SDK uses the `agora_agent` logger. To control output without `debug=True`, configure it directly:
 
@@ -52,7 +53,7 @@ client = Agora(
     app_id="YOUR_APP_ID",
     app_certificate="YOUR_APP_CERTIFICATE",
 )
-response = client.agents.with_raw_response.start(...)
+response = client.sessions.with_raw_response.start(...)
 print(response.headers)
 print(response.data)
 ```
@@ -68,7 +69,7 @@ The SDK retries automatically with exponential backoff when a request returns:
 Default retry limit: 2. Override with `max_retries` in request options:
 
 ```python
-client.agents.start(..., request_options={"max_retries": 1})
+client.sessions.start(..., request_options={"max_retries": 1})
 ```
 
 ## Timeouts
@@ -84,7 +85,7 @@ client = Agora(
 )
 
 # Per-request override
-client.agents.start(..., request_options={"timeout_in_seconds": 30})
+client.sessions.start(..., request_options={"timeout_in_seconds": 30})
 ```
 
 ## Custom httpx Client

@@ -1,93 +1,62 @@
 from __future__ import annotations
 
-import time
 import typing
-import typing_extensions
 import warnings
 
+import typing_extensions
+from ..v3.types import DataPolicy, RtcEncryption, RtcGeofence
+from .constants import AudioScenarioValue
+
 if typing.TYPE_CHECKING:
-    from .agent_session import AgentSession, AsyncAgentSession
     from ..core.domain import Area
     from ..pool_client import Agora, AsyncAgora
+    from .agent_session import AgentSession, AsyncAgentSession
+    from .v3 import AsyncSavedAgent, SavedAgent
 
-from ..agents.types.start_agents_request_properties import StartAgentsRequestProperties
-from ..agents.types.start_agents_request_properties_avatar import StartAgentsRequestPropertiesAvatar
-from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
-from ..agents.types.update_agents_request_properties import UpdateAgentsRequestProperties
+from ..agent_management.types.agent_think_agent_management_request_on_listening_action import (
+    AgentThinkAgentManagementRequestOnListeningAction,
+)
+from ..agent_management.types.agent_think_agent_management_request_on_speaking_action import (
+    AgentThinkAgentManagementRequestOnSpeakingAction,
+)
+from ..agent_management.types.agent_think_agent_management_request_on_thinking_action import (
+    AgentThinkAgentManagementRequestOnThinkingAction,
+)
+from ..agent_management.types.agent_think_agent_management_response import (
+    AgentThinkAgentManagementResponse,
+)
 from ..agents.types.get_agents_response import GetAgentsResponse
-from ..agents.types.list_agents_response import ListAgentsResponse
-from ..agents.types.list_agents_response_data_list_item import ListAgentsResponseDataListItem
-from ..agents.types.list_agents_response_data_list_item_status import ListAgentsResponseDataListItemStatus
 from ..agents.types.get_history_agents_response import GetHistoryAgentsResponse
 from ..agents.types.get_history_agents_response_contents_item import GetHistoryAgentsResponseContentsItem
 from ..agents.types.get_history_agents_response_contents_item_role import GetHistoryAgentsResponseContentsItemRole
 from ..agents.types.get_turns_agents_response import GetTurnsAgentsResponse
 from ..agents.types.get_turns_agents_response_turns_item import GetTurnsAgentsResponseTurnsItem
+from ..agents.types.list_agents_response import ListAgentsResponse
+from ..agents.types.list_agents_response_data_list_item import ListAgentsResponseDataListItem
+from ..agents.types.list_agents_response_data_list_item_status import ListAgentsResponseDataListItemStatus
 from ..agents.types.speak_agents_request_priority import SpeakAgentsRequestPriority
-from ..agents.types.start_agents_request_properties_turn_detection import StartAgentsRequestPropertiesTurnDetection
-from ..agents.types.start_agents_request_properties_turn_detection_config import StartAgentsRequestPropertiesTurnDetectionConfig
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech import StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeech
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_mode import StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechMode
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_vad_config import StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechVadConfig
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_keywords_config import StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechKeywordsConfig
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_disabled_config import StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfig
-from ..agents.types.start_agents_request_properties_turn_detection_config_start_of_speech_disabled_config_strategy import StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfigStrategy
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech import StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeech
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech_mode import StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechMode
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech_vad_config import StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechVadConfig
-from ..agents.types.start_agents_request_properties_turn_detection_config_end_of_speech_semantic_config import StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechSemanticConfig
-from ..agents.types.start_agents_request_properties_turn_detection_type import StartAgentsRequestPropertiesTurnDetectionType
-from ..agents.types.start_agents_request_properties_turn_detection_interrupt_mode import StartAgentsRequestPropertiesTurnDetectionInterruptMode
-from ..agents.types.start_agents_request_properties_turn_detection_eagerness import StartAgentsRequestPropertiesTurnDetectionEagerness
+from ..agents.types.start_agents_request_properties import StartAgentsRequestProperties
+from ..agents.types.start_agents_request_properties_avatar import StartAgentsRequestPropertiesAvatar
+from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
-from ..agents.types.start_agents_request_properties_parameters import StartAgentsRequestPropertiesParameters
-from ..agents.types.start_agents_request_properties_parameters_silence_config import StartAgentsRequestPropertiesParametersSilenceConfig
-from ..agents.types.start_agents_request_properties_parameters_silence_config_action import StartAgentsRequestPropertiesParametersSilenceConfigAction
-from ..agents.types.start_agents_request_properties_parameters_farewell_config import StartAgentsRequestPropertiesParametersFarewellConfig
-from ..agents.types.start_agents_request_properties_parameters_data_channel import StartAgentsRequestPropertiesParametersDataChannel
-from ..agents.types.start_agents_request_properties_parameters_audio_scenario import StartAgentsRequestPropertiesParametersAudioScenario
-from ..agents.types.start_agents_request_properties_parameters_speak import StartAgentsRequestPropertiesParametersSpeak
-from ..agents.types.start_agents_request_properties_interruption import StartAgentsRequestPropertiesInterruption
-from ..agents.types.start_agents_request_properties_interruption_mode import StartAgentsRequestPropertiesInterruptionMode
-from ..agents.types.start_agents_request_properties_geofence import StartAgentsRequestPropertiesGeofence
-from ..agents.types.start_agents_request_properties_rtc import StartAgentsRequestPropertiesRtc
-from ..agents.types.start_agents_request_properties_advanced_features import StartAgentsRequestPropertiesAdvancedFeatures
-from ..agents.types.start_agents_request_properties_filler_words import StartAgentsRequestPropertiesFillerWords
-from ..agents.types.start_agents_request_properties_filler_words_trigger import StartAgentsRequestPropertiesFillerWordsTrigger
-from ..agents.types.start_agents_request_properties_filler_words_trigger_fixed_time_config import StartAgentsRequestPropertiesFillerWordsTriggerFixedTimeConfig
-from ..agents.types.start_agents_request_properties_filler_words_content import StartAgentsRequestPropertiesFillerWordsContent
-from ..agents.types.start_agents_request_properties_filler_words_content_static_config import StartAgentsRequestPropertiesFillerWordsContentStaticConfig
-from ..agents.types.start_agents_request_properties_filler_words_content_static_config_selection_rule import StartAgentsRequestPropertiesFillerWordsContentStaticConfigSelectionRule
-from ..agents.types.start_agents_request_properties_filler_words_content_generated_config import StartAgentsRequestPropertiesFillerWordsContentGeneratedConfig
-from ..agents.types.start_agents_request_properties_filler_words_content_generated_config_llm_provider import StartAgentsRequestPropertiesFillerWordsContentGeneratedConfigLlmProvider
-from ..types.tts import Tts
+from ..agents.types.update_agents_request_properties import UpdateAgentsRequestProperties
+from ..core.pydantic_utilities import parse_obj_as
 from ..types.asr import Asr
 from ..types.llm import Llm
 from ..types.llm_style import LlmStyle as GeneratedLlmStyle
-from ..types.mllm import Mllm
-from ..types.mllm_turn_detection import MllmTurnDetection
-from ..types.mllm_turn_detection_mode import MllmTurnDetectionMode as GeneratedMllmTurnDetectionMode
-from ..types.mllm_vendor import MllmVendor as GeneratedMllmVendor
 from ..types.llm_tool import LlmTool
 from ..types.llm_tool_execution import LlmToolExecution
 from ..types.llm_tool_function import LlmToolFunction
 from ..types.llm_tool_function_parameters import LlmToolFunctionParameters
 from ..types.llm_tool_server import LlmToolServer
 from ..types.mcp_server import McpServer
-from ..agent_management.types.agent_think_agent_management_request_on_listening_action import (
-    AgentThinkAgentManagementRequestOnListeningAction,
-)
-from ..agent_management.types.agent_think_agent_management_request_on_thinking_action import (
-    AgentThinkAgentManagementRequestOnThinkingAction,
-)
-from ..agent_management.types.agent_think_agent_management_request_on_speaking_action import (
-    AgentThinkAgentManagementRequestOnSpeakingAction,
-)
-from ..agent_management.types.agent_think_agent_management_response import (
-    AgentThinkAgentManagementResponse,
-)
-from ..core.pydantic_utilities import parse_obj_as
+from ..types.mllm import Mllm
+from ..types.mllm_turn_detection import MllmTurnDetection
+from ..types.mllm_turn_detection_mode import MllmTurnDetectionMode as GeneratedMllmTurnDetectionMode
+from ..types.mllm_vendor import MllmVendor as GeneratedMllmVendor
+from ..types.tts import Tts
+from ..v3 import types as platform_types
 from .vendors.base import BaseAvatar, BaseLLM, BaseMLLM, BaseSTT, BaseTTS
 
 # Top-level aliases
@@ -101,49 +70,18 @@ MllmConfig = Mllm
 MllmVendor = GeneratedMllmVendor
 AvatarConfig = StartAgentsRequestPropertiesAvatar
 AvatarVendor = StartAgentsRequestPropertiesAvatarVendor
-TurnDetectionConfig = StartAgentsRequestPropertiesTurnDetection
 SalConfig = StartAgentsRequestPropertiesSal
 SalMode = StartAgentsRequestPropertiesSalSalMode
-AdvancedFeatures = StartAgentsRequestPropertiesAdvancedFeatures
-SessionParams = StartAgentsRequestPropertiesParameters
 
-# SOS/EOS turn detection aliases (preferred)
-TurnDetectionNestedConfig = StartAgentsRequestPropertiesTurnDetectionConfig
-StartOfSpeechConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeech
-StartOfSpeechMode = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechMode
-StartOfSpeechVadConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechVadConfig
-StartOfSpeechKeywordsConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechKeywordsConfig
-StartOfSpeechDisabledConfig = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfig
-StartOfSpeechDisabledConfigStrategy = StartAgentsRequestPropertiesTurnDetectionConfigStartOfSpeechDisabledConfigStrategy
-EndOfSpeechConfig = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeech
-EndOfSpeechMode = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechMode
-EndOfSpeechVadConfig = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechVadConfig
-EndOfSpeechSemanticConfig = StartAgentsRequestPropertiesTurnDetectionConfigEndOfSpeechSemanticConfig
+SilenceAction = typing.Literal["speak", "think"]
 
-# Deprecated turn detection aliases
-# Deprecated: Use TurnDetectionConfig with TurnDetectionNestedConfig.start_of_speech
-# and .end_of_speech instead. The `type` field and agora_vad/server_vad/semantic_vad
-# values will be removed in a future release.
-TurnDetectionType = StartAgentsRequestPropertiesTurnDetectionType
 
-# Deprecated: Use StartOfSpeechConfig with mode="vad"|"keywords"|"disabled" and the
-# corresponding vad_config, keywords_config, or disabled_config instead.
-InterruptMode = StartAgentsRequestPropertiesTurnDetectionInterruptMode
+class SilenceConfig(typing_extensions.TypedDict):
+    timeout_ms: int
+    action: SilenceAction
+    content: str
 
-# Deprecated: Only applies to server_vad/semantic_vad modes with OpenAI Realtime
-# (MLLM). Has no equivalent in the ASR + LLM + TTS pipeline.
-Eagerness = StartAgentsRequestPropertiesTurnDetectionEagerness
 
-# Parameters (SessionParams) sub-type aliases
-SilenceConfig = StartAgentsRequestPropertiesParametersSilenceConfig
-SilenceAction = StartAgentsRequestPropertiesParametersSilenceConfigAction
-FarewellConfig = StartAgentsRequestPropertiesParametersFarewellConfig
-ParametersDataChannel = StartAgentsRequestPropertiesParametersDataChannel
-ParametersAudioScenario = StartAgentsRequestPropertiesParametersAudioScenario
-SpeakConfig = StartAgentsRequestPropertiesParametersSpeak
-ParametersSpeak = SpeakConfig
-InterruptionConfig = StartAgentsRequestPropertiesInterruption
-InterruptionMode = StartAgentsRequestPropertiesInterruptionMode
 MllmTurnDetectionConfig = MllmTurnDetection
 MllmTurnDetectionMode = GeneratedMllmTurnDetectionMode
 AgentConfig = StartAgentsRequestProperties
@@ -159,22 +97,6 @@ ConversationTurns = GetTurnsAgentsResponse
 ConversationSessionTurn = GetTurnsAgentsResponseTurnsItem
 SpeakPriority = SpeakAgentsRequestPriority
 Labels = typing.Dict[str, str]
-
-
-class SessionParamsInput(typing_extensions.TypedDict, total=False):
-    speak: StartAgentsRequestPropertiesParametersSpeak
-    silence_config: StartAgentsRequestPropertiesParametersSilenceConfig
-    farewell_config: StartAgentsRequestPropertiesParametersFarewellConfig
-    data_channel: StartAgentsRequestPropertiesParametersDataChannel
-    enable_metrics: bool
-    enable_error_message: bool
-    audio_scenario: ParametersAudioScenario
-    # Send caller audio straight to the speech-to-speech model for lower
-    # latency (Rime Prism: about 0.35-0.5 s from end of speech to first audio,
-    # versus 0.75-1.4 s without). Only applies with mllm.turn_detection mode
-    # "server_vad", mono audio, SAL off and no SIP. Fixed when the agent
-    # starts; update cannot change it. Never set automatically.
-    mllm_direct_audio: bool
 
 
 class ThinkOptions(typing_extensions.TypedDict, total=False):
@@ -200,6 +122,12 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
 
     name: str  # Agent instance name sent to the Start Agent API; defaults to agent-{timestamp} when omitted.
     channel: str
+    audio_scenario: AudioScenarioValue
+    encryption: RtcEncryption
+    geofence: RtcGeofence
+    graceful_stop: platform_types.GracefulStop  # An empty object enables graceful stop.
+    data_policy: DataPolicy  # Omit for 30-day retention.
+    labels: Labels
     token: str
     agent_uid: str
     remote_uids: typing.List[str]
@@ -212,48 +140,36 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
     warn: typing.Callable[[str], None]
 
 
-def _drop_none(value: typing.Any) -> typing.Any:
-    """Recursively remove None-valued mapping entries."""
-    if isinstance(value, dict):
-        return {key: _drop_none(item) for key, item in value.items() if item is not None}
-    if isinstance(value, list):
-        return [_drop_none(item) for item in value]
-    return value
-
-
 def _start_properties_from_mapping(
     properties: typing.Mapping[str, typing.Any],
 ) -> StartAgentsRequestProperties:
-    try:
-        return parse_obj_as(StartAgentsRequestProperties, dict(properties))
-    except Exception:
-        # Preview providers may not exist in the production-generated union yet.
-        from .preview.client import required_preview_features
-
-        if required_preview_features(properties):
-            return typing.cast(StartAgentsRequestProperties, _drop_none(dict(properties)))
-        raise
+    return parse_obj_as(StartAgentsRequestProperties, dict(properties))
 
 
 # LLM sub-type aliases
-LlmGreetingConfigs = typing.Dict[str, typing.Any]
-LlmGreetingConfigsMode = typing.Any
 McpServerConfig = McpServer
 # Backward-compatible name retained for callers that used the old dict alias.
 McpServersItem = typing.Union[typing.Dict[str, typing.Any], McpServer]
 
-# Additional top-level config aliases
-GeofenceConfig = StartAgentsRequestPropertiesGeofence
-RtcConfig = StartAgentsRequestPropertiesRtc
-FillerWordsConfig = StartAgentsRequestPropertiesFillerWords
-FillerWordsTrigger = StartAgentsRequestPropertiesFillerWordsTrigger
-FillerWordsTriggerFixedTimeConfig = StartAgentsRequestPropertiesFillerWordsTriggerFixedTimeConfig
-FillerWordsContent = StartAgentsRequestPropertiesFillerWordsContent
-FillerWordsContentStaticConfig = StartAgentsRequestPropertiesFillerWordsContentStaticConfig
-FillerWordsContentSelectionRule = StartAgentsRequestPropertiesFillerWordsContentStaticConfigSelectionRule
-FillerWordsContentGeneratedConfig = StartAgentsRequestPropertiesFillerWordsContentGeneratedConfig
-FillerWordsContentGeneratedConfigLlmProvider = StartAgentsRequestPropertiesFillerWordsContentGeneratedConfigLlmProvider
-FillerWordsGeneratedLlmProvider = StartAgentsRequestPropertiesFillerWordsContentGeneratedConfigLlmProvider
+class FillerWordsTrigger(typing_extensions.TypedDict):
+    response_wait_ms: int
+    mode: typing_extensions.NotRequired[typing.Literal["fixed_time"]]
+
+
+FillerWordsContentStaticConfig = platform_types.AgentRequest_StaticFillerContent
+FillerWordsContentGeneratedConfig = platform_types.AgentRequest_GeneratedFillerContent
+FillerWordsContentSelectionRule = typing.Literal["shuffle", "round_robin"]
+FillerWordsContent = typing.Union[FillerWordsContentStaticConfig, FillerWordsContentGeneratedConfig]
+
+
+class FillerWordsConfig(typing_extensions.TypedDict, total=False):
+    """Enable filler words by default when configured."""
+
+    enabled: bool
+    trigger: FillerWordsTrigger
+    content: FillerWordsContent
+
+
 LlmToolConfig = LlmTool
 LlmToolExecutionConfig = LlmToolExecution
 LlmToolFunctionConfig = LlmToolFunction
@@ -266,7 +182,7 @@ ThinkOnThinkingAction = AgentThinkAgentManagementRequestOnThinkingAction
 ThinkOnSpeakingAction = AgentThinkAgentManagementRequestOnSpeakingAction
 ThinkResponse = AgentThinkAgentManagementResponse
 
-from .token import generate_convo_ai_token, _parse_numeric_uid, _validate_expires_in
+from .token import _parse_numeric_uid, _validate_expires_in, generate_convo_ai_token
 
 TurnDetectionLanguage = typing_extensions.Literal[
     "ar-EG",
@@ -303,6 +219,18 @@ TurnDetectionLanguage = typing_extensions.Literal[
     "vi-VN",
 ]
 
+StartOfSpeechConfig = typing.Union[platform_types.AgentRequest_SemanticTurnStart, platform_types.AgentRequest_VadTurnStart, platform_types.AgentRequest_ManualTurnBoundary]
+EndOfSpeechConfig = typing.Union[platform_types.AgentRequest_SemanticTurnEnd, platform_types.AgentRequest_VadTurnEnd, platform_types.AgentRequest_ManualTurnBoundary]
+StartOfSpeechMode = EndOfSpeechMode = typing_extensions.Literal["semantic", "vad", "manual"]
+
+
+class TurnDetectionConfig(platform_types.AgentRequest_TurnDetection, total=False):
+    """V3 turn detection with an optional shortcut for pipeline.asr.language."""
+
+    language: TurnDetectionLanguage
+
+
+TurnDetectionInput = typing.Union[TurnDetectionConfig, platform_types.RealtimeTurnDetection]
 DEFAULT_TURN_DETECTION_LANGUAGE: TurnDetectionLanguage = "en-US"
 TURN_DETECTION_LANGUAGE_VALUES: typing.Tuple[TurnDetectionLanguage, ...] = (
     "ar-EG",
@@ -340,78 +268,6 @@ TURN_DETECTION_LANGUAGE_VALUES: typing.Tuple[TurnDetectionLanguage, ...] = (
 )
 _TURN_DETECTION_LANGUAGES = set(TURN_DETECTION_LANGUAGE_VALUES)
 
-# Semantic end of speech supports only English and Chinese.
-SemanticEndOfSpeechLanguage = typing_extensions.Literal["en-IN", "en-US", "zh-CN", "zh-HK", "zh-TW"]
-_SEMANTIC_END_OF_SPEECH_LANGUAGES = set(typing_extensions.get_args(SemanticEndOfSpeechLanguage))
-
-# One language, or a list of languages for a multi-language session. A list is
-# sent to asr.language as one comma-separated string.
-TurnDetectionLanguages = typing.Union[TurnDetectionLanguage, typing.Sequence[TurnDetectionLanguage]]
-
-
-class _TurnDetectionDictBase(typing_extensions.TypedDict, total=False):
-    mode: typing_extensions.Literal["default"]
-    type: str
-    interrupt_mode: str
-    interrupt_duration_ms: float
-    interrupt_keywords: typing.List[str]
-    prefix_padding_ms: int
-    silence_duration_ms: int
-    threshold: float
-    create_response: bool
-    interrupt_response: bool
-    eagerness: str
-
-
-class _VadEndOfSpeechDict(typing_extensions.TypedDict, total=False):
-    mode: typing_extensions.Literal["vad", "manual"]
-    vad_config: typing.Any
-    semantic_config: typing.Any
-
-
-class _SemanticEndOfSpeechDict(typing_extensions.TypedDict, total=False):
-    mode: typing_extensions.Required[typing_extensions.Literal["semantic"]]
-    vad_config: typing.Any
-    semantic_config: typing.Any
-
-
-class _VadTurnDetectionNestedConfigDict(typing_extensions.TypedDict, total=False):
-    speech_threshold: float
-    start_of_speech: typing.Any
-    end_of_speech: _VadEndOfSpeechDict
-
-
-class _SemanticTurnDetectionNestedConfigDict(typing_extensions.TypedDict, total=False):
-    speech_threshold: float
-    start_of_speech: typing.Any
-    end_of_speech: typing_extensions.Required[_SemanticEndOfSpeechDict]
-
-
-class TurnDetectionDict(_TurnDetectionDictBase, total=False):
-    """Turn detection as a dict, with VAD, manual, or unset end of speech.
-
-    ``language`` takes one BCP-47 tag or a list of tags. With more than one
-    language and no ``end_of_speech.mode``, AgentKit sends ``mode = "vad"``.
-    """
-
-    language: TurnDetectionLanguages
-    config: _VadTurnDetectionNestedConfigDict
-
-
-class SemanticTurnDetectionDict(_TurnDetectionDictBase, total=False):
-    """Turn detection as a dict, with semantic end of speech.
-
-    Semantic end of speech takes one English or Chinese language, not a list.
-    Type checkers (mypy, pyright) report a list here as an error, and AgentKit
-    raises ``ValueError`` at runtime.
-    """
-
-    language: SemanticEndOfSpeechLanguage
-    config: typing_extensions.Required[_SemanticTurnDetectionNestedConfigDict]
-
-
-TurnDetectionInput = typing.Union[TurnDetectionConfig, TurnDetectionDict, SemanticTurnDetectionDict]
-
 
 def _dump_optional_model(value: typing.Any) -> typing.Any:
     if hasattr(value, "model_dump"):
@@ -431,6 +287,21 @@ def _validate_turn_detection_language(value: typing.Any) -> TurnDetectionLanguag
     return value  # type: ignore[return-value]
 
 
+class AgentMessage(typing_extensions.TypedDict):
+    role: typing.Literal["user", "assistant"]
+    content: str
+
+
+def _snapshot_messages(messages: typing.List[AgentMessage]) -> typing.List[AgentMessage]:
+    if not isinstance(messages, list):
+        raise TypeError("messages must be a list")
+    for message in messages:
+        if (not isinstance(message, dict) or set(message) != {"role", "content"}
+                or message["role"] not in ("user", "assistant") or not isinstance(message["content"], str)):
+            raise ValueError("Expected a user or assistant message with string content. Use with_instructions() for system instructions.")
+    return [message.copy() for message in messages]
+
+
 class Agent:
     """A reusable agent definition.
 
@@ -443,10 +314,7 @@ class Agent:
     a session via :meth:`create_session` / :meth:`create_async_session` ``name=...``.
 
     Deprecated:
-        The Agent-level ``instructions``, ``greeting``, ``failure_message``,
-        ``max_history``, and ``greeting_configs`` convenience fields are kept
-        for compatibility. Configure those values on the LLM or MLLM vendor
-        instead.
+        Configure instructions and initial history on the agent.
 
     Examples
     --------
@@ -471,6 +339,8 @@ class Agent:
         from .regional_agent import CNAgent, GlobalAgent
 
         _GlobalArea = typing_extensions.Literal[Area.US, Area.EU, Area.AP]
+
+    _v3_variables: typing.Dict[str, typing.Dict[str, typing.Any]]
 
     @typing.overload
     def __new__(
@@ -542,28 +412,21 @@ class Agent:
         client: typing.Any,
         instructions: typing.Optional[str] = None,
         turn_detection: typing.Optional[TurnDetectionInput] = None,
-        interruption: typing.Optional[InterruptionConfig] = None,
+        *,
         sal: typing.Optional[SalConfig] = None,
-        advanced_features: typing.Optional[AdvancedFeatures] = None,
-        parameters: typing.Optional[typing.Union[SessionParams, SessionParamsInput]] = None,
         greeting: typing.Optional[str] = None,
-        failure_message: typing.Optional[str] = None,
-        max_history: typing.Optional[int] = None,
-        geofence: typing.Optional[GeofenceConfig] = None,
-        labels: typing.Optional[typing.Dict[str, str]] = None,
-        rtc: typing.Optional[RtcConfig] = None,
         filler_words: typing.Optional[FillerWordsConfig] = None,
-        greeting_configs: typing.Optional[LlmGreetingConfigs] = None,
         pipeline_id: typing.Optional[str] = None,
+        messages: typing.Optional[typing.List[AgentMessage]] = None,
     ):
         if client is None:
             raise TypeError("client is required. Pass client=... to Agent(...).")
         self._client = client
         self._pipeline_id = pipeline_id
         self._instructions = instructions
+        self._messages = _snapshot_messages(messages) if messages is not None else None
         self._greeting = greeting
-        self._failure_message = failure_message
-        self._max_history = max_history
+        self._greeting_options: typing.Dict[str, typing.Any] = {}
         self._llm: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._tts: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._stt: typing.Optional[typing.Dict[str, typing.Any]] = None
@@ -571,16 +434,10 @@ class Agent:
         self._tts_sample_rate: typing.Optional[int] = None
         self._avatar: typing.Optional[typing.Dict[str, typing.Any]] = None
         self._avatar_required_sample_rate: typing.Optional[int] = None
+        self._silence: typing.Optional[SilenceConfig] = None
         self._turn_detection = turn_detection
-        self._interruption = interruption
         self._sal = sal
-        self._advanced_features = advanced_features
-        self._parameters = parameters
-        self._geofence = geofence
-        self._labels = labels
-        self._rtc = rtc
         self._filler_words = filler_words
-        self._greeting_configs = greeting_configs
 
     def with_llm(self, vendor: BaseLLM) -> "Agent":
         config = vendor.to_config()
@@ -617,10 +474,9 @@ class Agent:
         # at ``to_properties`` / ``AgentSession.start`` so callers can still
         # configure both for tests, debugging, or disabled-avatar use cases.
         new_agent = self._clone()
-        # ``mllm.enable`` is never stored or sent; ``to_properties`` turns MLLM
-        # on through ``advanced_features.enable_mllm`` instead. See
-        # ``_resolved_mllm_config`` for why.
         new_agent._mllm = vendor.to_config()
+        if isinstance(new_agent._mllm, dict):
+            new_agent._mllm["enable"] = True
         return new_agent
 
     def with_avatar(self, vendor: BaseAvatar) -> "Agent":
@@ -645,127 +501,52 @@ class Agent:
         new_agent._avatar_required_sample_rate = required_sample_rate
         return new_agent
 
+    def with_silence(self, config: SilenceConfig) -> "Agent":
+        """Prompt the participant after 0–60000 ms of silence."""
+        new_agent = self._clone()
+        new_agent._silence = config.copy()
+        return new_agent
+
     def with_turn_detection(self, config: TurnDetectionInput) -> "Agent":
         new_agent = self._clone()
         new_agent._turn_detection = config
         return new_agent
 
-    def with_interruption(self, config: InterruptionConfig) -> "Agent":
-        """Returns a new Agent with unified interruption control configured."""
-        new_agent = self._clone()
-        new_agent._interruption = config
-        return new_agent
-
     def with_instructions(self, instructions: str) -> "Agent":
-        """Deprecated. Configure system messages on the LLM vendor instead."""
+        """Return a new agent with its behavioral instructions replaced."""
         new_agent = self._clone()
         new_agent._instructions = instructions
         return new_agent
 
-    def with_greeting(self, greeting: str) -> "Agent":
-        """Deprecated. Configure the greeting on the LLM or MLLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._greeting = greeting
-        return new_agent
+    def with_messages(self, messages: typing.List[AgentMessage]) -> "Agent":
+        """Replace initial history. An empty list clears it."""
+        agent = self._clone()
+        agent._messages = _snapshot_messages(messages)
+        return agent
 
-    def with_greeting_configs(self, configs: LlmGreetingConfigs) -> "Agent":
-        """Deprecated. Configure greeting playback on the LLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._greeting_configs = configs
-        return new_agent
+    @property
+    def messages(self) -> typing.Optional[typing.List[AgentMessage]]:
+        return None if self._messages is None else [message.copy() for message in self._messages]
+
+    def with_greeting(
+        self, text: str, *, on: typing.Optional[typing.Literal["each_join", "first_join"]] = None,
+        delay_ms: typing.Optional[int] = None,
+    ) -> "Agent":
+        """Set the greeting for this agent, independent of the model provider."""
+        if on not in (None, "first_join", "each_join"):
+            raise ValueError("Greeting on must be first_join or each_join")
+        if delay_ms is not None and (type(delay_ms) is not int or not 0 <= delay_ms <= 5000):
+            raise ValueError("Greeting delay_ms must be an integer from 0 to 5000")
+        agent = self._clone()
+        agent._greeting = text
+        options = {"on": on, "delay_ms": delay_ms}
+        agent._greeting_options = {k: v for k, v in options.items() if v is not None}
+        return agent
 
     def with_sal(self, config: SalConfig) -> "Agent":
         """Returns a new Agent with the specified SAL (Selective Attention Locking) configuration."""
         new_agent = self._clone()
         new_agent._sal = config
-        return new_agent
-
-    def with_advanced_features(self, features: AdvancedFeatures) -> "Agent":
-        """Returns a new Agent with the specified advanced features configuration.
-
-        Use this to enable RTM and other advanced features.
-        """
-        new_agent = self._clone()
-        new_agent._advanced_features = features
-        return new_agent
-
-    def with_tools(self, enabled: bool = True) -> "Agent":
-        """Returns a new Agent with MCP and inline tool invocation enabled or disabled."""
-        new_agent = self._clone()
-        if new_agent._advanced_features is None:
-            new_agent._advanced_features = StartAgentsRequestPropertiesAdvancedFeatures(enable_tools=enabled)
-        elif isinstance(new_agent._advanced_features, dict):
-            new_agent._advanced_features = typing.cast(
-                AdvancedFeatures,
-                {**new_agent._advanced_features, "enable_tools": enabled},
-            )
-        else:
-            new_agent._advanced_features = self._copy_model_update(
-                new_agent._advanced_features,
-                {"enable_tools": enabled},
-            )
-        return new_agent
-
-    def with_parameters(self, parameters: typing.Union[SessionParams, SessionParamsInput]) -> "Agent":
-        """Returns a new Agent with the specified session parameters.
-
-        Use this to configure silence behaviour, graceful hang-up, data channel, and more.
-        """
-        new_agent = self._clone()
-        new_agent._parameters = parameters
-        return new_agent
-
-    def with_audio_scenario(self, audio_scenario: ParametersAudioScenario) -> "Agent":
-        """Returns a new Agent with the specified RTC audio scenario."""
-        new_agent = self._clone()
-        if new_agent._parameters is None:
-            new_agent._parameters = StartAgentsRequestPropertiesParameters(audio_scenario=audio_scenario)
-        elif isinstance(new_agent._parameters, dict):
-            new_agent._parameters = typing.cast(
-                SessionParamsInput,
-                {**new_agent._parameters, "audio_scenario": audio_scenario},
-            )
-        else:
-            new_agent._parameters = self._copy_model_update(
-                new_agent._parameters,
-                {"audio_scenario": audio_scenario},
-            )
-        return new_agent
-
-    def with_failure_message(self, message: str) -> "Agent":
-        """Deprecated. Configure the failure message on the LLM or MLLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._failure_message = message
-        return new_agent
-
-    def with_max_history(self, max_history: int) -> "Agent":
-        """Deprecated. Configure max history on the LLM vendor instead."""
-        new_agent = self._clone()
-        new_agent._max_history = max_history
-        return new_agent
-
-    def with_geofence(self, geofence: GeofenceConfig) -> "Agent":
-        """Returns a new Agent with the specified geofence configuration.
-
-        Restricts which geographic regions the agent's backend servers may run in.
-        """
-        new_agent = self._clone()
-        new_agent._geofence = geofence
-        return new_agent
-
-    def with_labels(self, labels: typing.Dict[str, str]) -> "Agent":
-        """Returns a new Agent with the specified custom labels.
-
-        Labels are key-value pairs attached to the agent and returned in notification callbacks.
-        """
-        new_agent = self._clone()
-        new_agent._labels = dict(labels)
-        return new_agent
-
-    def with_rtc(self, rtc: RtcConfig) -> "Agent":
-        """Returns a new Agent with the specified RTC configuration."""
-        new_agent = self._clone()
-        new_agent._rtc = rtc
         return new_agent
 
     def with_filler_words(self, filler_words: FillerWordsConfig) -> "Agent":
@@ -792,73 +573,6 @@ class Agent:
         if hasattr(value, "copy"):
             return value.copy(update=update)
         raise TypeError(f"Object of type {type(value).__name__} does not support model copying")
-
-    def _resolved_mllm_config(self) -> typing.Optional[typing.Dict[str, typing.Any]]:
-        """Return the ``mllm`` object as it goes on the wire.
-
-        ``mllm.enable`` is always dropped, including when a caller passes it
-        through a raw or custom vendor config. MLLM is turned on through
-        ``advanced_features.enable_mllm`` instead (see
-        :meth:`_resolved_advanced_features`). When ``mllm.enable`` is in the
-        join body, with or without ``advanced_features.enable_mllm``, the
-        server does not deliver RTM ``message.metrics`` (for example ttfb).
-        Audio and transcripts are unaffected, so the loss is silent.
-        """
-        if self._mllm is None:
-            return None
-        mllm_config = {key: value for key, value in dict(self._mllm).items() if key != "enable"}
-        if self._greeting is not None:
-            mllm_config.setdefault("greeting_message", self._greeting)
-        if self._failure_message is not None:
-            mllm_config.setdefault("failure_message", self._failure_message)
-        return mllm_config
-
-    def _resolved_advanced_features(self, mllm_mode: bool) -> typing.Optional[AdvancedFeatures]:
-        """Return ``advanced_features`` as it goes on the wire.
-
-        In MLLM mode ``enable_mllm`` is forced to ``True`` and merged with any
-        caller-supplied flags such as ``enable_rtm``. On the cascading path
-        ``enable_mllm`` is removed so an ASR + LLM + TTS session never asks the
-        server for MLLM.
-        """
-        features = self._advanced_features
-        if mllm_mode:
-            if features is None:
-                return StartAgentsRequestPropertiesAdvancedFeatures(enable_mllm=True)
-            if isinstance(features, dict):
-                return typing.cast(AdvancedFeatures, {**features, "enable_mllm": True})
-            return self._copy_model_update(features, {"enable_mllm": True})
-
-        if features is None or self._field_value(features, "enable_mllm") is None:
-            return features
-        if isinstance(features, dict):
-            remaining = {key: value for key, value in features.items() if key != "enable_mllm"}
-            return typing.cast(AdvancedFeatures, remaining) if remaining else None
-        remaining_model = self._copy_model_update(features, {"enable_mllm": None})
-        dumped = (
-            remaining_model.model_dump(exclude_none=True)
-            if hasattr(remaining_model, "model_dump")
-            else remaining_model.dict(exclude_none=True)
-        )
-        return remaining_model if dumped else None
-
-    def _resolved_parameters(self) -> typing.Optional[typing.Union[SessionParams, SessionParamsInput]]:
-        parameters = self._parameters
-        updates: typing.Dict[str, typing.Any] = {}
-
-        enable_rtm = self._field_value(self._advanced_features, "enable_rtm") is True
-        if enable_rtm and self._field_value(parameters, "data_channel") is None:
-            updates["data_channel"] = "rtm"
-        if self._field_value(parameters, "audio_scenario") is None:
-            updates["audio_scenario"] = "default"
-
-        if not updates:
-            return parameters
-        if parameters is None:
-            return StartAgentsRequestPropertiesParameters(**updates)
-        if isinstance(parameters, dict):
-            return typing.cast(SessionParamsInput, {**parameters, **updates})
-        return self._copy_model_update(parameters, updates)
 
     @property
     def pipeline_id(self) -> typing.Optional[str]:
@@ -890,10 +604,6 @@ class Agent:
         return self._turn_detection
 
     @property
-    def interruption(self) -> typing.Optional[InterruptionConfig]:
-        return self._interruption
-
-    @property
     def instructions(self) -> typing.Optional[str]:
         return self._instructions
 
@@ -902,44 +612,12 @@ class Agent:
         return self._greeting
 
     @property
-    def greeting_configs(self) -> typing.Optional[LlmGreetingConfigs]:
-        return self._greeting_configs
-
-    @property
-    def failure_message(self) -> typing.Optional[str]:
-        return self._failure_message
-
-    @property
-    def max_history(self) -> typing.Optional[int]:
-        return self._max_history
-
-    @property
     def avatar(self) -> typing.Optional[typing.Dict[str, typing.Any]]:
         return self._avatar
 
     @property
     def sal(self) -> typing.Optional[SalConfig]:
         return self._sal
-
-    @property
-    def advanced_features(self) -> typing.Optional[AdvancedFeatures]:
-        return self._advanced_features
-
-    @property
-    def parameters(self) -> typing.Optional[typing.Union[SessionParams, SessionParamsInput]]:
-        return self._parameters
-
-    @property
-    def geofence(self) -> typing.Optional[GeofenceConfig]:
-        return self._geofence
-
-    @property
-    def labels(self) -> typing.Optional[typing.Dict[str, str]]:
-        return self._labels
-
-    @property
-    def rtc(self) -> typing.Optional[RtcConfig]:
-        return self._rtc
 
     @property
     def filler_words(self) -> typing.Optional[FillerWordsConfig]:
@@ -955,31 +633,52 @@ class Agent:
         return {
             "pipeline_id": self._pipeline_id,
             "instructions": self._instructions,
+            "messages": self.messages,
             "greeting": self._greeting,
-            "failure_message": self._failure_message,
-            "max_history": self._max_history,
             "llm": self._llm,
             "tts": self._tts,
             "stt": self._stt,
             "mllm": self._mllm,
             "turn_detection": self._turn_detection,
-            "interruption": self._interruption,
+            "silence": self._silence.copy() if self._silence is not None else None,
             "sal": self._sal,
             "avatar": self._avatar,
-            "advanced_features": self._advanced_features,
-            "parameters": self._parameters,
-            "geofence": self._geofence,
-            "labels": self._labels,
-            "rtc": self._rtc,
             "filler_words": self._filler_words,
-            "greeting_configs": self._greeting_configs,
+            "greeting_options": dict(self._greeting_options),
         }
+
+    def with_variable(self, name: str, definition: typing.Optional[typing.Dict[str, typing.Any]] = None, **fields: typing.Any) -> "Agent":
+        """Return a new builder with a typed v3 template/extraction variable."""
+        from .v3 import variable_definition
+        new_agent = self._clone()
+        new_agent._v3_variables = {**getattr(self, "_v3_variables", {}), name: variable_definition(name, definition, **fields)}
+        return new_agent
+
+    def save(self, *, name: typing.Optional[str] = None, agent_id: typing.Optional[str] = None) -> "SavedAgent":
+        """Save this configuration and return its persistent handle."""
+        from .v3 import save
+        return save(self, name=name, agent_id=agent_id)
+
+    async def save_async(self, *, name: typing.Optional[str] = None, agent_id: typing.Optional[str] = None) -> "AsyncSavedAgent":
+        """Save using a bound AsyncAgora client and return its persistent handle."""
+        from .v3 import save_async
+        return await save_async(self, name=name, agent_id=agent_id)
+
+    def call(self, *, from_number: str, to: str, call_policy=None, **options) -> "AgentSession":
+        """Configure an outbound phone session; call start() to place the call."""
+        from .session_backend import create_call
+        return create_call(self, from_number=from_number, to=to, call_policy=call_policy, **options)
+
+    def call_async(self, *, from_number: str, to: str, call_policy=None, **options) -> "AsyncAgentSession":
+        """Configure an outbound call using an AsyncAgora client."""
+        from .session_backend import create_call
+        return create_call(self, asynchronous=True, from_number=from_number, to=to, call_policy=call_policy, **options)
 
     def create_session(
         self,
         channel: str,
-        agent_uid: str,
-        remote_uids: typing.List[str],
+        agent_uid: typing.Optional[str] = None,
+        remote_uids: typing.Optional[typing.List[str]] = None,
         name: typing.Optional[str] = None,
         token: typing.Optional[str] = None,
         idle_timeout: typing.Optional[int] = None,
@@ -989,50 +688,33 @@ class Agent:
         expires_in: typing.Optional[int] = None,
         debug: typing.Optional[bool] = None,
         warn: typing.Optional[typing.Callable[[str], None]] = None,
+        max_duration: typing.Optional[float] = None,
+        client_reference: typing.Optional[str] = None,
+        labels: typing.Optional[Labels] = None,
+        values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
+        idempotency_key: typing.Optional[str] = None,
+        encryption: typing.Optional[RtcEncryption] = None,
+        audio_scenario: typing.Optional[AudioScenarioValue] = None,
+        graceful_stop: typing.Optional[platform_types.GracefulStop] = None,
+        data_policy: typing.Optional[DataPolicy] = None,
+        geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AgentSession":
-        """Create a synchronous session bound to this agent configuration.
-
-        Parameters
-        ----------
-        channel, agent_uid, remote_uids
-            Required RTC join settings.
-        name
-            Agent instance name sent to the Start Agent API. When omitted, the SDK
-            generates ``agent-{timestamp}``.
-        token, idle_timeout, enable_string_uid, preset, pipeline_id, expires_in, debug, warn
-            Optional session overrides documented on :class:`AgentSession`.
-        """
-        from .agent_session import AgentSession
-
-        resolved_client = self._client
-        if resolved_client is None:
-            raise ValueError("client is required. Pass client=... to Agent(...).")
-
-        session_name = name or f"agent-{time.time_ns()}"
-        return AgentSession(
-            client=resolved_client,
-            agent=self,
-            app_id=resolved_client.app_id if hasattr(resolved_client, "app_id") else "",
-            app_certificate=resolved_client.app_certificate if hasattr(resolved_client, "app_certificate") else None,
-            name=session_name,
-            channel=channel,
-            token=token,
-            agent_uid=agent_uid,
-            remote_uids=remote_uids,
-            idle_timeout=idle_timeout,
-            enable_string_uid=enable_string_uid,
-            preset=preset,
-            pipeline_id=pipeline_id,
-            expires_in=expires_in,
-            debug=debug,
-            warn=warn,
-        )
+        """Configure an ephemeral Platform session. Call start() to run it."""
+        from .session_backend import create_session
+        return create_session(self, asynchronous=False, channel=channel,
+            agent_uid=agent_uid, remote_uids=remote_uids, name=name,
+            client_reference=client_reference, idle_timeout=idle_timeout,
+            max_duration=max_duration, labels=labels, token=token, values=values,
+            idempotency_key=idempotency_key, encryption=encryption, audio_scenario=audio_scenario,
+            graceful_stop=graceful_stop, data_policy=data_policy, geofence=geofence,
+            enable_string_uid=enable_string_uid, preset=preset,
+            pipeline_id=pipeline_id, expires_in=expires_in, debug=debug, warn=warn)
 
     def create_async_session(
         self,
         channel: str,
-        agent_uid: str,
-        remote_uids: typing.List[str],
+        agent_uid: typing.Optional[str] = None,
+        remote_uids: typing.Optional[typing.List[str]] = None,
         name: typing.Optional[str] = None,
         token: typing.Optional[str] = None,
         idle_timeout: typing.Optional[int] = None,
@@ -1042,38 +724,27 @@ class Agent:
         expires_in: typing.Optional[int] = None,
         debug: typing.Optional[bool] = None,
         warn: typing.Optional[typing.Callable[[str], None]] = None,
+        max_duration: typing.Optional[float] = None,
+        client_reference: typing.Optional[str] = None,
+        labels: typing.Optional[Labels] = None,
+        values: typing.Optional[typing.Dict[str, typing.Union[str, int, float, bool]]] = None,
+        idempotency_key: typing.Optional[str] = None,
+        encryption: typing.Optional[RtcEncryption] = None,
+        audio_scenario: typing.Optional[AudioScenarioValue] = None,
+        graceful_stop: typing.Optional[platform_types.GracefulStop] = None,
+        data_policy: typing.Optional[DataPolicy] = None,
+        geofence: typing.Optional[RtcGeofence] = None,
     ) -> "AsyncAgentSession":
-        """Create an async session for use with :class:`~agora_agent.AsyncAgora`.
-
-        Equivalent to :meth:`create_session` but returns an
-        :class:`~agora_agent.agentkit.AsyncAgentSession`. Pass the agent instance
-        name via ``name=...``; when omitted, the SDK generates ``agent-{timestamp}``.
-        """
-        from .agent_session import AsyncAgentSession
-
-        resolved_client = self._client
-        if resolved_client is None:
-            raise ValueError("client is required. Pass client=... to Agent(...).")
-
-        session_name = name or f"agent-{time.time_ns()}"
-        return AsyncAgentSession(
-            client=resolved_client,
-            agent=self,
-            app_id=resolved_client.app_id if hasattr(resolved_client, "app_id") else "",
-            app_certificate=resolved_client.app_certificate if hasattr(resolved_client, "app_certificate") else None,
-            name=session_name,
-            channel=channel,
-            token=token,
-            agent_uid=agent_uid,
-            remote_uids=remote_uids,
-            idle_timeout=idle_timeout,
-            enable_string_uid=enable_string_uid,
-            preset=preset,
-            pipeline_id=pipeline_id,
-            expires_in=expires_in,
-            debug=debug,
-            warn=warn,
-        )
+        """Configure an async ephemeral Platform session. Call start() to run it."""
+        from .session_backend import create_session
+        return create_session(self, asynchronous=True, channel=channel,
+            agent_uid=agent_uid, remote_uids=remote_uids, name=name,
+            client_reference=client_reference, idle_timeout=idle_timeout,
+            max_duration=max_duration, labels=labels, token=token, values=values,
+            idempotency_key=idempotency_key, encryption=encryption, audio_scenario=audio_scenario,
+            graceful_stop=graceful_stop, data_policy=data_policy, geofence=geofence,
+            enable_string_uid=enable_string_uid, preset=preset,
+            pipeline_id=pipeline_id, expires_in=expires_in, debug=debug, warn=warn)
 
     def to_properties(
         self,
@@ -1090,10 +761,13 @@ class Agent:
         skip_vendor_validation_categories: typing.Optional[typing.AbstractSet[str]] = None,
         allow_missing_vendor_categories: typing.Optional[typing.AbstractSet[str]] = None,
     ) -> StartAgentsRequestProperties:
+        from .v3 import guard_v2
+        guard_v2(self.config)
         # Validate the MLLM + enabled-avatar combination BEFORE generating the
         # RTC token so callers get a clear, actionable error first (matches the
         # TypeScript and Go SDKs' fail-fast contract).
-        is_mllm_mode = self._mllm is not None
+        mllm_flag = isinstance(self._mllm, dict) and self._mllm.get("enable") is True
+        is_mllm_mode = bool(mllm_flag or self._mllm is not None)
         avatar_enabled = (
             isinstance(self._avatar, dict) and self._avatar.get("enable") is not False
         )
@@ -1107,8 +781,7 @@ class Agent:
             if app_id is None or app_certificate is None:
                 raise ValueError("Either token or app_id+app_certificate must be provided")
             validated_expires_in = _validate_expires_in(expires_in) if expires_in is not None else None
-            # Use generate_convo_ai_token (RTC + RTM) so the token works whether or
-            # not the caller enables advanced_features.enable_rtm.
+            # Include RTC, RTM and ConvoAI services in the signed token.
             token_kwargs: typing.Dict[str, typing.Any] = {}
             if validated_expires_in is not None:
                 token_kwargs["token_expire"] = validated_expires_in
@@ -1131,42 +804,17 @@ class Agent:
             base_kwargs["idle_timeout"] = idle_timeout
         if enable_string_uid is not None:
             base_kwargs["enable_string_uid"] = enable_string_uid
+        if self._mllm is not None:
+            base_kwargs["mllm"] = self._mllm
         if self._turn_detection is not None:
             base_kwargs["turn_detection"] = self._turn_detection
-            language = self._field_value(self._turn_detection, "language")
-            if language is not None and not isinstance(language, str):
-                # MLLM sessions send turn_detection as given, apart from joining a language list.
-                base_kwargs["turn_detection"] = {
-                    **_dump_optional_model(self._turn_detection),
-                    "language": ",".join(dict.fromkeys(language)),
-                }
-        if self._interruption is not None:
-            base_kwargs["interruption"] = self._interruption
         if self._sal is not None:
             base_kwargs["sal"] = self._sal
         if self._avatar is not None:
             base_kwargs["avatar"] = self._avatar
-        advanced_features = self._resolved_advanced_features(is_mllm_mode)
-        if advanced_features is not None:
-            base_kwargs["advanced_features"] = advanced_features
-        parameters = self._resolved_parameters()
-        if parameters is not None:
-            if isinstance(parameters, dict):
-                base_kwargs["parameters"] = StartAgentsRequestPropertiesParameters(**parameters)
-            else:
-                base_kwargs["parameters"] = parameters
-        if self._geofence is not None:
-            base_kwargs["geofence"] = self._geofence
-        if self._labels is not None:
-            base_kwargs["labels"] = self._labels
-        if self._rtc is not None:
-            base_kwargs["rtc"] = self._rtc
-        if self._filler_words is not None:
-            base_kwargs["filler_words"] = self._filler_words
-
         if is_mllm_mode:
-            mllm_config = self._resolved_mllm_config()
-            if mllm_config is not None:
+            if self._mllm is not None:
+                mllm_config = self._resolve_mllm_config()
                 base_kwargs["mllm"] = mllm_config
                 if mllm_config.get("vendor") == "openai_gpt_live" and "turn_detection" in base_kwargs:
                     warnings.warn(
@@ -1219,23 +867,29 @@ class Agent:
 
         return _start_properties_from_mapping(base_kwargs)
 
-    def _resolve_llm_config(self) -> typing.Dict[str, typing.Any]:
+    def _resolve_mllm_config(self) -> typing.Dict[str, typing.Any]:
+        config = dict(self._mllm or {})
+        if self._messages is not None:
+            config["messages"] = self.messages
+        if self._greeting is not None:
+            config.setdefault("greeting_message", self._greeting)
+        return config
+
+    def _resolve_llm_config(self, *, platform: bool = False) -> typing.Dict[str, typing.Any]:
         llm_config = dict(self._llm or {})
-        if self._instructions is not None and "system_messages" not in llm_config:
-            llm_config["system_messages"] = [{"role": "system", "content": self._instructions}]
-        if self._greeting is not None and "greeting_message" not in llm_config:
+        if not platform and llm_config.get("style") == "gemini" and "key=" in llm_config.get("url", ""):
+            llm_config.pop("api_key", None)
+        if not platform:
+            history = self.messages
+            if self._instructions is not None:
+                llm_config["system_messages"] = [{"role": "system", "content": self._instructions}, *(history or [])]
+            elif history is not None:
+                llm_config["system_messages"] = history
+        if not platform and self._greeting is not None and "greeting_message" not in llm_config:
             llm_config["greeting_message"] = self._greeting
-        if self._greeting_configs is not None and "greeting_configs" not in llm_config:
-            llm_config["greeting_configs"] = _dump_optional_model(self._greeting_configs)
-        if self._failure_message is not None and "failure_message" not in llm_config:
-            llm_config["failure_message"] = self._failure_message
-        if self._max_history is not None and "max_history" not in llm_config:
-            llm_config["max_history"] = self._max_history
         return llm_config
 
-    def _resolve_asr_config(
-        self, turn_detection_config: typing.Union[TurnDetectionConfig, typing.Mapping[str, typing.Any]]
-    ) -> typing.Dict[str, typing.Any]:
+    def _resolve_asr_config(self, turn_detection_config: typing.Mapping[str, typing.Any]) -> typing.Dict[str, typing.Any]:
         asr_config = dict(self._stt or {})
         if not asr_config:
             area_scope = getattr(self._client, "area_scope", None)
@@ -1243,48 +897,19 @@ class Agent:
         asr_config["language"] = self._field_value(turn_detection_config, "language")
         return asr_config
 
-    def _resolve_turn_detection_config(self) -> typing.Dict[str, typing.Any]:
-        """Validate turn detection and resolve ``language`` to the wire string.
-
-        Defaults ``language`` to en-US. Semantic end of speech takes one English
-        or Chinese language. Several languages with no end-of-speech mode fall
-        back to silence VAD.
-        """
-        turn_detection: typing.Dict[str, typing.Any] = dict(_dump_optional_model(self._turn_detection) or {})
-        language = turn_detection.get("language")
-        if language is None:
-            language = DEFAULT_TURN_DETECTION_LANGUAGE
-        is_list = not isinstance(language, str)
-        languages = list(dict.fromkeys(language)) if is_list else [language]
-        if not languages:
-            raise ValueError("turn_detection.language must not be an empty list")
-        for item in languages:
-            _validate_turn_detection_language(item)
-
-        config = dict(_dump_optional_model(turn_detection.get("config")) or {})
-        end_of_speech = dict(_dump_optional_model(config.get("end_of_speech")) or {})
-        eos_mode = end_of_speech.get("mode")
-        if eos_mode == "semantic":
-            if is_list:
-                raise ValueError(
-                    "turn_detection.language cannot be a list when end_of_speech.mode is semantic; "
-                    "use one English or Chinese language, or use end_of_speech.mode vad. "
-                    "Otherwise the service silently uses VAD instead of semantic end of speech"
-                )
-            if language not in _SEMANTIC_END_OF_SPEECH_LANGUAGES:
-                raise ValueError(
-                    "Semantic end_of_speech supports only English and Chinese languages; "
-                    f"got turn_detection.language: {language}. "
-                    "Otherwise the service silently uses VAD instead of semantic end of speech"
-                )
-
-        turn_detection["language"] = ",".join(languages)
-        if len(languages) > 1 and eos_mode is None:
-            turn_detection["config"] = {**config, "end_of_speech": {**end_of_speech, "mode": "vad"}}
-        return turn_detection
+    def _resolve_turn_detection_config(self) -> TurnDetectionConfig:
+        existing_turn_detection_language = self._field_value(self._turn_detection, "language")
+        language = (
+            existing_turn_detection_language
+            if existing_turn_detection_language is not None
+            else DEFAULT_TURN_DETECTION_LANGUAGE
+        )
+        language = _validate_turn_detection_language(language)
+        return typing.cast(TurnDetectionConfig, {**(self._turn_detection or {}), "language": language})
 
     def _clone(self) -> "Agent":
         new_agent = self.__class__.__new__(self.__class__, self._client)
+        new_agent._v3_variables = getattr(self, "_v3_variables", {})
         new_agent._client = self._client
         new_agent._pipeline_id = self._pipeline_id
         new_agent._llm = self._llm
@@ -1294,18 +919,12 @@ class Agent:
         new_agent._tts_sample_rate = self._tts_sample_rate
         new_agent._avatar = self._avatar
         new_agent._avatar_required_sample_rate = self._avatar_required_sample_rate
+        new_agent._silence = self._silence
         new_agent._turn_detection = self._turn_detection
-        new_agent._interruption = self._interruption
         new_agent._sal = self._sal
-        new_agent._advanced_features = self._advanced_features
-        new_agent._parameters = self._parameters
         new_agent._instructions = self._instructions
+        new_agent._messages = self._messages
         new_agent._greeting = self._greeting
-        new_agent._failure_message = self._failure_message
-        new_agent._max_history = self._max_history
-        new_agent._geofence = self._geofence
-        new_agent._labels = self._labels
-        new_agent._rtc = self._rtc
         new_agent._filler_words = self._filler_words
-        new_agent._greeting_configs = self._greeting_configs
+        new_agent._greeting_options = self._greeting_options
         return new_agent

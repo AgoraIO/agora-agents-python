@@ -14,14 +14,32 @@ from agora_agent import AzureOpenAIRealtime, DeepgramSTT, OpenAI, TypecastTTS
 from agora_agent.cn import QwenOmni
 ```
 
+<a id="platform-preview-providers"></a>
+
+## Providers added since v2.18
+
+Provider availability depends on the project and region.
+
+V3 supports global regions only. If you use `Area.CN` or the CN vendors, stay on v2.21. The CN classes are listed here for reference.
+
+| Stage | Global | CN |
+| --- | --- | --- |
+| ASR | `ElevenLabsSTT`, `FishAudioSTT`, `SpekoSTT` | `QwenSTT`, `StepFunSTT` |
+| LLM | `SpekoLLM` through the OpenAI-compatible custom endpoint | |
+| TTS | `SonioxTTS`, `SpekoTTS` | `MiniMaxDuplexTTS` |
+
+Gemini ASR also accepts `gemini-transcribe-live-1` and `gemini-transcribe-1`. These are transcription models.
+
+Use a secret reference for each saved provider key. Speko LLM defaults to model `auto` and reasoning effort `none`. Speko TTS requires a positive sample rate. Soniox accepts speed from 0.7 through 1.3.
+
 ## Recommended vendors by area
 
 Construct vendors directly from `agora_agent`, then bind a client with `Agent(client=client, ...)`. The bound client selects `CNAgent` or `GlobalAgent` for IDE hints based on `area`, but does not restrict which vendor classes you can configure.
 
 | Area | STT classes | LLM classes | MLLM classes | TTS classes | Avatar classes |
 |---|---|---|---|---|---|
-| `Area.US`, `Area.EU`, `Area.AP` | `ElevenLabsSTT`, `FishAudioSTT`, `SpekoSTT`, `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM`, `SpekoLLM` | `OpenAIRealtime`, `FishAudioRealtime`, `SonioxOmnio`, `RimePrism`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `SpekoTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
-| `Area.CN` | `QwenSTT`, `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
+| `Area.US`, `Area.EU`, `Area.AP` | `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `FishAudioRealtime`, `GeminiLive`, `GeminiLiveDuplex`, `RimePrism`, `SonioxOmnio`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
+| `Area.CN` | `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
 
 Global example:
 
@@ -37,7 +55,7 @@ client = Agora(
 stt = DeepgramSTT(model="nova-3", language="en-US")
 llm = OpenAI(model="gpt-4o-mini")
 tts = MiniMaxTTS(
-    model="speech_2_6_turbo",
+    model="speech-2.6-turbo",
     voice_id="English_captivating_female1",
 )
 ```
@@ -72,7 +90,6 @@ tts = MiniMaxCNTTS(
 
 ## LLM Vendors
 
-`greeting_configs` accepts either a dict or `LlmGreetingConfigs`. In v2.7, `greeting_configs.interruptable=False` makes the greeting uninterruptible; `True` follows the global `interruption` settings.
 
 ### `OpenAI`
 
@@ -84,18 +101,13 @@ tts = MiniMaxCNTTS(
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–2.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens to generate |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
-| `greeting_audio_url` | `str` | No | `None` | Publicly accessible greeting audio URL |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
 | `headers` | `Dict[str, str]` | No | `None` | Custom HTTP headers forwarded to the LLM provider |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
-`greeting_configs` may also include `audio_download_timeout_ms`, `audio_pcm_sample_rate`, and `uninterruptible_asr_policy`.
 
 <!-- snippet: fragment -->
 ```python
@@ -110,20 +122,18 @@ llm = OpenAI(api_key='your-key', base_url='https://api.openai.com/v1/chat/comple
 |---|---|---|---|---|
 | `api_key` | `str` | Yes | — | Azure OpenAI API key |
 | `model` | `str` | Yes | — | Deployment's base model name. Emitted as `params.model`. |
-| `endpoint` | `str` | Yes | — | Azure endpoint URL |
+| `endpoint` | `str` | Unless `resource_name` is provided | `None` | Azure endpoint URL; takes precedence when both are set |
+| `resource_name` | `str` | Unless `endpoint` is provided | `None` | Azure resource name used to build the endpoint |
 | `deployment_name` | `str` | Yes | — | Azure deployment name |
 | `api_version` | `str` | No | `2024-08-01-preview` | Azure API version |
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–2.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `max_tokens` | `int` | No | `None` | Maximum tokens |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
 | `headers` | `Dict[str, str]` | No | `None` | Custom HTTP headers forwarded to the LLM provider |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
 <!-- snippet: fragment -->
@@ -149,13 +159,10 @@ llm = AzureOpenAI(
 | `max_tokens` | `int` | Yes | — | Maximum tokens |
 | `temperature` | `float` | No | `None` | Sampling temperature (0.0–1.0) |
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
 <!-- snippet: fragment -->
@@ -182,14 +189,11 @@ llm = Anthropic(
 | `top_p` | `float` | No | `None` | Nucleus sampling (0.0–1.0) |
 | `top_k` | `int` | No | `None` | Top-k sampling |
 | `max_output_tokens` | `int` | No | `None` | Maximum output tokens |
-| `system_messages` | `List[Dict]` | No | `None` | System messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Failure message |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional model parameters |
 | `headers` | `Dict[str, str]` | No | `None` | Custom HTTP headers forwarded to the LLM provider |
-| `greeting_configs` | `Dict[str, Any]` | No | `None` | Greeting playback configuration |
 | `template_variables` | `Dict[str, str]` | No | `None` | Template variables for messages |
 
 <!-- snippet: fragment -->
@@ -210,22 +214,9 @@ The SDK also includes named helpers for the remaining Agora-supported LLM provid
 |---|---|---|
 | `Groq` | Groq | `api_key`, `model`, `base_url` |
 | `VertexAILLM` | Google Vertex AI | `api_key`, `model`, `project_id`, `location`, `url?` |
-| `AmazonBedrock` | Amazon Bedrock | `access_key`, `secret_key`, `region`, `model` |
+| `AmazonBedrock` | Amazon Bedrock | `region`, `model`, and either `api_key` or both `access_key` and `secret_key` |
 | `Dify` | Dify | `api_key`, `url`, `model`, `user?`, `conversation_id?` |
 | `CustomLLM` | OpenAI-compatible LLM | `api_key`, `model`, `base_url` |
-
-### `SpekoLLM`
-
-Speko Router uses `vendor="custom"` and `style="openai"` in the REST request. The SDK defaults to `https://router.speko.dev/v1/chat/completions` with model `auto` and sets `params.reasoning_effort` to `none` for low-latency voice interactions.
-
-Pass `base_url` or `model` to override the defaults. Set `reasoning_effort` directly or through `params`. The named option takes precedence when both are set.
-
-<!-- snippet: executable -->
-```python
-from agora_agent import SpekoLLM
-
-llm = SpekoLLM(api_key="your-speko-key")
-```
 
 ---
 
@@ -347,31 +338,10 @@ option is exposed.
 | `api_key` | `str` | Yes | — | Gradium API key |
 | `url` | `str` | No | `None` | WebSocket endpoint for streaming TTS output |
 | `model_name` | `str` | No | `None` | Gradium TTS model name (e.g., `default`) |
-| `voice_id` | `str` | No | `None` | Gradium voice identifier. Cannot be combined with `speakers` |
-| `speakers` | `List[GradiumSpeaker]` | No | `None` | Two-voice speakers, sent in order as `params.speakers`. Routes the session to the preview endpoint |
+| `voice_id` | `str` | No | `None` | Gradium voice identifier |
 | `sample_rate` | `int` | No | `None` | Audio sample rate in Hz |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional Gradium TTS parameters, flattened into `params` |
 | `skip_patterns` | `List[int]` | No | `None` | Skip patterns |
-
-`GradiumSpeaker` has two required fields, `name` and `voice_id`, serialized as `{"name": ..., "voice_id": ...}`. The
-LLM writes the speaker name in braces before each speaker's words, such as `{Harper} Hi! {Nolan} Hello.`; a tag sets
-the voice until the next tag, and each reply starts with the first speaker. `speakers` must be non-empty, with
-non-blank names and voice IDs; names must be unique (case-sensitive) and must not contain `{` or `}`. Combining
-`voice_id` with `speakers` raises a `ValidationError`. Sessions with speakers route to the preview endpoint;
-single-voice Gradium stays on production. See
-[Preview endpoint](../guides/preview-endpoint.md#gradium-two-voice-tts) for a full example.
-
-<!-- snippet: fragment -->
-```python
-tts = GradiumTTS(
-    api_key=os.environ["GRADIUM_API_KEY"],
-    speakers=[
-        GradiumSpeaker(name="Harper", voice_id="<harper-voice-id>"),
-        GradiumSpeaker(name="Nolan", voice_id="<nolan-voice-id>"),
-    ],
-)
-# LLM system prompt: "Write {Harper} or {Nolan} before each speaker's words."
-```
 
 ### `RimeTTS`
 
@@ -449,28 +419,6 @@ Omitting the mode retains BYOK behavior. An explicit mode is serialized as top-l
 | `skip_patterns` | `List[int]` | No | `None` | Skip patterns |
 
 `key` and `group_id` are required together for BYOK. `url` is optional. In both BYOK and managed modes, exactly one of `voice_id` or `timber_weights` must be provided. Without `key`, `model` must be one of the supported Agora-managed MiniMax models.
-
-### `SonioxTTS`
-
-Global streaming TTS helper (`vendor: "soniox"`). Only `api_key` is required. Optional fields are `base_url`, `model`, `language`, `voice`, `sample_rate`, `speed` (0.7–1.3), `reduce_silence`, `return_timestamps`, `client_reference_id`, `dump`, `skip_patterns`, and `additional_params`. Named options override matching additional parameters. Omitted values remain with the provider's defaults.
-
-<!-- snippet: executable -->
-```python
-from agora_agent import SonioxTTS
-
-tts = SonioxTTS(api_key='your-soniox-key')
-```
-
-### `SpekoTTS`
-
-Speko TTS sends `vendor="speko"`. Provide an `api_key` and a `sample_rate` in Hz. Optional `skip_patterns` goes on the `tts` object, and `additional_params` goes under `tts.params`. The explicit key and rate override matching entries in `additional_params`.
-
-<!-- snippet: executable -->
-```python
-from agora_agent import SpekoTTS
-
-tts = SpekoTTS(api_key="your-speko-key", sample_rate=24000)
-```
 
 ### `MistralTTS`
 
@@ -579,49 +527,6 @@ Global-only Smallest AI text-to-speech provider (`tts.vendor: "smallestai"`).
 
 Use `turn_detection.language` for Agora interaction language; it defaults to `en-US`. Provider-specific language values remain under `asr.params` and may use a different format. If `with_stt()` is omitted, AgentKit defaults to `AresSTT` for global clients and `FengmingSTT` for `Area.CN` clients. AgentKit populates REST `asr.language` from `turn_detection.language`.
 
-### `ElevenLabsSTT`
-
-Global ElevenLabs ASR provider (`asr.vendor: "elevenlabs"`). The explicit key takes precedence over `additional_params["api_key"]`.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Non-empty ElevenLabs ASR API key |
-| `additional_params` | `Dict[str, Any]` | No | `None` | Additional provider parameters |
-
-<!-- snippet: executable -->
-```python
-from agora_agent import ElevenLabsSTT
-
-stt = ElevenLabsSTT(api_key="your-elevenlabs-key")
-```
-
-### `FishAudioSTT`
-
-Global Fish Audio ASR provider (`asr.vendor: "fishaudio"`). The explicit key takes precedence over `additional_params["api_key"]`.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Non-empty Fish Audio ASR API key |
-| `additional_params` | `Dict[str, Any]` | No | `None` | Additional provider parameters |
-
-<!-- snippet: executable -->
-```python
-from agora_agent import FishAudioSTT
-
-stt = FishAudioSTT(api_key="your-fishaudio-key")
-```
-
-### `SpekoSTT`
-
-Speko ASR sends `vendor="speko"` and requires an `api_key`. The explicit key overrides any key in `additional_params`. Set `turn_detection.language` on the agent to choose the ASR language.
-
-<!-- snippet: executable -->
-```python
-from agora_agent import SpekoSTT
-
-stt = SpekoSTT(api_key="your-speko-key")
-```
-
 ### `SpeechmaticsSTT`
 
 | Parameter | Type | Required | Default | Description |
@@ -697,11 +602,7 @@ For `nova-2` and `nova-3`, omit `api_key` to use Agora-managed credentials. For 
 
 Construction fails when non-empty `custom_vocabulary` is combined with `word_timestamp=True`, or when SMART mode is combined with `word_timestamp=True` or `diarization=True`. `additional_params` remains an unchecked passthrough dictionary.
 Existing imports from `agora_agent.agentkit.preview` remain supported and
-resolve to the same `GeminiSTT` class.
-
-Set `model` to `gemini-transcribe-1` or `gemini-transcribe-live-1` to route the session to the preview endpoint.
-The default `gemini-3.5-transcribe-live` uses the production endpoint.
-[Gemini ASR preview models](../guides/preview-endpoint.md#gemini-asr-preview-models)
+resolve to the same production `GeminiSTT` class.
 
 ```python
 from agora_agent import GeminiSTT
@@ -818,41 +719,16 @@ All CN LLM helpers reuse the `OpenAI`-compatible shape and set a different vendo
 
 | Class | Key parameters |
 |---|---|
-| `AliyunLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
-| `TencentLLM` | `base_url`, `model`, `api_key?`, `system_messages?`, `greeting_message?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `AliyunLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `BytedanceLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `DeepSeekLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
+| `TencentLLM` | `base_url`, `model`, `api_key?`, `failure_message?`, `max_history?`, `params?`, `headers?`, `tools?`, `mcp_servers?` |
 
 ### CN TTS Vendors
 
 CN TTS classes use explicit names when they differ from the global implementations. Use `MiniMaxCNTTS` and `MicrosoftCNTTS` for the CN-specific variants.
 
 All CN TTS vendor classes support `skip_patterns` and `additional_params`.
-
-#### `MiniMaxDuplexTTS`
-
-Import from `agora_agent.cn`. This helper currently has only a CN implementation and emits `vendor: "minimax_duplex"`. `key`, `model`, and `voice_id` are required; it does not infer an Agora-managed MiniMax preset or accept `timber_weights` as a voice replacement.
-
-<!-- snippet: executable -->
-```python
-from agora_agent.cn import MiniMaxDuplexTTS, StepFunSTT
-
-tts = MiniMaxDuplexTTS(
-    key='your-minimax-key',
-    model='speech-2.8-turbo',
-    voice_id='female-shaonv',
-    sample_rate=24000,
-    audio_format='pcm',
-    channels=1,
-)
-stt = StepFunSTT(api_key='your-stepfun-key')
-```
-
-Voice options `speed`, `vol`, `pitch`, `emotion`, and `latex_read` serialize under `params.voice_setting`, following the existing CN MiniMax helper. `sample_rate`, `audio_format`, and `channels` serialize under `params.audio_setting` (with `audio_format` mapped to `format`).
-
-Other optional fields are `url`, `pronunciation_dict`, `voice_modify` (`pitch`, `intensity`, `timbre`, `sound_effects`), `language_boost`, `text_normalization_mode`, `subtitle_enable`, `subtitle_type`, `continuous_sound`, `session_id`, `skip_patterns`, and `additional_params`. Explicit options override additional parameters and preserve `False` and `0`.
-
-`StepFunSTT` is a CN ASR helper (`vendor: "stepfun"`). It requires `api_key`, accepts `additional_params`, and gets the wire recognition language from the agent's turn detection configuration.
 
 #### `MiniMaxCNTTS`
 
@@ -949,22 +825,6 @@ Other optional fields are `url`, `pronunciation_dict`, `voice_modify` (`pitch`, 
 | `skip_patterns` | `List[int]` | No | `None` | Skip patterns |
 
 ### CN STT Vendors
-
-#### `QwenSTT`
-
-Mainland China Qwen ASR provider (`asr.vendor: "qwen"`). The explicit key takes precedence over `additional_params["api_key"]`. Set the agent's `turn_detection={"language": "zh-CN"}` for Chinese recognition; AgentKit writes REST `asr.language` from it (default `en-US`).
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Non-empty DashScope API key |
-| `additional_params` | `Dict[str, Any]` | No | `None` | Additional Qwen ASR parameters |
-
-<!-- snippet: executable -->
-```python
-from agora_agent.cn import QwenSTT
-
-stt = QwenSTT(api_key="your-dashscope-key")
-```
 
 #### `TencentSTT`
 
@@ -1064,17 +924,15 @@ stt = QwenSTT(api_key="your-dashscope-key")
 | `model` | `str` | No | `None` | Model (e.g., `gpt-4o-realtime-preview`) |
 | `url` | `str` | No | `wss://api.openai.com/v1/realtime` | OpenAI Realtime WebSocket URL |
 
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
 
 ### Inline REST LLM tools
 
-`LlmConfig.tools` accepts a list of dictionaries for synchronous pass-through REST tools, using the same public shape as `mcp_servers`. This is the inline equivalent of `mcp_servers`, and it requires `advanced_features.enable_tools=True` to execute. Enable it explicitly with `Agent.with_tools()`.
+Configure synchronous REST tools on the model.
 
 Each tool requires `function.name`, an object-shaped `function.parameters`, `server.method` (`GET` or `POST`), and `server.url`.
 
@@ -1102,28 +960,27 @@ llm = OpenAI(
         },
     }],
 )
-agent = Agent(client=client).with_llm(llm).with_tools()
+agent = Agent(client=client).with_llm(llm)
 ```
 
 `server.body` is only valid for `POST`. Template values may use `{{args.name}}` in URLs and bodies, and `{{template_variables.name}}` or `{{tool_call_id}}` in URLs, headers, and bodies. `execution.mode` currently supports only `sync`; `timeout_ms` must be between `1000` and `100000`.
 
-The same `tools` and `mcp_servers` fields are available on all AgentKit MLLM vendors. They serialize at the top level of `mllm`, not inside `mllm.params`. Use `LlmToolConfig` and `McpServerConfig` for typed configuration; dictionaries remain supported for backward compatibility. MCP transport defaults to `streamable_http` when omitted. Tool execution still requires `Agent.with_tools()`.
+The same `tools` and `mcp_servers` fields are available on all AgentKit MLLM vendors. They serialize at the top level of `mllm`, not inside `mllm.params`. Use `LlmToolConfig` and `McpServerConfig` for typed configuration; dictionaries remain supported for backward compatibility. MCP transport defaults to `streamable_http` when omitted.
 ### OpenAIGPTLive
 
 GPT Live v3 uses `mllm.vendor: "openai_gpt_live"`, model `gpt-live-1`, and `wss://api.openai.com/v1/live/sessions`. Sessions use the production gateway. The historical import from `agora_agent.agentkit.preview` remains a compatibility alias.
 
-The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when a future preview contract requires an `OpenAI-Alpha` selector. Other tuning defaults remain owned by the provider. Explicit options override entries in `params`. Zero and false values are preserved.
+The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when OpenAI requires an `OpenAI-Alpha` selector. Other tuning defaults remain owned by the provider. Explicit options override entries in `params`. Zero and false values are preserved.
 
 | Option | Type | Wire parameter / behavior |
 |---|---|---|
 | `api_key` | string, required | `mllm.api_key` |
 | `url` | string | `mllm.url`; overrides base/path. Only the legacy `/v1/live` route on OpenAI's host is rewritten to `/v1/live/sessions`. Custom endpoints are preserved. |
 | `model` | `str` | `params.model`. Defaults to gpt-live-1. |
-| `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects require PR #1522; use params after rollout. |
-| `prompt` | `str` | `params.prompt`. Session instructions. |
+| `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects are not available yet. |
 | `base_url` | `str` | `params.base_url`. Host when url is omitted; default wss://api.openai.com. |
 | `path` | `str` | `params.path`. WebSocket path; default /v1/live/sessions. |
-| `alpha_selector` | `str` | Optional `params.alpha_selector` for preview contracts; omitted by default. |
+| `alpha_selector` | `str` | Optional `params.alpha_selector`; omitted by default. |
 | `headers` | `str` | `params.headers`. Extra provider request headers as a JSON string; protocol headers win. |
 | `output_idle_end_ms` | `int` | `params.output_idle_end_ms`. Assistant silence boundary in ms; provider default 600. Zero disables inference. |
 | `input_idle_end_ms` | `int` | `params.input_idle_end_ms`. Caller silence boundary in ms; provider default 1500. |
@@ -1135,111 +992,18 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `delegation` | `Literal["client", "responses"]` | `params.delegation`. Tool delegation mode; provider default responses. Fixed for the session. |
 | `responses_model` | `str` | `params.responses_model`. Tool delegate model; provider default gpt-5.6-sol. |
 | `interrupt_on_user_turn` | `bool` | `params.interrupt_on_user_turn`. Interrupt playback on caller speech; provider default false. |
-| `session_params` | `Dict[str, Any]` | `params.session_params`. Unmodelled v3 session fields. Cannot override model, delegation, audio, instructions or input. |
-| `instructions` | string | Compatibility alias for `prompt`; explicit prompt wins. |
-| `greeting` | string | `mllm.greeting_message`; v3 may reword this request. |
-| `messages` | list | `mllm.messages`; prior conversation seeded by Agora. |
-| `mcp_servers` | list | `mllm.mcp_servers`; MCP servers exposed to GPT Live. Requires `Agent.with_tools()`. |
-| `tools` | list | `mllm.tools`; inline REST tools exposed to GPT Live. Requires `Agent.with_tools()`. |
+| `session_params` | `Dict[str, Any]` | `params.session_params`. Unmodelled v3 session fields. Cannot override model, delegation, audio, instructions, prompt or input. |
+| `mcp_servers` | list | `mllm.mcp_servers`; MCP servers exposed to GPT Live. |
+| `tools` | list | `mllm.tools`; inline REST tools exposed to GPT Live. |
 | `failure_message` | string | `mllm.failure_message` |
 | `input_modalities / output_modalities` | string lists | Agora outer `mllm.input_modalities` / `mllm.output_modalities` |
 | `params` | object | Additional snake_case provider parameters. |
 | `turn_detection` | object | Unsupported in v3; ignored with a warning. |
 | `input_audio_transcription` | object | Legacy Realtime option; rejected for GPT Live v3. |
 
-Backend PR #1522 is not assumed to be deployed, so custom voice objects, `responses_params`, and first-class `context_management` have no typed options. After rollout, opt in through raw `params`; before rollout, use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
+Custom voice objects, `responses_params`, and first-class `context_management` have no typed options because the API does not support them yet. Use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
 
 For complete examples and main-body settings, see [GPT Live v3](../guides/openai-gpt-live-v3.md).
-
-### `FishAudioRealtime`
-
-Fish Audio Realtime-1 Mini (preview). Speaks the OpenAI Realtime protocol and sends `mllm.vendor: "openai"`, so `to_config()` equals `OpenAIRealtime` with the Fish URL and model. Sessions route to the preview endpoint with `agora-feature: fish-audio`; see [Preview endpoint](../guides/preview-endpoint.md).
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Fish Audio API key |
-| `voice` | `str` | Yes | — | Fish voice ID (non-empty) |
-| `model` | `str` | No | `realtime-1-mini` | Model (`FishAudioRealtimeModels.MINI`) |
-| `url` | `str` | No | `wss://api.fish.audio/v1/realtime` | WebSocket URL (`FISH_AUDIO_REALTIME_URL`) |
-| `instructions` | `str` | No | `None` | System instructions |
-| `greeting_message` | `str` | No | `None` | Greeting message |
-| `failure_message` | `str` | No | `None` | Message played when the model call fails |
-| `input_modalities` / `output_modalities` | `List[str]` | No | `None` | Modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
-| `params` | `Dict[str, Any]` | No | `None` | Additional parameters |
-| `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration |
-| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
-
-```python
-from agora_agent import FishAudioRealtime
-
-mllm = FishAudioRealtime(api_key="your-fish-key", voice="your-fish-voice-id")
-```
-
-### `SonioxOmnio`
-
-Soniox Omnio speech-to-speech model. Sends `mllm.vendor: "soniox"`. Soniox Omnio is served through Agora's preview endpoint, so sessions route there with `agora-feature: avatar-actions`; see [Preview endpoint](../guides/preview-endpoint.md#soniox-omnio). Omnio decides end of turn itself, so there is no `turn_detection` or `input_audio_transcription` option, and both are rejected inside `params` too.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Soniox API key (not empty or whitespace-only) |
-| `voice` | `str` | No | `Emma` | Voice (`mllm.params.voice`); empty uses the default |
-| `model` | `str` | No | `omnio-v1` | Model (`SonioxOmnioModels.V1`); empty uses the default |
-| `url` | `str` | No | `wss://interactions-rt.soniox.com/v1/interactions-websocket` | WebSocket URL (`SONIOX_OMNIO_URL`); empty uses the default |
-| `instructions` | `str` | No | `None` | System prompt (optional), sent as the first `system` entry in `mllm.messages` |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
-| `greeting_message` | `str` | No | `None` | Greeting message |
-| `failure_message` | `str` | No | `None` | Message played when the model call fails |
-| `single_language` | `bool` | No | `None` | Keep the whole call in the initial language |
-| `initial_language` | `str` | No | `None` | Initial language code, for example `"en"` |
-| `language_hints` | `List[str]` | No | `None` | Expected language codes |
-| `speed` | `float` | No | `None` | Speech speed, `0.7` to `1.3`; Soniox rejects other values (no SDK-side check) |
-| `params` | `Dict[str, Any]` | No | `None` | Extra `mllm.params` fields, sent unchanged; typed options win |
-| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
-
-```python
-from agora_agent import SonioxOmnio
-
-mllm = SonioxOmnio(api_key="your-soniox-key", instructions="You are Emma, a friendly assistant.")
-```
-
-Other Soniox Omnio session fields, for example `timezone`, `recognition_context`, `max_duration_ms`, and `voice_isolation_enabled`, can be set through `params`. Soniox ignores fields it doesn't recognise, so check the spelling against the [Soniox Omnio configuration reference](https://docs.soniox.com/omnio/configuration).
-
-### `RimePrism`
-
-Rime Prism speech-to-speech model. Sends `mllm.vendor: "rime"`. Rime Prism is served through Agora's preview endpoint, so sessions route there with `agora-feature: avatar-actions`; see [Preview endpoint](../guides/preview-endpoint.md#rime-prism). `RimeTTS` sessions are not affected.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Rime API key (not empty or whitespace-only); sent as `mllm.api_key` |
-| `url` | `str` | No | `wss://prism.api.rime.ai/v1/realtime` | WebSocket URL (`RIME_PRISM_URL`); empty uses the default |
-| `voice` | `str` | No | `aurora` | Voice (`mllm.params.voice`). Defaults to `aurora` when neither `voice` nor `params["voice"]` is set |
-| `instructions` | `str` | No | `None` | System prompt, sent as the first `system` entry in `mllm.messages` |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages, appended after `instructions`; omitted when empty |
-| `greeting_message` | `str` | No | `None` | Greeting message |
-| `failure_message` | `str` | No | `None` | Message played when the model call fails |
-| `turn_detection` | `dict` | No | `{"mode": "server_vad"}` | Turn detection sent as `mllm.turn_detection`. `mllm_direct_audio` needs `server_vad` |
-| `params` | `Dict[str, Any]` | No | `None` | Extra Prism session fields merged into `mllm.params`; typed options win |
-| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
-
-Prism waits for the caller to finish speaking. Backchannels such as "mm-hm" don't cut its reply; an explicit interruption such as "wait, stop" does.
-
-Set the session parameter `mllm_direct_audio` to send caller audio straight to Prism, which cuts the time from end of speech to first audio to about 0.35 to 0.5 s (about 0.75 to 1.4 s without it). It only applies with `turn_detection` mode `server_vad`, mono audio, SAL off, and no SIP, and it is fixed when the agent starts; an update can't change it. The SDK never sets it for you.
-
-```python
-from agora_agent import Agent, RimePrism
-from agora_agent.agentkit import AdvancedFeatures
-
-mllm = RimePrism(api_key="your-rime-key", instructions="You are Emma, a friendly assistant.")
-
-session = (
-    Agent(client)
-    .with_advanced_features(AdvancedFeatures(enable_rtm=True))
-    .with_parameters({"mllm_direct_audio": True})
-    .with_mllm(mllm)
-    .create_session(channel="demo", agent_uid="1", remote_uids=["100"])
-)
-```
 
 ### `AzureOpenAIRealtime`
 
@@ -1251,21 +1015,79 @@ Global Azure OpenAI Realtime vendor (`mllm.vendor`: `"azure"`).
 | `url` | `str` | Yes | — | Azure OpenAI Realtime WebSocket URL |
 | `model` | `str` | No | `None` | Model or deployment name |
 | `voice` | `str` | No | `None` | Voice identifier |
-| `instructions` | `str` | No | `None` | System instructions |
 | `input_audio_transcription` | `Dict[str, Any]` | No | `None` | Audio transcription settings |
 | `max_history` | `int` | No | `None` | Number of conversation history messages to cache; Azure-only MLLM field |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional Azure OpenAI parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | Yes | — | Required MLLM turn detection configuration; overrides top-level `turn_detection` |
+
+### `FishAudioRealtime`
+
+Fish Audio Realtime-1 Mini speech-to-speech model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. It uses the OpenAI Realtime protocol and sends `mllm.vendor: "openai"`. Caller transcripts are always on.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Fish Audio API key |
+| `voice` | `str` | Yes | — | Fish voice ID |
+| `model` | `str` | No | `realtime-1-mini` | Model (`FishAudioRealtimeModels.MINI`) |
+| `url` | `str` | No | `wss://api.fish.audio/v1/realtime` | WebSocket URL (`FISH_AUDIO_REALTIME_URL`) |
+| `params` | `Dict[str, Any]` | No | `None` | Additional parameters |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+### `SonioxOmnio`
+
+Soniox Omnio speech-to-speech model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. Omnio decides when the caller has finished and transcribes the caller itself, so `turn_detection` and `input_audio_transcription` aren't supported, including inside `params`.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Soniox API key |
+| `voice` | `str` | No | `Emma` | Voice; blank uses the default |
+| `model` | `str` | No | `omnio-v1` | Model (`SonioxOmnioModels.V1`); blank uses the default |
+| `url` | `str` | No | `wss://interactions-rt.soniox.com/v1/interactions-websocket` | WebSocket URL (`SONIOX_OMNIO_URL`); blank uses the default |
+| `single_language` | `bool` | No | `None` | Keep the whole call in the initial language |
+| `initial_language` | `str` | No | `None` | Initial language code, for example `"en"` |
+| `language_hints` | `List[str]` | No | `None` | Expected language codes |
+| `speed` | `float` | No | `None` | Speech speed, `0.7` to `1.3`; the SDK doesn't check the range |
+| `params` | `Dict[str, Any]` | No | `None` | Extra `mllm.params` fields; typed options win |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+### `RimePrism`
+
+Rime Prism speech-to-speech model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. Prism waits for the caller to finish speaking. Short responses such as "mm-hm" don't cut its reply; "wait, stop" does. `RimeTTS` is a separate provider and isn't in early access.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Rime API key |
+| `url` | `str` | No | `wss://prism.api.rime.ai/v1/realtime` | WebSocket URL (`RIME_PRISM_URL`); blank uses the default |
+| `voice` | `str` | No | `aurora` | Voice. `params["voice"]` is used when this is unset |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `server_vad` | You can also use `with_turn_detection` on the agent |
+| `params` | `Dict[str, Any]` | No | `None` | Extra `mllm.params` fields; typed options win |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+### `GeminiLiveDuplex`
+
+Gemini Live Duplex 1 full-duplex voice model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. It supports English (en-US), `server_vad` turn detection and prebuilt voices only, with no conversation history or text input.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Google API key |
+| `model` | `str` | No | `models/gemini-live-duplex-1` | Model (`GeminiLiveDuplexModels.LIVE_DUPLEX_1`) |
+| `url` | `str` | No | `wss://generativelanguage.googleapis.com/v1beta/interactions/live` | WebSocket URL (`GEMINI_LIVE_DUPLEX_URL`); blank uses the default |
+| `voice` | `str` | No | `None` | Prebuilt voice name |
+| `language` | `str` | No | `None` | Language code; only `en-US` is supported |
+| `thinking_level` | `str` | No | `None` | `low`, `medium` or `high` |
+| `google_search` | `bool` | No | `None` | Enable Google Search |
+| `additional_params` | `Dict[str, Any]` | No | `None` | Additional `mllm.params` fields; typed options win |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `server_vad` | Any other type is rejected |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
 
 ### `QwenOmni`
 
 CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Import it with `from agora_agent.cn import QwenOmni`.
 
-`QwenOmni` accepts both `tools` and `mcp_servers`. Both fields serialize at the top level of `mllm`; typed `LlmToolConfig`/`McpServerConfig` values and dictionaries are supported. Enable execution with `Agent.with_tools()`.
+`QwenOmni` accepts both `tools` and `mcp_servers`. Both fields serialize at the top level of `mllm`; typed `LlmToolConfig`/`McpServerConfig` values and dictionaries are supported.
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -1273,61 +1095,32 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 | `url` | `str` | Yes | — | Qwen Omni Realtime WebSocket URL |
 | `model` | `str` | No | `None` | Qwen Omni Realtime model name |
 | `voice` | `str` | No | `None` | Voice identifier |
-| `instructions` | `str` | No | `None` | System instructions |
 | `input_audio_transcription` | `Dict[str, Any]` | No | `None` | Audio transcription settings |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional Qwen Omni parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
 
 ### `GeminiLive`
 
-`GeminiLive` supports existing Gemini Live models and both public Gemini 3.8 voice models on the production gateway. Preview-era imports remain available as compatibility aliases.
-
-The Gemini Live preview models (`gemini-4-live`, `gemini-4-live-translate`, `models/gemini-live-1`) use the same class and request body, but the model name routes the session to the preview endpoint with `agora-feature: gemini`. Gemini Live Duplex 1 uses [`GeminiLiveDuplex`](#geminilive-duplex) instead. See [Gemini Live preview models](../guides/preview-endpoint.md#gemini-live-preview-models).
+`GeminiLive` supports existing Gemini Live models and both public Gemini 3.8 voice models. `gemini-4-live`, `gemini-4-live-translate` and `models/gemini-live-1` are in [early access](../guides/preview-endpoint.md).
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `api_key` | `str` | Yes | — | Google Gemini API key |
 | `model` | `str` | No | `models/gemini-3.8-live` | Gemini Live model name |
-| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; only for 3.8 Extended Thinking and the `gemini-4-live` and `models/gemini-live-1` preview models, omitted when unset |
+| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`; sent only for 3.8 Extended Thinking, `gemini-4-live` and `models/gemini-live-1` |
 | `language_codes` | `List[str]` | No | `None` | 3.8 language codes in `mllm.params.language_codes` |
-| `translate_to` | `str` | No | `None` | Target language code, sent as `mllm.params.translate_to`; used by the `gemini-4-live-translate` preview translation model |
+| `translate_to` | `str` | No | `None` | Target language, sent as `mllm.params.translate_to`; used by `gemini-4-live-translate` |
 | `echo_target_language` | `bool` | No | `None` | Sent as `mllm.params.echo_target_language` |
 | `url` | `str` | No | `None` | Custom endpoint; 3.8 defaults to the Gemini Developer API host |
-| `instructions` | `str` | No | `None` | System instructions |
 | `voice` | `str` | No | `None` | Voice name |
-| `greeting_message` | `str` | No | `None` | Greeting message; sent as `mllm.greeting` for 3.8 models |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
-
-### `GeminiLiveDuplex`
-
-Gemini Live Duplex 1 preview full-duplex voice model. It only works with the Interactions API, so it has its own class instead of running on `GeminiLive`; `GeminiLive(model="models/gemini-live-duplex-1")` raises an error pointing here. Sends `mllm.vendor: "gemini_duplex"`, and any session with that vendor routes to the preview endpoint with `agora-feature: gemini`. See [Gemini Live Duplex 1](../guides/preview-endpoint.md#gemini-live-duplex-1).
-
-Limits: English (en-US) only, server VAD only, no conversation history or text input, prebuilt voices only.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `api_key` | `str` | Yes | — | Google API key |
-| `model` | `str` | No | `models/gemini-live-duplex-1` | Model (`GeminiLiveDuplexModels.LIVE_DUPLEX_1`) |
-| `url` | `str` | No | `wss://generativelanguage.googleapis.com/v1beta/interactions/live` | Interactions live WebSocket URL (`GEMINI_LIVE_DUPLEX_URL`); empty uses the default |
-| `voice` | `str` | No | `None` | Prebuilt voice, sent as `mllm.params.voice` |
-| `language` | `str` | No | `None` | Language code, sent as `mllm.params.language`; the preview supports `en-US` only |
-| `instructions` | `str` | No | `None` | System instructions, sent as `mllm.params.instructions` |
-| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`, sent as `mllm.params.thinking_level`; omitted when unset |
-| `google_search` | `bool` | No | `None` | Sent as `mllm.params.google_search`; omitted when unset |
-| `greeting_message` | `str` | No | `None` | Greeting message |
-| `failure_message` | `str` | No | `None` | Message played when the model call fails |
-| `additional_params` | `Dict[str, Any]` | No | `None` | Additional `mllm.params` |
-| `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | Always sent as `server_vad`; any other mode is rejected |
 
 ### `VertexAI`
 
@@ -1337,13 +1130,10 @@ Limits: English (en-US) only, server VAD only, no conversation history or text i
 | `project_id` | `str` | Yes | — | Google Cloud project ID |
 | `location` | `str` | Yes | — | Google Cloud location (e.g., `us-central1`) |
 | `adc_credentials_string` | `str` | Yes | — | Application Default Credentials JSON string |
-| `instructions` | `str` | No | `None` | System instructions |
 | `voice` | `str` | No | `None` | Voice name (e.g., `Aoede`, `Charon`) |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `additional_params` | `Dict[str, Any]` | No | `None` | Additional parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration; overrides top-level `turn_detection` |
 
@@ -1358,11 +1148,9 @@ xAI Grok MLLM vendor (`mllm.vendor`: `"xai"`). Matches the [xAI Grok](https://do
 | `voice` | `str` | No | `None` | Voice identifier, for example `eve` or `rex` |
 | `language` | `str` | No | `None` | Language code, for example `en` |
 | `sample_rate` | `int` | No | `None` | Audio sample rate in Hz |
-| `greeting_message` | `str` | No | `None` | Greeting message |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |
 | `input_modalities` | `List[str]` | No | `None` | Input modalities |
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
-| `messages` | `List[Dict]` | No | `None` | Conversation messages |
 | `params` | `Dict[str, Any]` | No | `None` | Additional xAI parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | Supports `agora_vad` and `server_vad` for xAI |
 
@@ -1451,3 +1239,9 @@ and use the provider default `2x3`. Options and caller maps are not mutated.
 LemonSlice recommends the fixed `avatar_id="lemonslice"`; explicit overrides remain
 supported for backwards compatibility. Branded providers are no longer exact aliases,
 and LemonSlice selector validation is now mandatory.
+
+### Platform provider mapping
+
+Provider classes supply their vendor identifier automatically. Managed OpenAI model availability is validated by the service rather than a local model allowlist. Gemini's API key maps to `credential.fields.api_key`, including when a custom URL is supplied; Platform URLs never include the key query parameter. AzureOpenAI accepts either `endpoint` or `resource_name`. AmazonBedrock accepts `api_key` or the `access_key`/`secret_key` pair, exclusively, and uses vendor `amazon`.
+
+For Platform ASR, explicit interaction language takes precedence over the vendor language at module level. AssemblyAI, Google, Microsoft, Sarvam and Speechmatics also retain the vendor language in `params.language`, as required by those providers. Ares keywords map to `params.keywords`, and Ares defaults to `en-US`. AssemblyAI `ws_url` and Speechmatics `uri` map to module `url`. Legacy session serialization remains unchanged. HeyGen avatars map to `liveavatar` for Platform requests; prefer `LiveAvatarAvatar` for new code.

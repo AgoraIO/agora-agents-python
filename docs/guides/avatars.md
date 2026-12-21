@@ -61,11 +61,10 @@ client = Agora(
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant with a visual avatar.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant with a visual avatar.'}],
     ))
     .with_tts(ElevenLabsTTS(
         key='your-elevenlabs-key',
@@ -158,6 +157,8 @@ and LemonSlice selector validation is now mandatory.
 
 ## SenseTime Avatar (CN)
 
+V3 supports global regions only. If you use `Area.CN` or the CN vendors, stay on v2.21.
+
 `SenseTimeAvatar` is available for `Area.CN` sessions. Provide `agora_uid` and `app_key` when constructing the avatar. `sceneList` is optional. `agora_token` is optional and is generated at session start when omitted, like LiveAvatar and Generic avatars.
 
 ```python
@@ -183,6 +184,8 @@ agent = (
 ```
 
 ## Spatius Avatar (CN)
+
+V3 supports global regions only. If you use `Area.CN` or the CN vendors, stay on v2.21.
 
 `SpatiusAvatar` is available for `Area.CN` sessions. Provide `spatius_api_key`, `spatius_app_id`, `spatius_avatar_id`, and `agora_uid` when constructing the avatar. `agora_token` is optional and is generated at session start when omitted, like SenseTime and Generic avatars.
 
@@ -227,11 +230,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(
         key='your-elevenlabs-key',
@@ -261,11 +263,10 @@ client = Agora(area=Area.US, app_id='your-app-id', app_certificate='your-app-cer
 # This raises ValueError at build time
 agent = (
     Agent(client=client)
-    .with_llm(OpenAI(
+    .with_instructions('You are a helpful assistant.').with_llm(OpenAI(
         api_key='your-openai-key',
         base_url='https://api.openai.com/v1/chat/completions',
         model='gpt-4o-mini',
-        system_messages=[{'role': 'system', 'content': 'You are a helpful assistant.'}],
     ))
     .with_tts(ElevenLabsTTS(
         key='your-elevenlabs-key',

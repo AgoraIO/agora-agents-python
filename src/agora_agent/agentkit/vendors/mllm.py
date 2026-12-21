@@ -6,6 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from ...types.llm_tool import LlmTool
 from ...types.mllm_turn_detection import MllmTurnDetection
+from ...v3.preview import PreviewFeatures, required_preview_features
 from .base import BaseMLLM, McpServerInput, dump_config_models, ensure_mcp_transport
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from typing_extensions import Literal
@@ -32,22 +33,23 @@ GEMINI_THINKING_LEVELS = ("low", "medium", "high")
 GeminiThinkingLevel = Literal["low", "medium", "high"]
 GEMINI_MLLM_URL = "https://generativelanguage.googleapis.com"
 
-#: ``agora-feature`` value that routes a session to the preview endpoint for
-#: the Gemini Live preview models. Re-exported as ``PreviewFeatures.GEMINI``.
-GEMINI_PREVIEW_FEATURE = "gemini"
-GEMINI_EAP_PREVIEW_FEATURE = GEMINI_PREVIEW_FEATURE  # Deprecated: use GEMINI_PREVIEW_FEATURE.
+
+#: ``agora-feature`` value for the Gemini preview models.
+GEMINI_PREVIEW_FEATURE = PreviewFeatures.GEMINI
+
+
+def gemini_live_preview_feature(model: Any) -> Optional[str]:
+    """Return the ``agora-feature`` value a Gemini Live model needs, if any."""
+    name = model.strip() if isinstance(model, str) else None
+    return next(iter(required_preview_features({"mllm": {"vendor": "gemini", "model": name}})), None)
 
 
 @dataclass(frozen=True)
 class GeminiLiveModelSpec:
     """One row of :data:`GEMINI_LIVE_MODEL_TABLE`.
 
-    Every model in the table uses the Gemini 3.8 Live builder: the Developer
-    API host and the ``Puck`` default voice. Like every MLLM, the session is
-    turned on through ``advanced_features.enable_mllm``, never ``mllm.enable``.
-
-    ``preview`` is the ``agora-feature`` value that routes the session to the
-    preview endpoint, or ``None`` for production. ``extended_thinking`` lets
+    ``preview`` is the ``agora-feature`` value the model needs, or ``None`` for
+    production models. ``extended_thinking`` lets
     ``thinking_level`` through as ``mllm.params.thinking_level``.
     """
 
@@ -57,14 +59,17 @@ class GeminiLiveModelSpec:
 
 #: Gemini Live models the SDK knows, keyed by the name callers pass as ``model``.
 #:
-#: The model name alone picks the builder and the route. The preview rows are
-#: served only by the preview endpoint.
+#: Preview models are listed in ``agora_agent.v3.preview`` and are available for
+#: ephemeral sessions only.
 GEMINI_LIVE_MODEL_TABLE: Dict[str, GeminiLiveModelSpec] = {
-    GeminiLiveModels.LIVE_38: GeminiLiveModelSpec(),
-    GeminiLiveModels.LIVE_38_EXTENDED_THINKING: GeminiLiveModelSpec(extended_thinking=True),
-    GeminiLiveModels.LIVE_4: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
-    GeminiLiveModels.LIVE_4_TRANSLATE: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE),
-    GeminiLiveModels.LIVE_1: GeminiLiveModelSpec(preview=GEMINI_PREVIEW_FEATURE, extended_thinking=True),
+    name: GeminiLiveModelSpec(preview=gemini_live_preview_feature(name), extended_thinking=thinking)
+    for name, thinking in (
+        (GeminiLiveModels.LIVE_38, False),
+        (GeminiLiveModels.LIVE_38_EXTENDED_THINKING, True),
+        (GeminiLiveModels.LIVE_4, True),
+        (GeminiLiveModels.LIVE_4_TRANSLATE, False),
+        (GeminiLiveModels.LIVE_1, True),
+    )
 }
 
 
@@ -77,20 +82,8 @@ def resolve_gemini_live_model(model: str) -> Tuple[str, Optional[GeminiLiveModel
     return name, GEMINI_LIVE_MODEL_TABLE.get(name)
 
 
-def gemini_live_preview_feature(model: Any) -> Optional[str]:
-    """Return the ``agora-feature`` value a Gemini Live model needs, if any."""
-    if not isinstance(model, str):
-        return None
-    spec = resolve_gemini_live_model(model)[1]
-    return spec.preview if spec is not None else None
-
-
-#: Gemini Live preview model names. Derived from
-#: :data:`GEMINI_LIVE_MODEL_TABLE`; these are served only by the preview endpoint.
-GEMINI_PREVIEW_MLLM_MODELS = frozenset(
-    name for name in GEMINI_LIVE_MODEL_TABLE if gemini_live_preview_feature(name) == GEMINI_PREVIEW_FEATURE
-)
-GEMINI_EAP_MLLM_MODELS = GEMINI_PREVIEW_MLLM_MODELS  # Deprecated: use GEMINI_PREVIEW_MLLM_MODELS.
+#: Gemini Live preview model names.
+GEMINI_PREVIEW_MLLM_MODELS = frozenset(name for name, row in GEMINI_LIVE_MODEL_TABLE.items() if row.preview)
 
 
 class OpenAIGPTLive(BaseMLLM):
@@ -99,24 +92,21 @@ class OpenAIGPTLive(BaseMLLM):
     model_config = ConfigDict(extra="forbid")
     api_key: str = Field(..., min_length=1, description="OpenAI API key")
     url: Optional[str] = None
-    instructions: Optional[str] = None
-    greeting: Optional[str] = None
     failure_message: Optional[str] = None
     input_modalities: Optional[List[str]] = None
     output_modalities: Optional[List[str]] = None
-    messages: Optional[List[Dict[str, Any]]] = None
     mcp_servers: Optional[List[McpServerInput]] = None
     tools: Optional[List[MllmToolInput]] = None
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     params: Optional[Dict[str, Any]] = None
     input_audio_transcription: Optional[Dict[str, Any]] = None
     turn_detection: Optional[Any] = None
     model: Optional[str] = Field(default=None, description="Defaults to gpt-live-1.")
     voice: Optional[str] = None
-    prompt: Optional[str] = None
     base_url: Optional[str] = None
     path: Optional[str] = None
     alpha_selector: Optional[str] = None
-    headers: Optional[str] = None
+    headers: Optional[Union[str, Dict[str, str]]] = None
     output_idle_end_ms: Optional[int] = None
     input_idle_end_ms: Optional[int] = None
     output_silence_peak: Optional[int] = None
@@ -131,10 +121,8 @@ class OpenAIGPTLive(BaseMLLM):
 
     def to_config(self) -> Dict[str, Any]:
         params: Dict[str, Any] = {"model": "gpt-live-1", **(self.params or {})}
-        if self.instructions is not None:
-            params["prompt"] = self.instructions
         for name in (
-            "model", "voice", "prompt", "base_url", "path", "alpha_selector", "headers",
+            "model", "voice", "base_url", "path", "alpha_selector",
             "output_idle_end_ms", "input_idle_end_ms", "output_silence_peak", "output_sample_rate",
             "output_buffer_ms", "input_batch_ms", "tool_enabled", "delegation", "responses_model",
             "interrupt_on_user_turn", "session_params",
@@ -142,6 +130,8 @@ class OpenAIGPTLive(BaseMLLM):
             value = getattr(self, name)
             if value is not None:
                 params[name] = value
+        if isinstance(self.headers, str):
+            params["headers"] = self.headers
         if self.input_audio_transcription is not None or "input_audio_transcription" in params:
             raise ValueError("GPT Live v3 does not support input_audio_transcription")
         if self.turn_detection is not None or "turn_detection" in params:
@@ -159,7 +149,7 @@ class OpenAIGPTLive(BaseMLLM):
         session = params.get("session_params", {})
         if not isinstance(session, dict):
             raise ValueError("GPT Live session_params must be an object")
-        for name in ("model", "delegation", "audio", "instructions", "input"):
+        for name in ("model", "delegation", "audio", "instructions", "prompt", "input"):
             if name in session:
                 raise ValueError(f"GPT Live session_params cannot override {name}")
         url = self.url or (str(params.get("base_url", "wss://api.openai.com")).rstrip("/") + "/" + str(params.get("path", "/v1/live/sessions")).lstrip("/"))
@@ -173,12 +163,14 @@ class OpenAIGPTLive(BaseMLLM):
         if parsed.hostname == "api.openai.com" and parsed.path == "/v1/live":
             url = urlunsplit(parsed._replace(path="/v1/live/sessions"))
         config: Dict[str, Any] = {"vendor": "openai_gpt_live", "api_key": self.api_key, "url": url, "params": params}
-        for name in ("failure_message", "input_modalities", "output_modalities", "messages"):
+        if isinstance(self.headers, dict):
+            config["headers"] = dict(self.headers)
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
+        for name in ("failure_message", "input_modalities", "output_modalities"):
             value = getattr(self, name)
             if value is not None:
                 config[name] = value
-        if self.greeting is not None:
-            config["greeting_message"] = self.greeting
         _add_tool_configs(config, self.mcp_servers, self.tools)
         return config
 
@@ -204,15 +196,9 @@ class FishAudioRealtimeModels:
 #: Fish Audio Realtime WebSocket URL (the default for :class:`FishAudioRealtime`).
 FISH_AUDIO_REALTIME_URL = "wss://api.fish.audio/v1/realtime"
 _FISH_AUDIO_REALTIME_DEFAULT_MODEL = FishAudioRealtimeModels.MINI
-# An empty object turns caller transcripts on; Fish always transcribes with its own
-# model. The Agora start request needs the object present (a missing key or null
-# gives no caller transcripts) until product makes transcription on by default, so
-# FishAudioRealtime always sends it and does not let callers set it.
+# An empty object turns caller transcripts on. Fish always transcribes with its own
+# model, so FishAudioRealtime always sends it and does not let callers set it.
 _FISH_AUDIO_REALTIME_DEFAULT_INPUT_AUDIO_TRANSCRIPTION: Dict[str, Any] = {}
-
-
-def _is_fish_audio_preview_model(model: Any) -> bool:
-    return isinstance(model, str) and model == _FISH_AUDIO_REALTIME_DEFAULT_MODEL
 
 
 class OpenAIRealtimeOptions(BaseModel):
@@ -221,18 +207,17 @@ class OpenAIRealtimeOptions(BaseModel):
     api_key: str = Field(..., description="OpenAI API key")
     model: Optional[str] = Field(default=None, description="Model name (e.g., gpt-4o-realtime-preview)")
     voice: Optional[str] = Field(default=None, description="Voice identifier")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     input_audio_transcription: Optional[Dict[str, Any]] = Field(default=None, description="Audio transcription settings")
     url: str = Field(
         default="wss://api.openai.com/v1/realtime",
         description="OpenAI Realtime WebSocket URL",
     )
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
+    headers: Optional[Dict[str, str]] = Field(default=None, description="Non-sensitive WebSocket metadata headers")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -250,7 +235,6 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
             self.model is not None
             or self.params is not None
             or self.voice is not None
-            or self.instructions is not None
             or self.input_audio_transcription is not None
         ):
             inner_params: Dict[str, Any] = {}
@@ -260,19 +244,17 @@ class OpenAIRealtime(OpenAIRealtimeOptions, BaseMLLM):
                 inner_params.update(self.params)
             if self.voice is not None:
                 inner_params["voice"] = self.voice
-            if self.instructions is not None:
-                inner_params["instructions"] = self.instructions
             if self.input_audio_transcription is not None:
                 inner_params["input_audio_transcription"] = self.input_audio_transcription
             config["params"] = inner_params
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
+        if self.headers is not None:
+            config["headers"] = dict(self.headers)
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:
@@ -287,7 +269,7 @@ class FishAudioRealtime(OpenAIRealtime):
 
     Fish Realtime-1 Mini speaks the OpenAI Realtime protocol, so the REST body
     is identical to ``OpenAIRealtime`` with the Fish URL (``mllm.vendor`` is
-    ``"openai"``). Preview routing is detected from that resolved body. Caller
+    ``"openai"``). Available for ephemeral sessions only. Caller
     transcripts are on by default; Fish transcribes with its own model and
     delivers one transcript per completed turn.
     """
@@ -342,10 +324,9 @@ _SONIOX_OMNIO_UNSUPPORTED_PARAMS = {
 class SonioxOmnio(BaseMLLM):
     """Soniox Omnio speech-to-speech MLLM vendor.
 
-    Sends ``mllm.vendor: "soniox"``. Soniox Omnio is served through Agora's
-    preview endpoint, so sessions route there with
-    ``agora-feature: avatar-actions``. Omnio decides end of turn itself, so
-    there is no ``turn_detection`` or ``input_audio_transcription`` option.
+    Early access: available for ephemeral sessions only. Sends
+    ``mllm.vendor: "soniox"``. Omnio decides end of turn itself, so there is no
+    ``turn_detection`` or ``input_audio_transcription`` option.
 
     Empty or whitespace-only ``voice``, ``model`` and ``url`` fall back to
     the defaults. ``params`` entries are sent in ``mllm.params`` unchanged
@@ -359,11 +340,6 @@ class SonioxOmnio(BaseMLLM):
     voice: str = Field(default=_SONIOX_OMNIO_DEFAULT_VOICE, description="Soniox Omnio voice")
     model: str = Field(default=_SONIOX_OMNIO_DEFAULT_MODEL, description="Soniox Omnio model")
     url: str = Field(default=SONIOX_OMNIO_URL, description="Soniox Omnio WebSocket URL")
-    instructions: Optional[str] = Field(
-        default=None, description="System prompt, sent as the first system message in mllm.messages"
-    )
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     single_language: Optional[bool] = Field(
         default=None, description="Keep the whole call in the initial language"
@@ -415,17 +391,8 @@ class SonioxOmnio(BaseMLLM):
             "url": self.url,
             "api_key": self.api_key,
         }
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
-        messages: List[Dict[str, Any]] = []
-        if self.instructions is not None:
-            messages.append({"role": "system", "content": self.instructions})
-        if self.messages is not None:
-            messages.extend(self.messages)
-        if messages:
-            config["messages"] = messages
         config["params"] = params
         _add_tool_configs(config, self.mcp_servers, self.tools)
         return config
@@ -434,26 +401,21 @@ class SonioxOmnio(BaseMLLM):
 #: Rime Prism WebSocket URL (the default for :class:`RimePrism`).
 RIME_PRISM_URL = "wss://prism.api.rime.ai/v1/realtime"
 _RIME_PRISM_DEFAULT_VOICE = "aurora"
-_RIME_PRISM_DEFAULT_TURN_DETECTION: Dict[str, Any] = {"mode": "server_vad"}
 
 
 class RimePrism(BaseMLLM):
     """Rime Prism speech-to-speech MLLM vendor.
 
-    Sends ``mllm.vendor: "rime"``. Rime Prism is served through Agora's
-    preview endpoint, so sessions route there with
-    ``agora-feature: avatar-actions``. Prism waits for the caller to finish
+    Early access: available for ephemeral sessions only. Sends
+    ``mllm.vendor: "rime"``. Prism waits for the caller to finish
     speaking; short backchannels such as "mm-hm" do not cut its reply, while
     an explicit interruption such as "wait, stop" does.
 
     An empty or whitespace-only ``url`` falls back to :data:`RIME_PRISM_URL`.
     The voice is ``voice`` if non-blank, else ``params["voice"]`` if it is a
-    non-blank string, else ``aurora``. ``turn_detection`` defaults to
-    ``{"mode": "server_vad"}``. The session parameter
-    ``mllm_direct_audio`` (set through ``parameters``) sends caller audio
-    straight to Prism for lower latency; it only applies with
-    ``server_vad`` turn detection. ``params`` entries are merged into
-    ``mllm.params`` (typed options win on conflict).
+    non-blank string, else ``aurora``. Turn detection defaults to
+    ``server_vad`` when neither the vendor nor the agent sets it. ``params``
+    entries are merged into ``mllm.params`` (typed options win on conflict).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -464,15 +426,10 @@ class RimePrism(BaseMLLM):
         default=None,
         description='Rime Prism voice. Defaults to "aurora" when neither voice nor params["voice"] is set',
     )
-    instructions: Optional[str] = Field(
-        default=None, description="System prompt, sent as the first system message in mllm.messages"
-    )
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(
         default=None,
-        description='MLLM turn detection configuration; defaults to {"mode": "server_vad"}',
+        description="Turn detection; server_vad is used when neither this nor the agent sets it",
     )
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Prism session fields")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -509,22 +466,11 @@ class RimePrism(BaseMLLM):
             "url": self.url,
             "api_key": self.api_key,
         }
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
-        messages: List[Dict[str, Any]] = []
-        if self.instructions is not None:
-            messages.append({"role": "system", "content": self.instructions})
-        if self.messages is not None:
-            messages.extend(self.messages)
-        if messages:
-            config["messages"] = messages
         config["params"] = params
         if self.turn_detection is not None:
             config["turn_detection"] = self.turn_detection
-        else:
-            config["turn_detection"] = dict(_RIME_PRISM_DEFAULT_TURN_DETECTION)
         _add_tool_configs(config, self.mcp_servers, self.tools)
         return config
 
@@ -538,18 +484,16 @@ class AzureOpenAIRealtimeOptions(BaseModel):
     url: str = Field(..., description="Azure OpenAI Realtime WebSocket URL")
     model: Optional[str] = Field(default=None, description="Azure OpenAI Realtime model or deployment name")
     voice: Optional[str] = Field(default=None, description="Voice identifier")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     input_audio_transcription: Optional[Dict[str, Any]] = Field(
         default=None, description="Audio transcription settings"
     )
+    headers: Optional[Dict[str, str]] = Field(default=None, description="Non-sensitive WebSocket metadata headers")
     max_history: Optional[int] = Field(
-        default=None, gt=0, description="Number of conversation history messages to cache"
+        default=None, ge=1, le=1024, description="Number of conversation history messages to cache"
     )
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional Azure OpenAI parameters")
-    turn_detection: MllmTurnDetectionConfig = Field(..., description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -564,8 +508,6 @@ class AzureOpenAIRealtime(AzureOpenAIRealtimeOptions, BaseMLLM):
             inner_params["model"] = self.model
         if self.voice is not None:
             inner_params["voice"] = self.voice
-        if self.instructions is not None:
-            inner_params["instructions"] = self.instructions
         if self.input_audio_transcription is not None:
             inner_params["input_audio_transcription"] = self.input_audio_transcription
 
@@ -576,17 +518,16 @@ class AzureOpenAIRealtime(AzureOpenAIRealtimeOptions, BaseMLLM):
         }
         if inner_params:
             config["params"] = inner_params
+        if self.headers is not None:
+            config["headers"] = dict(self.headers)
         if self.max_history is not None:
             config["max_history"] = self.max_history
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
-        config["turn_detection"] = self.turn_detection
+        if self.turn_detection is not None:
+            config["turn_detection"] = self.turn_detection
         _add_tool_configs(config, self.mcp_servers, self.tools)
         return config
 
@@ -605,12 +546,12 @@ class XaiGrokOptions(BaseModel):
     voice: Optional[str] = Field(default=None, description="Voice identifier (e.g., eve or rex)")
     language: Optional[str] = Field(default=None, description="Language code (e.g., en)")
     sample_rate: Optional[int] = Field(default=None, description="Audio sample rate in Hz")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
+    headers: Optional[Dict[str, str]] = Field(default=None, description="Non-sensitive WebSocket metadata headers")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     params: Optional[Dict[str, Any]] = Field(default=None, description="Additional xAI parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -634,15 +575,14 @@ class XaiGrok(XaiGrokOptions, BaseMLLM):
             "url": self.url,
             "params": inner_params,
         }
-
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
+        if self.headers is not None:
+            config["headers"] = dict(self.headers)
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:
@@ -659,20 +599,19 @@ class VertexAIOptions(BaseModel):
     url: Optional[str] = Field(default=None, description="WebSocket URL")
     project_id: str = Field(..., description="Google Cloud project ID")
     location: str = Field(..., description="Google Cloud location/region")
-    adc_credentials_string: str = Field(..., description="Application Default Credentials JSON string")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
+    adc_credentials_string: Optional[str] = None
+    api_key: Optional[str] = None
     voice: Optional[str] = Field(default=None, description="Voice name (e.g., Aoede, Charon)")
     affective_dialog: Optional[bool] = Field(default=None, description="Enable affective dialog")
     proactive_audio: Optional[bool] = Field(default=None, description="Enable proactive audio")
     transcribe_agent: Optional[bool] = Field(default=None, description="Transcribe agent speech")
     transcribe_user: Optional[bool] = Field(default=None, description="Transcribe user speech")
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -686,9 +625,12 @@ class VertexAI(VertexAIOptions, BaseMLLM):
         inner_params["model"] = self.model
         inner_params["project_id"] = self.project_id
         inner_params["location"] = self.location
-        inner_params["adc_credentials_string"] = self.adc_credentials_string
-        if self.instructions is not None:
-            inner_params["instructions"] = self.instructions
+        if bool(self.api_key) == bool(self.adc_credentials_string):
+            raise ValueError("VertexAI requires exactly one of api_key or adc_credentials_string")
+        if self.api_key:
+            inner_params["api_key"] = self.api_key
+        else:
+            inner_params["adc_credentials_string"] = self.adc_credentials_string
         if self.voice is not None:
             inner_params["voice"] = self.voice
         if self.affective_dialog is not None:
@@ -707,14 +649,12 @@ class VertexAI(VertexAIOptions, BaseMLLM):
             "url": self.url if self.url is not None else "",
             "params": inner_params,
         }
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:
@@ -752,19 +692,17 @@ class GeminiLiveOptions(BaseModel):
         default=None, description="Sent as params.echo_target_language"
     )
     url: Optional[str] = Field(default=None, description="Endpoint override; Gemini 3.8 defaults to the Developer API host")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     voice: Optional[str] = Field(default=None, description="Voice name")
     affective_dialog: Optional[bool] = Field(default=None, description="Enable affective dialog")
     proactive_audio: Optional[bool] = Field(default=None, description="Enable proactive audio")
     transcribe_agent: Optional[bool] = Field(default=None, description="Transcribe agent speech")
     transcribe_user: Optional[bool] = Field(default=None, description="Transcribe user speech")
     http_options: Optional[Dict[str, Any]] = Field(default=None, description="HTTP options")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
+    max_history: Optional[int] = Field(default=None, ge=1, le=1024, description="Maximum number of conversation turns kept in context")
     input_modalities: Optional[List[str]] = Field(default=None, description="Input modalities")
     output_modalities: Optional[List[str]] = Field(default=None, description="Output modalities")
-    messages: Optional[List[Dict[str, Any]]] = Field(default=None, description="Conversation messages")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(default=None, description="MLLM turn detection configuration")
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(default=None, description="MLLM turn detection configuration")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
     tools: Optional[List[MllmToolInput]] = Field(default=None)
@@ -807,8 +745,6 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
             inner_params["translate_to"] = self.translate_to
         if self.echo_target_language is not None:
             inner_params["echo_target_language"] = self.echo_target_language
-        if self.instructions is not None:
-            inner_params["instructions"] = self.instructions
         if self.voice is not None and spec is None:
             inner_params["voice"] = self.voice
         if self.affective_dialog is not None:
@@ -828,14 +764,12 @@ class GeminiLive(GeminiLiveOptions, BaseMLLM):
             "url": self.url if self.url is not None else (GEMINI_MLLM_URL if spec is not None else ""),
             "params": inner_params,
         }
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
+        if self.max_history is not None:
+            config["max_history"] = self.max_history
         if self.input_modalities is not None:
             config["input_modalities"] = self.input_modalities
         if self.output_modalities is not None:
             config["output_modalities"] = self.output_modalities
-        if self.messages is not None:
-            config["messages"] = self.messages
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
         if self.turn_detection is not None:
@@ -861,12 +795,12 @@ class GeminiLiveDuplex(BaseMLLM):
     """Gemini Live Duplex 1 preview full-duplex voice MLLM vendor.
 
     Sends ``mllm.vendor: "gemini_duplex"``. The model only works with the
-    Interactions API, so it cannot run on :class:`GeminiLive`. Sessions route
-    to the preview endpoint with ``agora-feature: gemini``.
+    Interactions API, so it cannot run on :class:`GeminiLive`. Early access:
+    available for ephemeral sessions only.
 
     Limits: English (en-US) only, server VAD only, no conversation history or
-    text input, prebuilt voices only. ``turn_detection`` is always sent as
-    ``{"mode": "server_vad"}``; any other mode is rejected.
+    text input, prebuilt voices only. Sessions always use ``server_vad`` turn
+    detection; any other type is rejected.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -876,15 +810,13 @@ class GeminiLiveDuplex(BaseMLLM):
     url: str = Field(default=GEMINI_LIVE_DUPLEX_URL, description="Interactions live WebSocket URL")
     voice: Optional[str] = Field(default=None, description="Prebuilt voice name")
     language: Optional[str] = Field(default=None, description="Language code; the preview supports en-US only")
-    instructions: Optional[str] = Field(default=None, description="System instructions")
     thinking_level: Optional[GeminiThinkingLevel] = Field(
         default=None, description="Reasoning budget (low, medium, high), sent as params.thinking_level"
     )
     google_search: Optional[bool] = Field(default=None, description="Enable Google Search, sent as params.google_search")
-    greeting_message: Optional[str] = Field(default=None, description="Agent greeting message")
     failure_message: Optional[str] = Field(default=None, description="Message played on failure")
     additional_params: Optional[Dict[str, Any]] = Field(default=None, description="Additional parameters")
-    turn_detection: Optional[MllmTurnDetectionConfig] = Field(
+    turn_detection: Optional[Union[MllmTurnDetectionConfig, Dict[str, Any]]] = Field(
         default=None, description="Must use mode server_vad; server_vad is sent when unset"
     )
     mcp_servers: Optional[List[McpServerInput]] = Field(default=None)
@@ -907,34 +839,30 @@ class GeminiLiveDuplex(BaseMLLM):
 
     @field_validator("turn_detection")
     @classmethod
-    def _server_vad_only(cls, value: Optional[MllmTurnDetectionConfig]) -> Optional[MllmTurnDetectionConfig]:
-        if value is not None and value.mode not in (None, "server_vad"):
-            raise ValueError("GeminiLiveDuplex supports turn_detection mode server_vad only")
+    def _server_vad_only(cls, value: Any) -> Any:
+        turn = dump_config_models(value) if value is not None else {}
+        if (turn.get("mode") or turn.get("type") or "server_vad") != "server_vad":
+            raise ValueError("GeminiLiveDuplex supports server_vad turn detection only")
         return value
 
     def to_config(self) -> Dict[str, Any]:
         params: Dict[str, Any] = dict(self.additional_params or {})
         params["model"] = self.model
-        for name in ("voice", "language", "instructions", "thinking_level", "google_search"):
+        for name in ("voice", "language", "thinking_level", "google_search"):
             value = getattr(self, name)
             if value is not None:
                 params[name] = value
-
-        turn_detection: Dict[str, Any] = {"mode": "server_vad"}
-        if self.turn_detection is not None:
-            turn_detection.update(dump_config_models(self.turn_detection))
-            turn_detection["mode"] = "server_vad"
 
         config: Dict[str, Any] = {
             "vendor": "gemini_duplex",
             "url": self.url,
             "api_key": self.api_key,
             "params": params,
-            "turn_detection": turn_detection,
         }
-        if self.greeting_message is not None:
-            config["greeting_message"] = self.greeting_message
         if self.failure_message is not None:
             config["failure_message"] = self.failure_message
+        if self.turn_detection is not None:
+            turn = dump_config_models(self.turn_detection)
+            config["turn_detection"] = turn if "type" in turn else {**turn, "mode": "server_vad"}
         _add_tool_configs(config, self.mcp_servers, self.tools)
         return config

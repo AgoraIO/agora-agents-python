@@ -3,13 +3,15 @@ name = "agora-agent-server-sdk"
 
 [tool.poetry]
 name = "agora-agent-server-sdk"
-version = "v2.21.0"
+version = "3.0.0b1"
 description = "Compatibility shim for the renamed agora-agents package."
 readme = "README.md"
+license = "MIT"
 authors = []
 keywords = []
 
 classifiers = [
+    "License :: OSI Approved :: MIT License",
     "Intended Audience :: Developers",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
@@ -35,7 +37,7 @@ Repository = 'https://github.com/AgoraIO/agora-agents-python'
 
 [tool.poetry.dependencies]
 python = "^3.8"
-agora-agents = ">=2.21.0,<3.0.0"
+agora-agents = ">=3.0.0b1,<4.0.0"
 
 [build-system]
 requires = ["poetry-core"]

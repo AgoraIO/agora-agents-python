@@ -1,3 +1,7 @@
+import pytest
+from test_helpers import test_client
+
+from agora_agent import AgentClient, Area
 from agora_agent.agentkit import (
     Agent,
     AvatarConfig,
@@ -6,14 +10,10 @@ from agora_agent.agentkit import (
     LlmStyle,
     MllmConfig,
     MllmVendor,
-    SpeakConfig,
     SttConfig,
     SttVendor,
     TtsConfig,
 )
-import pytest
-
-from agora_agent import AgentClient, Area
 from agora_agent.agentkit.vendors import (
     AkoolAvatar,
     ElevenLabsTTS,
@@ -21,14 +21,6 @@ from agora_agent.agentkit.vendors import (
     OpenAI,
     OpenAIRealtime,
 )
-from test_helpers import test_client
-
-
-def _parameter(config, key):
-    parameters = config["parameters"]
-    if isinstance(parameters, dict):
-        return parameters[key]
-    return getattr(parameters, key)
 
 
 class _CopyOnlyModel:
@@ -51,18 +43,14 @@ def test_generated_core_aliases_are_public():
     assert AvatarVendor is not None
 
 
-def test_default_session_names_do_not_collide_within_one_second(monkeypatch):
-    import agora_agent.agentkit.agent as agent_module
-
-    monkeypatch.setattr(agent_module.time, "time", lambda: 1_700_000_000.0)
-    timestamps = iter((1_700_000_000_000_000_001, 1_700_000_000_000_000_002))
-    monkeypatch.setattr(agent_module.time, "time_ns", lambda: next(timestamps))
+def test_ephemeral_session_does_not_assign_a_name():
     agent = Agent(test_client())
     options = {"channel": "room", "agent_uid": "1", "remote_uids": ["100"]}
     first = agent.create_session(**options)
-    second = agent.create_async_session(**options)
+    second = agent.create_session(**options)
 
-    assert first._name != second._name
+    assert first is not second
+    assert first._name == second._name == ""
 
 
 def test_model_copy_helper_supports_pydantic_v1_copy_api():
@@ -71,105 +59,30 @@ def test_model_copy_helper_supports_pydantic_v1_copy_api():
     assert copied.values == {"enable_rtm": True, "data_channel": "rtm"}
 
 
-def test_with_audio_scenario_sets_session_parameter():
-    agent = Agent(test_client()).with_audio_scenario("chorus")
-
-    assert _parameter(agent.config, "audio_scenario") == "chorus"
-
-
-def test_with_audio_scenario_preserves_existing_parameters():
-    agent = Agent(test_client(), parameters={"enable_metrics": True}).with_audio_scenario(
-        "chorus"
-    )
-
-    assert _parameter(agent.config, "enable_metrics") is True
-    assert _parameter(agent.config, "audio_scenario") == "chorus"
-
-
-def test_with_parameters_serializes_speak_settings():
-    agent = Agent(test_client()).with_parameters({"speak": SpeakConfig(batch=False)})
-
+def test_agent_does_not_inject_legacy_parameters():
+    agent = Agent(test_client())
+    assert "parameters" not in agent.config
+    assert not hasattr(agent, "with_parameters")
     properties = agent.to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
+        channel="room", agent_uid="1", remote_uids=["100"], token="token", skip_vendor_validation=True
     )
-
-    assert properties.parameters.speak is not None
-    assert properties.parameters.speak.batch is False
+    assert properties.parameters is None
 
 
-def test_enable_rtm_defaults_data_channel_to_rtm():
-    properties = Agent(test_client(), advanced_features={"enable_rtm": True}).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.data_channel == "rtm"
-    assert properties.parameters.audio_scenario == "default"
-
-
-def test_audio_scenario_defaults_to_default():
-    properties = Agent(test_client()).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.audio_scenario == "default"
-
-
-def test_audio_scenario_preserves_explicit_value():
-    properties = Agent(test_client(), parameters={"enable_metrics": True}).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.enable_metrics is True
-    assert properties.parameters.audio_scenario == "default"
-
-
-def test_enable_rtm_preserves_explicit_data_channel():
-    properties = Agent(
-        test_client(),
-        advanced_features={"enable_rtm": True},
-        parameters={"data_channel": "datastream"},
-    ).to_properties(
-        channel="room",
-        agent_uid="1",
-        remote_uids=["100"],
-        token="token",
-        skip_vendor_validation=True,
-    )
-
-    assert properties.parameters.data_channel == "datastream"
-
-
-def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
+def test_vendor_history_and_failure_message_preserve_agent_greeting():
     agent = (
         Agent(test_client())
         .with_llm(
             OpenAI(
                 model="gpt-4o-mini",
-                greeting_message="vendor greeting",
                 failure_message="vendor failure",
                 max_history=1,
             )
         )
-        .with_tts(ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1"))
+        .with_tts(
+            ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1")
+        )
         .with_greeting("agent greeting")
-        .with_failure_message("agent failure")
-        .with_max_history(2)
     )
 
     properties = agent.to_properties(
@@ -179,19 +92,23 @@ def test_vendor_config_takes_priority_over_agent_level_convenience_fields():
         token="token",
     )
 
-    assert properties.llm.greeting_message == "vendor greeting"
+    assert properties.llm.greeting_message == "agent greeting"
     assert properties.llm.failure_message == "vendor failure"
     assert properties.llm.max_history == 1
 
 
 def test_avatar_sample_rate_validation_works_when_tts_added_after_avatar():
-    agent = Agent(test_client()).with_avatar(
-        LiveAvatarAvatar(api_key="avatar-key", quality="medium", agora_uid="2")
-    )
+    agent = Agent(test_client()).with_avatar(LiveAvatarAvatar(api_key="avatar-key", quality="medium", agora_uid="2"))
 
     with pytest.raises(ValueError, match="24000"):
         agent.with_tts(
-            ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1", sample_rate=16000)
+            ElevenLabsTTS(
+                key="tts-key",
+                model_id="model",
+                voice_id="voice",
+                base_url="wss://api.elevenlabs.io/v1",
+                sample_rate=16000,
+            )
         )
 
 
@@ -200,40 +117,23 @@ def test_avatar_sample_rate_validation_uses_wrapper_sample_rate():
         Agent(test_client())
         .with_avatar(AkoolAvatar(api_key="avatar-key"))
         .with_tts(
-            ElevenLabsTTS(key="tts-key", model_id="model", voice_id="voice", base_url="wss://api.elevenlabs.io/v1", sample_rate=16000)
+            ElevenLabsTTS(
+                key="tts-key",
+                model_id="model",
+                voice_id="voice",
+                base_url="wss://api.elevenlabs.io/v1",
+                sample_rate=16000,
+            )
         )
     )
 
     assert agent.tts_sample_rate == 16000
 
 
-def test_with_mllm_merges_enable_mllm_into_caller_advanced_features():
-    properties = (
-        Agent(
-            test_client(),
-            advanced_features={"enable_mllm": True, "enable_rtm": True},
-            greeting="hello from agent",
-            failure_message="try again",
-            max_history=5,
-        )
-        .with_mllm(OpenAIRealtime(api_key="openai-key"))
-        .to_properties(
-            channel="room",
-            agent_uid="1",
-            remote_uids=["100"],
-            token="rtc-token",
-        )
-    )
-
-    assert properties.mllm is not None
-    assert properties.mllm.enable is None
-    assert properties.mllm.greeting_message == "hello from agent"
-    assert properties.mllm.failure_message == "try again"
-    mllm_dump = properties.mllm.model_dump(exclude_none=True)
-    assert "max_history" not in mllm_dump
-    assert properties.advanced_features is not None
-    af_dump = properties.advanced_features.model_dump(exclude_none=True)
-    assert af_dump == {"enable_mllm": True, "enable_rtm": True}
+def test_realtime_needs_no_feature_flags():
+    agent = Agent(test_client()).with_mllm(OpenAIRealtime(api_key="openai-key"))
+    assert "advanced_features" not in agent.config
+    assert not hasattr(agent, "with_advanced_features")
 
 
 def test_bound_client_allows_region_incompatible_llm_at_builder_time():
@@ -337,9 +237,7 @@ def test_to_properties_allows_mllm_with_disabled_avatar_and_no_tts():
         )
     )
 
-    assert properties.mllm is not None and properties.mllm.enable is None
-    assert properties.advanced_features is not None
-    assert properties.advanced_features.enable_mllm is True
+    assert properties.mllm is not None and properties.mllm.enable is True
     assert properties.tts is None
     assert properties.llm is None
     assert properties.asr is None
@@ -358,9 +256,7 @@ def test_to_properties_mllm_without_tts_or_llm_succeeds():
         )
     )
 
-    assert properties.mllm is not None and properties.mllm.enable is None
-    assert properties.advanced_features is not None
-    assert properties.advanced_features.enable_mllm is True
+    assert properties.mllm is not None and properties.mllm.enable is True
     assert properties.tts is None
     assert properties.llm is None
     assert properties.asr is None

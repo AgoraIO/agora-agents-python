@@ -10,6 +10,8 @@ Use the `Agent` builder and `AgentSession` for conversational agent starts. That
 
 Generated clients are still available for API surface that AgentKit does not wrap yet, such as telephony and phone-number management.
 
+Use `client.agents` for saved configurations and `client.sessions` for runs. The same client exposes `client.secrets`, `client.numbers` and `client.campaigns`.
+
 ## Client setup
 
 ```python
@@ -41,15 +43,10 @@ for call in calls:
 
 ## Direct agent APIs
 
-`client.agents` exposes the generated REST surface for advanced integrations. Prefer `agent.create_session(...).start()` for new session starts because it handles auth, token generation, vendor serialization, lifecycle state, and avatar enrichment.
+`client.agents` and `client.sessions` cover every v3 agent and session operation. Prefer `agent.create_session(...).start()` for new sessions, because it handles tokens, vendor settings and session state.
 
-If you need an endpoint that is not wrapped by `AgentSession`, use `session.raw` after creating the session:
+`session.raw` is the low-level sessions client:
 
 ```python
-info = session.raw.get(
-    appid=session.app_id,
-    agent_id=session.id,
-)
+info = session.raw.get(agent_session_id=session.id)
 ```
-
-You must pass `appid` and `agent_id` manually when using generated raw methods.

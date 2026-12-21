@@ -30,10 +30,10 @@ def test_alpha_selector_raw_param_override_is_preserved_until_explicit_option_is
 
 
 def test_v3_options_preserve_zero_false_and_explicit_precedence():
-    original = {"model": "other", "prompt": "other", "output_idle_end_ms": 900}
+    original = {"model": "other", "output_idle_end_ms": 900}
     config = OpenAIGPTLive(
         api_key="test", model="caller-supplied-model", voice="cedar",
-        instructions="alias", prompt="Be brief", output_idle_end_ms=0,
+        output_idle_end_ms=0,
         input_idle_end_ms=1500, output_silence_peak=0, output_sample_rate=24000,
         output_buffer_ms=-1, input_batch_ms=0, tool_enabled=False,
         delegation="client", responses_model="delegate",
@@ -43,7 +43,7 @@ def test_v3_options_preserve_zero_false_and_explicit_precedence():
     ).to_config()
     params = config["params"]
     assert params == {
-        "model": "caller-supplied-model", "voice": "cedar", "prompt": "Be brief",
+        "model": "caller-supplied-model", "voice": "cedar",
         "output_idle_end_ms": 0,
         "input_idle_end_ms": 1500, "output_silence_peak": 0, "output_sample_rate": 24000,
         "output_buffer_ms": -1, "input_batch_ms": 0, "tool_enabled": False,
@@ -52,7 +52,7 @@ def test_v3_options_preserve_zero_false_and_explicit_precedence():
         "interrupt_on_user_turn": False, "headers": '{"X-Test":"yes"}',
         "session_params": {"context_management": {"type": "compaction"}},
     }
-    assert original == {"model": "other", "prompt": "other", "output_idle_end_ms": 900}
+    assert original == {"model": "other", "output_idle_end_ms": 900}
 
 
 @pytest.mark.parametrize("options, expected", [
@@ -65,7 +65,7 @@ def test_endpoint_precedence(options, expected):
     assert OpenAIGPTLive(api_key="test", **options).to_config()["url"] == expected
 
 
-@pytest.mark.parametrize("field", ["model", "delegation", "audio", "instructions", "input"])
+@pytest.mark.parametrize("field", ["model", "delegation", "audio", "instructions", "prompt", "input"])
 def test_session_escape_hatch_cannot_override_modelled_fields(field):
     with pytest.raises(ValueError, match="cannot override"):
         OpenAIGPTLive(api_key="test", params={"session_params": {field: {}}}).to_config()
@@ -77,11 +77,11 @@ def test_unsupported_turn_detection_warns_and_is_removed():
     assert "turn_detection" not in config and "turn_detection" not in config["params"]
 
 
-def test_legacy_instructions_alias_and_pending_fields():
-    config = OpenAIGPTLive(api_key="test", instructions="Be brief", params={
+def test_pending_fields_without_behavioral_prompt():
+    config = OpenAIGPTLive(api_key="test", params={
         "voice": {"id": "voice_123"}, "context_management": {"type": "compaction"},
     }).to_config()
-    assert config["params"]["prompt"] == "Be brief"
+    assert "prompt" not in config["params"]
     assert "instructions" not in config["params"]
     assert config["params"]["voice"] == {"id": "voice_123"}
 

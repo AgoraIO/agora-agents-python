@@ -31,13 +31,11 @@ def main() -> None:
     agent = (
         Agent(client=client)
         .with_stt(DeepgramSTT(model="nova-3", language="en"))
-        .with_llm(OpenAI(
+        .with_greeting("Hello! How can I help you today?").with_instructions("You are a concise support voice assistant.").with_llm(OpenAI(
             model="gpt-4o-mini",
-            system_messages=[{"role": "system", "content": "You are a concise support voice assistant."}],
-            greeting_message="Hello! How can I help you today?",
             max_history=10,
         ))
-        .with_tts(MiniMaxTTS(model="speech_2_6_turbo", voice_id="English_captivating_female1"))
+        .with_tts(MiniMaxTTS(model="speech-2.6-turbo", voice_id="English_captivating_female1"))
     )
 
     session = agent.create_session(

@@ -4,7 +4,6 @@ from pydantic import ValidationError
 from agora_agent.agentkit.preview import (
     GeminiLiveModels,
     OpenAIGPTLive,
-    apply_preview_shape,
     required_preview_features,
 )
 from agora_agent.agentkit.vendors.mllm import GEMINI_MLLM_URL, GeminiLive
@@ -20,7 +19,6 @@ def test_gemini_live_models_use_production_routing():
 def test_gemini_greeting_uses_production_wire_field():
     properties = {"mllm": GeminiLive(api_key="test-key", model=GeminiLiveModels.LIVE_38).to_config()}
     properties["mllm"]["greeting_message"] = "Hello"
-    apply_preview_shape(properties)
     assert properties["mllm"]["greeting_message"] == "Hello"
     assert "greeting" not in properties["mllm"]
 
@@ -54,7 +52,6 @@ def test_unknown_gemini_model_keeps_production_greeting_without_nested_api_key()
         api_key="test-key", model="future-live-model", url="https://generativelanguage.googleapis.com"
     ).to_config()}
     properties["mllm"]["greeting_message"] = "Hello"
-    apply_preview_shape(properties)
     assert properties["mllm"]["greeting_message"] == "Hello"
     assert "greeting" not in properties["mllm"]
 
@@ -78,6 +75,6 @@ def test_preview_gemini_imports_alias_production_objects():
 
     assert PreviewGeminiLive is GeminiLive
     assert PreviewGeminiLiveModels is GeminiLiveModels
-    vendor = PreviewGeminiLive(api_key="test-key", greeting_message="Hello")
+    vendor = PreviewGeminiLive(api_key="test-key")
     assert build_gemini_preview_config(vendor) == vendor.to_config()
-    assert vendor.to_config()["greeting_message"] == "Hello"
+    assert "greeting_message" not in vendor.to_config()
