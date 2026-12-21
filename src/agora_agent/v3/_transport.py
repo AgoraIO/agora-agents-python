@@ -207,7 +207,7 @@ class Resource:
                 query_params["status"] = ",".join(item.strip() for item in status_val)
             elif not isinstance(status_val, str) or not status_val.strip():
                 raise V3ValidationError("sessions list status filter must be a nonempty string or sequence of statuses")
-        # Retrying these POSTs can create duplicate resources; staging ignores number idempotency.
+        # Retrying these POSTs can create duplicate resources.
         if method != "GET":
             options["max_retries"] = 0
         # The production host serves /v1/projects without the gateway prefix.

@@ -50,7 +50,7 @@ async def _run(value, async_: bool):
     return await value if async_ else value
 
 
-# --- SDK-4: retry budget starts at 0, not 2 ------------------------------------
+# --- retry budget starts at 0, not 2 ------------------------------------
 
 
 @pytest.mark.parametrize("async_", [False, True])
@@ -109,7 +109,7 @@ async def test_get_retry_after_ms_succeeds_on_second_attempt_with_max_retries_1(
     assert sleeps == [1.5]
 
 
-# --- SDK-5: 409 Conflict is never retried --------------------------------------
+# --- 409 Conflict is never retried --------------------------------------
 
 
 @pytest.mark.parametrize("async_", [False, True])
@@ -139,7 +139,7 @@ async def test_409_conflict_is_never_retried(monkeypatch, async_, max_retries):
     assert sleeps == []
 
 
-# --- SDK-12: SavedAgent.update omits read-only pipeline.tts.model --------------
+# --- SavedAgent.update omits read-only pipeline.tts.model --------------
 
 
 @pytest.mark.parametrize("async_", [False, True])

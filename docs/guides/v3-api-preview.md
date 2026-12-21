@@ -302,7 +302,7 @@ Use `session.get_info()` to refresh status. A new session is `starting` before i
 
 A retrieved handle controls only that run. It cannot start another session or reconstruct the original agent configuration. Stopped and failed sessions are read-only while the service retains them. If the service returns 404, the lookup propagates the API error.
 
-<a id="quick-start-with-staging"></a>
+<a id="quick-start-v3"></a>
 
 ## Quick start
 

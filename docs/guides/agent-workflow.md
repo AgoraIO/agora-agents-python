@@ -2,7 +2,7 @@
 
 Configure an immutable `Agent` with providers once. Create a session when you want a running conversation, or save the configuration when you want a persistent agent and inbound-number assignments. Async clients follow the same flow with awaitable network methods.
 
-Install the SDK with `python -m pip install agora-agents`. The [quick start](./v3-api-preview.md#quick-start-with-staging) shows how to configure the client.
+Install the SDK with `python -m pip install agora-agents`. The [quick start](./v3-api-preview.md#quick-start-v3) shows how to configure the client.
 
 ```python
 import os
