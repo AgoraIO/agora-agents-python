@@ -352,6 +352,12 @@ def replacement_patch(previous, desired, category=None):
             ("avatar", "sensetime"): {"app_key"}, ("avatar", "spatius"): {"spatius_api_key"},
         }.get((category, previous.get("vendor")), {"api_key"})
         result["credential"]["fields"] = {**{field: None for field in old_fields}, **result["credential"].get("fields", {})}
+    if category == "pipeline" and previous.get("mode") == desired.get("mode"):
+        # Provider headers are write-only, so the saved ones are invisible here.
+        # Clear them when the new configuration sets none.
+        for stage in ("llm", "tts", "mllm"):
+            if isinstance(previous.get(stage), dict) and isinstance(result.get(stage), dict) and not result[stage].get("headers"):
+                result[stage]["headers"] = None
     for key, old in previous.items():
         if category == "tts" and key == "model":
             # pipeline.tts.model is a read-only response field, so it is never patched.

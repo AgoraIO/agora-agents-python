@@ -17,7 +17,7 @@ def test_tts_read_only_model_is_not_patched_when_params_model_is_kept():
     previous = {"pipeline": {"mode": "cascaded", "tts": {"vendor": "openai", "model": "tts-1", "params": {"model": "tts-1"}}}}
     desired = {"pipeline": {"mode": "cascaded", "tts": {"vendor": "openai", "params": {"model": "tts-1-hd"}}}}
     tts = replacement_patch(previous, desired)["pipeline"]["tts"]
-    assert tts == {"vendor": "openai", "params": {"model": "tts-1-hd"}}
+    assert tts == {"vendor": "openai", "params": {"model": "tts-1-hd"}, "headers": None}
 
 
 @pytest.mark.parametrize("level", ["high", "low"])
@@ -47,3 +47,42 @@ def test_tencent_tts_credentials_leave_params():
     assert errors == []
     assert tts["credential"] == {"mode": "byok", "fields": {"secret_id": "id", "secret_key": "key"}}
     assert tts["params"] == {"app_id": "app", "voice_type": 1}
+
+
+@pytest.mark.parametrize("stage,mode", [("llm", "cascaded"), ("tts", "cascaded"), ("mllm", "realtime")])
+def test_update_clears_write_only_headers_unless_set(stage, mode):
+    previous = {"pipeline": {"mode": mode, stage: {"vendor": "a"}}}
+
+    def patch(config, old=previous):
+        return replacement_patch(old, {"pipeline": {"mode": mode, stage: config}})["pipeline"][stage]
+
+    assert patch({"vendor": "a"})["headers"] is None
+    assert patch({"vendor": "a", "headers": {}})["headers"] is None
+    assert patch({"vendor": "a", "headers": {"X-A": "1"}})["headers"] == {"X-A": "1"}
+    # Nothing was saved for this stage, or the pipeline mode changes.
+    assert "headers" not in patch({"vendor": "a"}, {"pipeline": {"mode": mode}})
+    assert "headers" not in patch({"vendor": "a"}, {"pipeline": {"mode": "other", stage: {"vendor": "a"}}})
+
+
+def test_headers_null_is_sent_on_update_and_never_on_create():
+    import json
+
+    import httpx
+
+    bodies = []
+
+    def handler(request):
+        if request.content:
+            bodies.append((request.method, json.loads(request.content)))
+        return httpx.Response(200, headers={"ETag": "1"}, json={
+            "agent_id": "id", "agent_name": "n", "pipeline": bodies[0][1]["pipeline"], "create_ts": 1, "update_ts": 1})
+
+    agent = configured(make_client(handler))
+    agent.save(name="n")
+    agent.save(name="n", agent_id="id")
+    (_, created), (method, updated) = bodies
+    stages = [stage for stage in ("llm", "tts") if stage in created["pipeline"]]
+    assert method == "PATCH" and stages
+    for stage in stages:
+        assert "headers" not in created["pipeline"][stage]
+        assert updated["pipeline"][stage]["headers"] is None
