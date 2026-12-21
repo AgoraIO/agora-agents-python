@@ -128,3 +128,20 @@ async def test_realtime_turn_detection_update_clears_only_fields_of_the_same_typ
         async_,
     )
     assert body["pipeline"]["turn_detection"] == expected
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize("omitted", ["llm", "tts"])
+@pytest.mark.asyncio
+async def test_update_keeps_a_required_stage_it_leaves_out(omitted, async_):
+    stored = {"pipeline": {
+        "mode": "cascaded",
+        "llm": {"vendor": "openai", "model": "gpt-4o", "credential": {"mode": "managed"}},
+        "tts": {"vendor": "minimax", "credential": {"mode": "managed"}},
+        "avatar": {"vendor": "heygen", "enabled": True, "credential": {"mode": "byok"}},
+    }}
+    body = await _update_saved(
+        stored, lambda agent: agent.with_tts(any_tts()) if omitted == "llm" else agent.with_llm(managed_llm()), async_,
+    )
+    assert omitted not in body["pipeline"]
+    assert body["pipeline"]["avatar"] is None

@@ -380,6 +380,9 @@ def replacement_patch(previous, desired, category=None):
         if key == "pipeline" and key not in result:
             # pipeline is optional and non-nullable on PATCH; omit to keep unchanged.
             continue
+        if category == "pipeline" and key in {"llm", "tts", "mllm"} and key not in result:
+            # The pipeline can't run without these stages, so leaving one out keeps the saved one.
+            continue
         if category == "pipeline" and previous.get("mode") != desired.get("mode"):
             if desired.get("mode") == "realtime" and key in {"asr", "llm", "tts", "turn_detection", "silence_config"}:
                 continue
