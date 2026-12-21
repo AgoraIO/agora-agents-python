@@ -145,3 +145,33 @@ async def test_update_keeps_a_required_stage_it_leaves_out(omitted, async_):
     )
     assert omitted not in body["pipeline"]
     assert body["pipeline"]["avatar"] is None
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize("saved", [False, True])
+@pytest.mark.parametrize(("agent_uid", "remote_uid", "expected"), [
+    (1001, 1002, ("1001", "1002")),
+    ("1001", "1002", ("1001", "1002")),
+    (0, 7, ("0", "7")),
+    (None, 1002, (None, "1002")),
+    ("agent-bot", "user-1", ("agent-bot", "user-1")),
+])
+@pytest.mark.asyncio
+async def test_user_ids_are_sent_as_strings(agent_uid, remote_uid, expected, saved, async_):
+    bodies = []
+
+    def handler(request):
+        if request.url.path.endswith("/agents"):
+            return httpx.Response(201, json={"agent_id": "a", "agent_name": "x", "create_ts": 1, "update_ts": 1})
+        bodies.append(json.loads(request.content))
+        return httpx.Response(201, json={"agent_session_id": "s", "status": "running", "create_ts": 1})
+
+    owner = configured(make_client(handler, async_))
+    if saved:
+        owner = await owner.save_async(name="x") if async_ else owner.save(name="x")
+    create = owner.create_async_session if async_ and not saved else owner.create_session
+    result = create(channel="r", agent_uid=agent_uid, remote_uids=[remote_uid]).start()
+    if async_:
+        await result
+    transport = bodies[0]["transport"]
+    assert (transport.get("uid"), transport["subscribe_uids"][0]) == expected
