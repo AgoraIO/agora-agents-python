@@ -36,9 +36,6 @@ GLOBAL_ASR_VENDORS: typing.Tuple[str, ...] = (
     "rtzr",
     "smallestai",
     "xai",
-    "soniox",
-    "rime",
-    "gemini_duplex",
 )
 
 CN_TTS_VENDORS: typing.Tuple[str, ...] = (
@@ -83,6 +80,9 @@ GLOBAL_MLLM_VENDORS: typing.Tuple[str, ...] = (
     "gemini",
     "vertexai",
     "xai",
+    "soniox",
+    "rime",
+    "gemini_duplex",
 )
 
 CN_LLM_VENDORS: typing.Tuple[str, ...] = (
