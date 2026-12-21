@@ -556,6 +556,11 @@ class _AgentSessionBase:
         self._status = self._v3_status_from_response(response, default=default)
         self._v3_ended = self._status in ("stopped", "error")
 
+    @property
+    def _v3_sessions(self) -> typing.Any:
+        sessions = self._client.sessions
+        return sessions.with_debug() if self._debug else sessions
+
     def _begin_v3_transition(self) -> None:
         self._v3_state_revision += 1
         self._v3_transition_pending = True
@@ -802,7 +807,7 @@ class AgentSession(_AgentSessionBase):
                 current, lookup_error = None, None
                 try:
                     try:
-                        current = self._client.sessions.get(agent_session_id=self._agent_id)
+                        current = self._v3_sessions.get(agent_session_id=self._agent_id)
                     except Exception as error:
                         lookup_error = error
                     self._v3_ended = self._v3_previous_ended(current, lookup_error)
@@ -812,7 +817,7 @@ class AgentSession(_AgentSessionBase):
             previous = self._begin_v3_start()
             sent = False
             try:
-                raw_resource = self._client.sessions.with_raw_response
+                raw_resource = self._v3_sessions.with_raw_response
                 method = raw_resource.start if self._session_backend["stored"] else raw_resource.start_ephemeral
                 from .session_backend import prepare_start_body
                 body = prepare_start_body(self)
@@ -916,7 +921,7 @@ class AgentSession(_AgentSessionBase):
             self._begin_v3_transition()
             self._status = "stopping"
             try:
-                response = self._client.sessions.stop(agent_session_id=session_id)
+                response = self._v3_sessions.stop(agent_session_id=session_id)
             except BaseException as error:
                 if self._fail_v3_stop(error):
                     return
@@ -966,7 +971,7 @@ class AgentSession(_AgentSessionBase):
             kwargs["if_busy"] = if_busy
         if interruption is not None:
             kwargs["interruption"] = interruption
-        return self._client.sessions.speak(**kwargs)
+        return self._v3_sessions.speak(**kwargs)
 
     def inject(
         self,
@@ -985,7 +990,7 @@ class AgentSession(_AgentSessionBase):
             kwargs["if_busy"] = if_busy
         if interruption is not None:
             kwargs["interruption"] = interruption
-        return self._client.sessions.inject(**kwargs)
+        return self._v3_sessions.inject(**kwargs)
 
     def say(
         self,
@@ -1046,7 +1051,7 @@ class AgentSession(_AgentSessionBase):
         if self._session_backend is not None:
             if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot interrupt in {self._status} state")
-            return self._client.sessions.interrupt(agent_session_id=self._agent_id)
+            return self._v3_sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
             raise RuntimeError(f"Cannot interrupt in {self._status} state")
         if not self._agent_id:
@@ -1072,7 +1077,7 @@ class AgentSession(_AgentSessionBase):
             raise NotImplementedError("history is only supported for Platform sessions; use get_history() for legacy v2 sessions")
         if not self._agent_id:
             raise RuntimeError(f"Cannot read history in {self._status} state; start the session first")
-        return self._client.sessions.history(agent_session_id=self._agent_id)
+        return self._v3_sessions.history(agent_session_id=self._agent_id)
 
     def think(
         self,
@@ -1131,7 +1136,7 @@ class AgentSession(_AgentSessionBase):
             if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
-            self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
+            self._v3_sessions.update(agent_session_id=self._agent_id, **update_body(properties))
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot update in {self._status} state")
@@ -1166,7 +1171,7 @@ class AgentSession(_AgentSessionBase):
             revision = self._v3_state_revision
             session_id = self._agent_id
             transition_pending = self._v3_transition_pending
-            response = self._client.sessions.get(agent_session_id=session_id)
+            response = self._v3_sessions.get(agent_session_id=session_id)
             if revision == self._v3_state_revision and session_id == self._agent_id and not transition_pending and not self._v3_transition_pending:
                 self._set_v3_status(response, default="running")
             return response
@@ -1322,7 +1327,7 @@ class AsyncAgentSession(_AgentSessionBase):
                 current, lookup_error = None, None
                 try:
                     try:
-                        current = await self._client.sessions.get(agent_session_id=self._agent_id)
+                        current = await self._v3_sessions.get(agent_session_id=self._agent_id)
                     except Exception as error:
                         lookup_error = error
                     self._v3_ended = self._v3_previous_ended(current, lookup_error)
@@ -1332,7 +1337,7 @@ class AsyncAgentSession(_AgentSessionBase):
             previous = self._begin_v3_start()
             sent = False
             try:
-                raw_resource = self._client.sessions.with_raw_response
+                raw_resource = self._v3_sessions.with_raw_response
                 method = raw_resource.start if self._session_backend["stored"] else raw_resource.start_ephemeral
                 from .session_backend import prepare_start_body
                 body = prepare_start_body(self)
@@ -1436,7 +1441,7 @@ class AsyncAgentSession(_AgentSessionBase):
             self._begin_v3_transition()
             self._status = "stopping"
             try:
-                response = await self._client.sessions.stop(agent_session_id=session_id)
+                response = await self._v3_sessions.stop(agent_session_id=session_id)
             except BaseException as error:
                 if self._fail_v3_stop(error):
                     return
@@ -1486,7 +1491,7 @@ class AsyncAgentSession(_AgentSessionBase):
             kwargs["if_busy"] = if_busy
         if interruption is not None:
             kwargs["interruption"] = interruption
-        return await self._client.sessions.speak(**kwargs)
+        return await self._v3_sessions.speak(**kwargs)
 
     async def inject(
         self,
@@ -1505,7 +1510,7 @@ class AsyncAgentSession(_AgentSessionBase):
             kwargs["if_busy"] = if_busy
         if interruption is not None:
             kwargs["interruption"] = interruption
-        return await self._client.sessions.inject(**kwargs)
+        return await self._v3_sessions.inject(**kwargs)
 
     async def say(
         self,
@@ -1566,7 +1571,7 @@ class AsyncAgentSession(_AgentSessionBase):
         if self._session_backend is not None:
             if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot interrupt in {self._status} state")
-            return await self._client.sessions.interrupt(agent_session_id=self._agent_id)
+            return await self._v3_sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
             raise RuntimeError(f"Cannot interrupt in {self._status} state")
         if not self._agent_id:
@@ -1592,7 +1597,7 @@ class AsyncAgentSession(_AgentSessionBase):
             raise NotImplementedError("history is only supported for Platform sessions; use get_history() for legacy v2 sessions")
         if not self._agent_id:
             raise RuntimeError(f"Cannot read history in {self._status} state; start the session first")
-        return await self._client.sessions.history(agent_session_id=self._agent_id)
+        return await self._v3_sessions.history(agent_session_id=self._agent_id)
 
     async def think(
         self,
@@ -1651,7 +1656,7 @@ class AsyncAgentSession(_AgentSessionBase):
             if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
-            await self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
+            await self._v3_sessions.update(agent_session_id=self._agent_id, **update_body(properties))
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot update in {self._status} state")
@@ -1686,7 +1691,7 @@ class AsyncAgentSession(_AgentSessionBase):
             revision = self._v3_state_revision
             session_id = self._agent_id
             transition_pending = self._v3_transition_pending
-            response = await self._client.sessions.get(agent_session_id=session_id)
+            response = await self._v3_sessions.get(agent_session_id=session_id)
             if revision == self._v3_state_revision and session_id == self._agent_id and not transition_pending and not self._v3_transition_pending:
                 self._set_v3_status(response, default="running")
             return response

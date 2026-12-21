@@ -1,6 +1,8 @@
 """v3 transport adapter: share the owning client's auth, HTTP client and pool."""
 from __future__ import annotations
 
+import copy
+import json
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -116,9 +118,34 @@ def _body(value: Any) -> Any:
 
 
 class Resource:
+    _debug = False
+
     def __init__(self, owner: Any, options: Optional[V3Options]):
         self.owner = owner
         self.options = options or V3Options()
+
+    def with_debug(self):
+        """Copy this resource so that it prints each request, with credentials masked."""
+        clone = copy.copy(self)
+        clone._debug = True
+        raw = getattr(self, "with_raw_response", None)
+        if raw is not None:
+            clone.with_raw_response = raw.with_debug()
+        return clone
+
+    def _print_request(self, arguments):
+        if not self._debug:
+            return
+        from ..agentkit.debug import redact_headers, redact_secrets, redact_url
+        wrapper = self.owner._client_wrapper
+        headers: Dict[str, Any] = {}
+        for source in (wrapper.get_headers(), arguments["headers"],
+                       arguments["request_options"].get("additional_headers") or {}):
+            headers.update({key.lower(): value for key, value in source.items() if value})
+        print(f"[Agora Debug] {arguments['method']} {redact_url(arguments['base_url'].rstrip('/') + '/' + arguments['path'].lstrip('/'))}")
+        print("[Agora Debug] Headers:", json.dumps(redact_headers(headers), indent=2, default=str))
+        if arguments["json"] is not None:
+            print("[Agora Debug] Request:", json.dumps(redact_secrets(arguments["json"]), indent=2, default=str))
 
     def _arguments(self, method, path, body, headers, params, request_options):
         wrapper = self.owner._client_wrapper
@@ -247,6 +274,7 @@ class Resource:
 
     def _request(self, method, path, *, body, headers, params, request_options):
         arguments = self._arguments(method, path, body, headers, params, request_options)
+        self._print_request(arguments)
         try:
             # The shared client's remaining preflight checks (client headers,
             # HTTPX auth, required Authorization) concern client configuration.
@@ -294,6 +322,7 @@ def _reload_options(request_options):
 class AsyncResource(Resource):
     async def _request(self, method, path, *, body, headers, params, request_options):
         arguments = self._arguments(method, path, body, headers, params, request_options)
+        self._print_request(arguments)
         try:
             with _reclassify(V3ConfigurationError):
                 try:

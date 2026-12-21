@@ -26,10 +26,11 @@ session = agent.create_session(
     agent_uid="1",
     remote_uids=["100"],
     name=f"conversation-{int(time.time())}",
-    debug=True,
 )
 session.start()  # Logs: HTTP request POST .../agents/start ...
 ```
+
+To print only one session's API calls, pass `debug=True` to `create_session()` instead. This also works with a custom `httpx_client`.
 
 The SDK uses the `agora_agent` logger. To control output without `debug=True`, configure it directly:
 

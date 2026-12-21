@@ -86,6 +86,7 @@ AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, th
 - **Sarvam TTS** — The default model is `bulbul:v3`.
 - **App credentials** — An App ID or App Certificate that contains spaces is rejected.
 - **Debug logs** — Every value in nested `headers` maps is masked, and secret writes are never logged.
+- **Session debug output** — `debug=True` on a session prints each API call it makes, not only the start request.
 
 ### Fixed
 
