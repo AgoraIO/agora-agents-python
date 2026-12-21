@@ -11,7 +11,9 @@ and multimodal flows (MLLM) for real-time audio processing.
 
 Use `agent.create_session(...).start()` for an ephemeral session. Call `saved = agent.save()` and then `saved.create_session(...).start()` to run by ID. Async applications use `agent.create_async_session()` and `agent.save_async()`. A saved handle owns `update(config)`, deletion, number assignment/unassignment, and client-side `list_numbers()` scans. Use `client.secrets` and `client.numbers` for provisioning, with explicit `secret_ref()` credentials for saved BYOK agents (inline keys remain valid for ephemeral sessions) and immutable `with_variable()` definitions for saved configurations.
 
-Saving and project provisioning are part of SDK `3.0.0`. Saved and inline sessions support cascaded ASR/LLM/TTS and BYOK realtime pipelines. See the [daily agent workflow](docs/guides/agent-workflow.md), [persistence transport guide](docs/guides/v3-api-preview.md), and [full v3 reference](docs/reference/v3.md) for ETags, cursor pagination, session lifecycle, limited token/messages/provider-params updates, and project queries. The shared release contract is available as [openapi.yaml](openapi.yaml). Saved handles also create sessions by ID; configurations with secret references or variable definitions start ephemeral sessions. Use `client.campaigns` for typed campaign create/list/get/update/delete/pause/resume/cancel operations. REST authentication supports `auth_token`, tokens signed from App ID/App Certificate, or Basic authentication through `customer_id` and `customer_secret`. Internal gateway headers remain unsupported. Requests go to `https://agents.api.agora.io/v1/projects/{appid}`.
+Upgrading from v2? See the [upgrade guide](docs/guides/v3-api-preview.md#upgrade-from-v2) and the [changelog](changelog.md).
+
+See the [agent workflow](docs/guides/agent-workflow.md) and the [v3 reference](docs/reference/v3.md) for updates, pagination, session controls and project queries. Use `client.campaigns` for outbound call campaigns. Phone calls, numbers and campaigns require `customer_id` and `customer_secret`. Other requests can also use an App ID and App Certificate, or `auth_token`. The API contract is available as [openapi.yaml](openapi.yaml).
 
 ## Install
 
@@ -34,7 +36,7 @@ The generated legacy modules retain their public import names, including long fi
 ## Quick Start
 
 Start with the `Agent` builder: create a client with app credentials, pass it to `Agent(client=client, ...)`, choose your ASR, LLM, and TTS providers, then start a session. Omit vendor API keys for supported Agora-managed global models, or provide keys when you want BYOK.
-For Platform sessions, vendor STT language maps to `pipeline.asr.language`; explicit `turn_detection.language` overrides it. Ares defaults to `en-US`. Existing Voice Agent sessions retain their language mapping.
+Vendor STT language maps to `pipeline.asr.language`; explicit `turn_detection.language` overrides it. Ares defaults to `en-US`.
 
 ```python
 import os
@@ -114,38 +116,7 @@ Bind the client once with `Agent(client=client, ...)` and pass vendor classes di
 
 ## AI Studio pipeline IDs
 
-Use `pipeline_id` when you want a published AI Studio pipeline to provide the base agent configuration:
-
-```python
-import time
-# client = Agora(area=Area.US, app_id="...", app_certificate="...")
-agent = Agent(
-    client=client,
-    pipeline_id="studio-pipeline-id",
-)
-
-session = agent.create_session(
-    channel=f"demo-channel-{int(time.time())}",
-    agent_uid="1",
-    remote_uids=["100"],
-    name=f"conversation-{int(time.time())}",
-)
-```
-
-You can override it per session:
-
-```python
-import time
-session = agent.create_session(
-    channel=f"demo-channel-{int(time.time())}",
-    agent_uid="1",
-    remote_uids=["100"],
-    pipeline_id="session-pipeline-id",
-    name=f"conversation-{int(time.time())}",
-)
-```
-
-AgentKit sends the resolved value as the top-level `/join` field `pipeline_id`, not inside `properties`. Explicit Agent config such as `with_llm()`, `with_tts()`, `with_stt()`, `with_mllm()`, and `advanced_features` may send `properties` fields that override the saved pipeline settings.
+v3 sessions don't support `pipeline_id`. Configure the providers on `Agent`, or stay on v2.21 to use a published pipeline.
 
 ### BYOK version
 
@@ -228,7 +199,7 @@ gemini_agent = Agent(client=client).with_greeting("Hello! Ready to chat.").with_
 ))
 ```
 
-Use `models/gemini-3.8-live` without `thinking_level` for the lower-latency model. Gemini sessions use the preview gateway and `agora-feature: gemini-live`; the Google key is sent as `mllm.api_key`. See the [Preview Endpoint guide](./docs/guides/preview-endpoint.md).
+Use `models/gemini-3.8-live` without `thinking_level` for the lower-latency model.
 
 See the [MLLM Flow guide](./docs/guides/mllm-flow.md) for full examples with Gemini Live and Vertex AI.
 

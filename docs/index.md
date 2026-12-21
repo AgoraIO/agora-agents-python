@@ -32,8 +32,8 @@ The Agora Conversational AI Python SDK lets you build voice-powered AI agents on
 | Layer | What it does | When to use |
 |---|---|---|
 | **AgentKit** (`Agent`, `AgentSession`, vendor classes) | High-level builder pattern, lifecycle, typed vendors | Most use cases |
-| **v3 preview adapter** (`client`) | Stored agents, secrets, SIP numbers and project session reads | Staging v3 integrations; [workflow guide](./guides/v3-api-preview.md) |
-| **Generated REST clients** (`client.agents`, `client.telephony`) | Typed access to REST APIs not covered by AgentKit | Advanced use cases |
+| **Project resources** (`client.agents`, `client.sessions`, `client.secrets`, `client.numbers`, `client.campaigns`) | Direct access to the v3 API | Provisioning and queries; see the [v3 reference](./reference/v3.md) |
+| **Generated v2 clients** (`client.telephony`, `client.phone_numbers`) | Typed access to the v2 REST API | Existing v2 integrations |
 
 ## Documentation
 
@@ -51,19 +51,18 @@ The Agora Conversational AI Python SDK lets you build voice-powered AI agents on
 | [Cascading Flow](./guides/cascading-flow.md) | Build an ASR -> LLM -> TTS pipeline |
 | [MLLM Flow](./guides/mllm-flow.md) | Use a global or CN realtime multimodal model for end-to-end audio |
 | [Avatars](./guides/avatars.md) | Add a digital avatar with LiveAvatar, Akool, Anam, Generic Avatar, SenseTime, or Spatius |
-| [Regional Routing](./guides/regional-routing.md) | Route requests to the nearest region |
-| [Preview Endpoint](./guides/preview-endpoint.md) | Understand session-scoped routing for preview providers |
+| [Regional Routing](./guides/regional-routing.md) | What the client area controls |
+| [Early Access Providers](./guides/preview-endpoint.md) | Provider availability in v3 |
 | [Error Handling](./guides/error-handling.md) | Handle API errors with ApiError |
 | [Pagination](./guides/pagination.md) | Iterate over paginated list endpoints |
 | [Advanced](./guides/advanced.md) | Raw response, retries, timeouts, custom httpx client |
 | [Low-Level API](./guides/low-level-api.md) | Generated REST APIs |
-| [Preview Endpoint](./guides/preview-endpoint.md) | `AgoraPreview`, the `agora-feature` gate header, and preview routing |
 | [Client Reference](./reference/client.md) | Full `Agora` / `AsyncAgora` API |
 | [Agent Reference](./reference/agent.md) | Full `Agent` builder API |
 | [Session Reference](./reference/session.md) | Full `AgentSession` / `AsyncAgentSession` API |
 | [Vendor Reference](./reference/vendors.md) | Constructor options for all vendor classes |
 | [Error Reference](./reference/errors.md) | v2.7 status codes and error reason values |
 
-## v3 stored-agent preview
+## Saved agents and upgrading
 
-The additive v3 adapter stores reusable agent configurations and starts saved or ephemeral sessions, while existing inline sessions keep their current lifecycle. Start with the [v3 workflow guide](./guides/v3-api-preview.md), or consult the [complete v3 reference](./reference/v3.md). The preview uses protected custom/local-generated code rather than the canonical Fern pipeline.
+Save an agent to reuse its configuration, or start an ephemeral session directly. See [Agents and sessions in v3](./guides/v3-api-preview.md), which also covers [upgrading from v2](./guides/v3-api-preview.md#upgrade-from-v2), and the [v3 reference](./reference/v3.md).

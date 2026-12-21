@@ -1,6 +1,6 @@
 # Reference
 
-For the additive stored-agent preview, see the [v3 API reference](docs/reference/v3.md) and [v3 workflows](docs/guides/v3-api-preview.md). The v3 adapter covers 31 documented operations alongside the existing v2 resources documented below.
+For agents, sessions, campaigns, secrets and numbers, see the [v3 API reference](docs/reference/v3.md) and the [v3 guide](docs/guides/v3-api-preview.md). This page documents the v2 resources.
 ## Agents
 <details><summary><code>client.agents.<a href="src/agora_agent/agents/client.py">start</a>(...)</code></summary>
 <dl>

@@ -8,7 +8,7 @@ description: Manage the full lifecycle of a running Agora Conversational AI agen
 
 `AgentSession` (sync) and `AsyncAgentSession` (async) manage the lifecycle of a running AI agent. They handle starting, stopping, sending speech, interrupting, updating configuration, and retrieving history.
 
-Presets are configured at session creation time when you use them explicitly. Most applications should configure vendors on the `Agent` builder instead — see [Quick Start](../getting-started/quick-start.md).
+Configure vendors on the `Agent` builder. See [Quick Start](../getting-started/quick-start.md).
 
 ## State Machine
 
@@ -23,17 +23,31 @@ idle → starting → running → stopping → stopped
 | State | Description |
 |---|---|
 | `idle` | Session created, not yet started |
-| `starting` | `start()` called, waiting for API response |
+| `starting` | The session is being created, or exists and the agent isn't running yet |
 | `running` | Agent is active and processing audio |
-| `stopping` | `stop()` called, waiting for graceful shutdown |
+| `stopping` | The agent is shutting down |
 | `stopped` | Agent has stopped (can be restarted) |
 | `error` | The session failed, or a request failed. After a failed `stop()` you can call it again |
 
-You can check the current state with `session.status`.
+You can check the last known state with `session.status`. `session.get_info()` refreshes it.
+
+### Wait for `running`
+
+A session can still be `starting` when `start()` returns. Wait for `running` before you call `say()`, `inject()`, `interrupt()` or `update()`. The API answers `409 TaskNotRunning` until the agent is ready. You can call `stop()` at any point.
+
+<!-- snippet: fragment -->
+```python
+import time
+
+session.start()
+while session.status == 'starting':
+    time.sleep(0.5)
+    session.get_info()
+```
 
 ## Creating a Session
 
-Use `Agent.create_session()` to create a session. The parent `Agent` must be constructed with `client=...`. Set the agent instance name with the `name` parameter — this value is sent to the Start Agent API when you call `session.start()`.
+Use `Agent.create_session()` to create a session. The parent `Agent` must be constructed with `client=...`. `name` is a local label. It isn't sent to the API.
 
 <!-- snippet: executable -->
 ```python
@@ -60,8 +74,8 @@ session = agent.create_session(channel=f"demo-channel-{int(time.time())}", agent
 
 <!-- snippet: fragment -->
 ```python
-# Start the agent — returns the agent ID
-agent_id = session.start()
+# Start the agent. Returns the session ID.
+session_id = session.start()
 
 # Send text to be spoken
 session.say('Hello! How can I help?')
@@ -72,16 +86,13 @@ session.say('Important message', priority='INTERRUPT', interruptable=False)
 # Interrupt the agent while speaking
 session.interrupt()
 
-# Read the conversation window of a running Platform session
+# Read the live conversation
 history = session.history()
 for message in history['items']:
     print(message['role'], message['content'])
 
 # Update agent configuration at runtime
 session.update(properties)
-
-# Get conversation history
-history = session.get_history()
 
 # Get current session info
 info = session.get_info()
@@ -96,13 +107,12 @@ session.stop()
 
 <!-- snippet: fragment -->
 ```python
-agent_id = await session.start()
+session_id = await session.start()
 await session.say('Hello! How can I help?')
 await session.say('Important message', priority='INTERRUPT', interruptable=False)
 await session.interrupt()
 history = await session.history()
 await session.update(properties)
-history = await session.get_history()
 info = await session.get_info()
 await session.stop()
 ```
@@ -116,12 +126,9 @@ await session.stop()
 | Say | `session.say(text)` → `None` | `await session.say(text)` → `None` |
 | Interrupt | `session.interrupt()` → `None` | `await session.interrupt()` → `None` |
 | Update | `session.update(props)` → `None` | `await session.update(props)` → `None` |
-| Session history (Platform) | `session.history()` → `SessionHistory` | `await session.history()` → `SessionHistory` |
-| History (v2) | `session.get_history()` → response | `await session.get_history()` → response |
+| History | `session.history()` → `SessionHistory` | `await session.history()` → `SessionHistory` |
 | Info | `session.get_info()` → response | `await session.get_info()` → response |
-| Think | `session.think(options)` → response | `await session.think(options)` → response |
-| Turns | `session.get_turns(options)` → response | `await session.get_turns(options)` → response |
-| All turns | `session.get_all_turns(options)` → response | `await session.get_all_turns(options)` → response |
+| Inject | `session.inject(messages)` → receipt | `await session.inject(messages)` → receipt |
 
 ## Agora-managed models and BYOK
 
@@ -143,7 +150,7 @@ agent = (
 )
 ```
 
-For explicit project-specific preset values and the full list of Agora-managed models, see [AgentSession Reference](../reference/session.md).
+For the methods and their options, see [AgentSession Reference](../reference/session.md).
 
 ## Events
 
@@ -178,20 +185,19 @@ session.off('started', on_started)
 
 | Property | Type | Description |
 |---|---|---|
-| `session.id` | `Optional[str]` | The agent ID (set after `start()`) |
+| `session.id` | `Optional[str]` | The `agent_session_id` (set after `start()`) |
 | `session.status` | `str` | Current state (`idle`, `starting`, `running`, etc.) |
 | `session.agent` | `Agent` | The agent configuration |
 | `session.app_id` | `str` | The Agora App ID |
-| `session.raw` | `AgentsClient` | Direct access to the Fern-generated agents client |
+| `session.raw` | `SessionsClient` | Direct access to the low-level session operations |
 
 ## Direct API access with `session.raw`
 
-If AgentKit does not yet expose a method for a new API endpoint, use `session.raw` to access the generated `AgentsClient` (sync) or `AsyncAgentsClient` (async) directly:
+`session.raw` is the low-level sessions client, the same as `client.sessions`:
 
 <!-- snippet: fragment -->
 ```python
-# Access any generated REST method
-response = session.raw.list(session.app_id)
+page = session.raw.list(status='running')
 ```
 
 ## Error Handling

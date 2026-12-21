@@ -148,9 +148,7 @@ from agora_agent import DeepgramSTT
 stt = DeepgramSTT(api_key='your-deepgram-key', language='en-US', model='nova-2')
 ```
 
-Preview providers, when available, are exposed from `agora_agent.agentkit.preview` and route through the
-preview gateway automatically. Gemini STT has graduated to the production API; its old preview import remains
-available as a compatibility alias. See [Preview Endpoint](../guides/preview-endpoint.md).
+Imports from `agora_agent.agentkit.preview` remain available as aliases of the same classes.
 
 ## MLLM Vendors
 

@@ -6,9 +6,9 @@ description: The Agent builder — configure an AI agent with LLM, TTS, STT, and
 
 # Agent
 
-The `Agent` class is a fluent builder for configuring AI agent properties. Pass a bound `Agora` or `AsyncAgora` client with `client=...` — it is required for `create_session()` and `create_async_session()`. The builder collects vendor settings (LLM, TTS, STT, MLLM, avatar) and produces a fully configured `AgentSession` when you call `create_session()`. The agent instance name is set on `create_session(name=...)`, not on the `Agent` constructor.
+The `Agent` class is a fluent builder for configuring AI agent properties. Pass a bound `Agora` or `AsyncAgora` client with `client=...` — it is required for `create_session()` and `create_async_session()`. The builder collects vendor settings (LLM, TTS, STT, MLLM, avatar) and produces a fully configured `AgentSession` when you call `create_session()`. 
 
-In the [v3 preview](../guides/v3-api-preview.md), the same local builder can save a stored configuration with `save()` / `save_async()`. Its stored name is passed to deploy, and the returned handle manages inbound-number assignments. This does not start a session or change the v2 `create_session()` lifecycle. Secret references require deployment; they cannot be sent to v2 sessions.
+Use `save()` or `save_async()` to store the configuration. The saved agent starts sessions by ID and answers inbound numbers. Saving does not start a session. See [Agents and sessions in v3](../guides/v3-api-preview.md).
 
 ## Constructor
 
@@ -32,12 +32,11 @@ agent = Agent(client=client).with_greeting('Hello! How can I help you?').with_in
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `client` | `Agora` / `AsyncAgora` | Yes | Authenticated client from `Agora(...)` or `AsyncAgora(...)`. Required for `create_session()` and `create_async_session()`. |
-| `pipeline_id` | `str` | No | Published AI Studio pipeline ID used as this agent's base configuration |
+| `pipeline_id` | `str` | No | Not supported on v3 sessions. Starting or saving an agent that sets it fails. |
 | `instructions` | `str` | No | Set the agent’s behavioral instructions. |
 | `greeting` | `str` | No | Text spoken when a participant joins. |
 | `turn_detection` | `TurnDetectionConfig` | No | Turn detection settings |
-| `sal` | `SalConfig` | No | SAL (Speech Activity Level) configuration |
-| `advanced_features` | `Dict[str, Any]` | No | Advanced features (e.g., `{'enable_rtm': True}`) |
+| `sal` | `SalConfig` | No | Not supported on v3 sessions. Starting or saving an agent that sets it fails. |
 | `filler_words` | `FillerWordsConfig` | No | Filler words while waiting for LLM |
 
 When `client` is provided, `Agent(client=...)` returns `CNAgent` for `Area.CN` and `GlobalAgent` for global areas. If `with_stt()` is omitted, the bound client also determines the default ASR vendor: `Fengming` for `Area.CN`, otherwise `Ares`.
@@ -116,7 +115,7 @@ session_b = base.create_session(channel=f"demo-channel-{int(time.time())}", agen
 
 ## `create_session()`
 
-Creates a new `AgentSession` using the client already bound to the agent. Pass the agent instance name via the `name` parameter here — it is sent to the Start Agent API when the session starts.
+Creates a new `AgentSession` using the client already bound to the agent. `name` is a local label. It isn't sent to the API.
 
 <!-- snippet: fragment -->
 ```python
@@ -128,19 +127,17 @@ session = agent.create_session(
     name=f"conversation-{int(time.time())}",
     token='optional-pre-built-token',
     idle_timeout=300,
-    enable_string_uid=True,
 )
 ```
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `channel` | `str` | Yes | Agora channel name |
-| `agent_uid` | `str` | Yes | UID for the agent in the channel |
-| `remote_uids` | `List[str]` | Yes | UIDs of remote participants to listen to |
-| `name` | `str` | No | Agent instance name for the Start Agent API (defaults to `agent-{timestamp}` if omitted) |
+| `agent_uid` | `str` | No | UID for the agent in the channel. The server assigns one if you omit it |
+| `remote_uids` | `List[str]` | Yes | The UID of the one user to listen to. `"*"` is rejected |
+| `name` | `str` | No | Local label for the session |
 | `token` | `str` | No | Pre-built RTC token (if not provided, generated from client credentials) |
 | `idle_timeout` | `int` | No | Idle timeout in seconds |
-| `enable_string_uid` | `bool` | No | Enable string UIDs |
 
 ## Avatar Sample Rate Constraint
 
