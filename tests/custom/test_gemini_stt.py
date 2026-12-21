@@ -313,10 +313,9 @@ def test_gemini_stt_preserves_preview_import_paths_and_constructor_usage() -> No
     }
 
 
-def test_retired_preview_helpers_remain_importable_without_preview_routing() -> None:
-    from agora_agent.agentkit.preview import PreviewFeatures, required_preview_features
+def test_default_gemini_stt_needs_no_preview_feature() -> None:
+    from agora_agent.agentkit.preview import required_preview_features
 
-    assert PreviewFeatures.GEMINI_LIVE == "gemini-live"
     assert required_preview_features({"asr": {"vendor": "gemini"}}) == []
 
 

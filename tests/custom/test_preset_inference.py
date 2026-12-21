@@ -63,3 +63,10 @@ def test_reject_legacy_preset(preset):
 def test_minimax_speech_02_turbo_requires_byok() -> None:
     with pytest.raises(ValueError, match="MiniMaxTTS requires key unless using a supported Agora-managed model"):
         MiniMaxTTS(model="speech-02-turbo", voice_id="English_captivating_female1")
+
+
+def test_absent_pipeline_categories_are_not_sent_as_null() -> None:
+    from agora_agent.agentkit import presets
+
+    _, properties = presets.resolve_session_presets(None, {"channel": "support", "mllm": {"vendor": "openai"}})
+    assert not {"asr", "llm", "tts"} & set(properties)

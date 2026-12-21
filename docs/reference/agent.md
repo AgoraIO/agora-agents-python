@@ -42,12 +42,12 @@ Agent(
 | `client` | `Agora` / `AsyncAgora` | — | **Required.** Authenticated client used by `create_session()` and `create_async_session()` |
 | `instructions` | `Optional[str]` | `None` | Set the agent’s behavioral instructions. |
 | `turn_detection` | `Optional[TurnDetectionConfig]` | `None` | Interaction language and turn detection configuration |
-| `sal` | `Optional[SalConfig]` | `None` | Speech Activity Level configuration |
+| `sal` | `Optional[SalConfig]` | `None` | Not supported on v3 sessions |
 | `greeting` | `Optional[str]` | `None` | Text spoken when a participant joins. |
 | `filler_words` | `Optional[FillerWordsConfig]` | `None` | Filler words while waiting for LLM |
-| `pipeline_id` | `Optional[str]` | `None` | Published AI Studio pipeline ID used as this agent's base configuration |
+| `pipeline_id` | `Optional[str]` | `None` | Not supported on v3 sessions |
 
-`pipeline_id` is an AI Studio base configuration. Explicit Agent config such as `with_llm()`, `with_tts()`, `with_stt()`, `with_mllm()`, and other builder options may send fields in `properties` that override the saved pipeline settings. Session-level `pipeline_id` overrides the agent-level value.
+v3 sessions don't support `pipeline_id`. Starting or saving an agent that sets it fails.
 
 
 ## Builder Methods
@@ -145,17 +145,19 @@ Sets the agent greeting. Choose `each_join` (default) or `first_join` and an opt
 
 ### `with_sal(config: SalConfig) -> Agent`
 
-Set SAL (Selective Attention Locking) configuration.
+Set SAL (Selective Attention Locking) configuration. v3 sessions don't support it, so starting or saving an agent that sets it fails.
 
 ### `with_filler_words(filler_words: FillerWordsConfig) -> Agent`
 
 Configure [filler words](../guides/agent-builder-features.md#filler-words) to play while waiting for the LLM. A supplied trigger defaults to `fixed_time`. Generated content uses the agent’s LLM and requires instructions.
 
-## Save configurations (preview checkout)
+<a id="save-configurations-preview-checkout"></a>
 
-`with_variable(name, definition=None, **fields)` returns a new builder with a typed variable definition. `save(name=None, agent_id=None)` stores the configuration with an `Agora` client; `await save_async(...)` does so with `AsyncAgora`. Deploy arguments are keyword-only. After saving, use `saved.update(config)` to reuse its ID/name with a fresh ETag; an advanced `agent_id` argument is also supported. Updates require the same bound client object.
+## Save configurations
 
-The returned `SavedAgent` / `AsyncSavedAgent` supports loading, `update(config)`, deletion, number assignment/unassignment, and `list_numbers()` project-page scans. Saving does not start a session. See the [v3 workflow guide](../guides/v3-api-preview.md) and [complete reference](./v3.md) for strict mapping, language precedence, secrets, pagination, conflicts and preview limits.
+`with_variable(name, definition=None, **fields)` returns a new builder with a typed variable definition. `save(name=None, agent_id=None)` stores the configuration with an `Agora` client; `await save_async(...)` does so with `AsyncAgora`. These arguments are keyword-only. After saving, use `saved.update(config)` to reuse its ID/name with a fresh ETag; an advanced `agent_id` argument is also supported. Updates require the same bound client object.
+
+The returned `SavedAgent` / `AsyncSavedAgent` supports loading, `update(config)`, deletion, number assignment/unassignment, and `list_numbers()` project-page scans. Saving does not start a session. See the [v3 workflow guide](../guides/v3-api-preview.md) and [complete reference](./v3.md) for strict mapping, language precedence, secrets, pagination, conflicts and limits.
 
 ## `create_session()`
 
@@ -163,34 +165,43 @@ The returned `SavedAgent` / `AsyncSavedAgent` supports loading, `update(config)`
 ```python
 create_session(
     channel: str,
-    agent_uid: str,
-    remote_uids: List[str],
+    agent_uid: Optional[str] = None,
+    remote_uids: Optional[List[str]] = None,
     name: Optional[str] = None,
     token: Optional[str] = None,
     idle_timeout: Optional[int] = None,
-    enable_string_uid: Optional[bool] = None,
-    preset: Optional[Union[str, Sequence[str]]] = None,
-    pipeline_id: Optional[str] = None,
-    expires_in: Optional[int] = None,
+    debug: Optional[bool] = None,
+    warn: Optional[Callable[[str], None]] = None,
+    max_duration: Optional[float] = None,
+    labels: Optional[Dict[str, str]] = None,
+    values: Optional[Dict[str, Union[str, int, float, bool]]] = None,
+    idempotency_key: Optional[str] = None,
+    encryption: Optional[RtcEncryption] = None,
+    audio_scenario: Optional[Literal["aiserver", "chorus"]] = None,
+    graceful_stop: Optional[GracefulStop] = None,
+    data_policy: Optional[DataPolicy] = None,
+    geofence: Optional[RtcGeofence] = None,
 ) -> AgentSession
 ```
 
-Creates an `AgentSession` using the client already bound to `Agent(client=...)`. Pass the agent instance name with the `name` parameter.
+Creates an ephemeral `AgentSession` using the client bound to `Agent(client=...)`. Call `start()` to run it.
 
-| Parameter | Type | Required | Description |
-|---|---|---|---|
-| `channel` | `str` | Yes | Channel name |
-| `agent_uid` | `str` | Yes | UID for the agent |
-| `remote_uids` | `List[str]` | Yes | UIDs of remote participants |
-| `name` | `Optional[str]` | No | Session name sent to the Start Agent API (defaults to `agent-{timestamp}` if omitted) |
-| `token` | `Optional[str]` | No | Pre-built RTC + RTM + ConvoAI token |
-| `expires_in` | `Optional[int]` | No | Token lifetime in seconds (default: `86400` = 24 h, Agora max). Only applies when the token is auto-generated. Use `expires_in_hours()` or `expires_in_minutes()` for clarity. Valid range: 1–86400. |
-| `idle_timeout` | `Optional[int]` | No | Idle timeout in seconds |
-| `enable_string_uid` | `Optional[bool]` | No | Enable string UIDs |
-| `preset` | `Optional[Union[str, Sequence[str]]]` | No | Advanced preset value for project-specific routing |
-| `pipeline_id` | `Optional[str]` | No | Published AI Studio pipeline ID for this session. Overrides `agent.pipeline_id`. |
+| Parameter | Description |
+|---|---|
+| `channel` | Channel name. Required. |
+| `agent_uid` | UID for the agent. Omit it to let the server assign one. |
+| `remote_uids` | A list with exactly one UID: the one your end user joins with. Required, and `"*"` is rejected. |
+| `name` | Local label for the session. It isn't sent to the API. |
+| `token` | Pre-built RTC + RTM + ConvoAI token. Generated when the client has an App Certificate. |
+| `idle_timeout`, `max_duration` | Limits in seconds. |
+| `labels` | String pairs returned with session details and notifications. |
+| `values` | Values for variables declared with `with_variable()`. |
+| `idempotency_key` | Makes `start()` safe to retry. |
+| `encryption`, `audio_scenario` | [RTC media settings](../guides/v3-api-preview.md#rtc-media-encryption). |
+| `graceful_stop`, `data_policy` | [Graceful stop](../guides/v3-api-preview.md#graceful-stop) and [data retention](../guides/v3-api-preview.md#data-retention). |
+| `geofence` | Not supported by the v3 API yet. Starting a session that sets it fails. |
 
-`pipeline_id` is sent as the top-level `/join` field `pipeline_id`, not inside `properties`.
+UIDs can be numbers or strings. AgentKit sends them as strings. The v2 options `enable_string_uid`, `preset`, `pipeline_id` and `expires_in` are rejected.
 
 `create_session()` requires that the agent was constructed with `client=...`. If no client is bound, it raises `ValueError`.
 
@@ -234,13 +245,13 @@ When you omit credentials for supported Agora-managed global models, AgentKit se
 - Deepgram STT: `nova-2`, `nova-3`
 - OpenAI LLM: `gpt-4o-mini`, `gpt-4.1-mini`, `gpt-5-nano`, `gpt-5-mini`
 - OpenAI TTS: `tts-1`
-- MiniMax TTS: `speech-2.6-turbo`, `speech-2.8-turbo`, `speech_2_6_turbo`, `speech_2_8_turbo`
+- MiniMax TTS: `speech-2.6-turbo`, `speech-2.8-turbo`
 
 If you provide your own vendor API key for those same models, AgentKit keeps the request in BYOK mode.
 
 ## `to_properties()`
 
-Converts the agent configuration into a `StartAgentsRequestProperties` object for the Agora API. Called internally by `AgentSession.start()`.
+Converts the agent configuration into a `StartAgentsRequestProperties` object for the v2 API. v3 sessions don't use it.
 
 <!-- snippet: fragment -->
 ```python
@@ -263,7 +274,7 @@ to_properties(
 
 | Property | Type | Description |
 |---|---|---|
-| `instructions` | `Optional[str]` | Deprecated Agent-level system prompt |
+| `instructions` | `Optional[str]` | System prompt |
 | `greeting` | `Optional[str]` | Agent greeting message |
 | `llm` | `Optional[Dict[str, Any]]` | LLM config dict (from `to_config()`) |
 | `tts` | `Optional[Dict[str, Any]]` | TTS config dict |

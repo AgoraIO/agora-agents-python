@@ -14,7 +14,18 @@ from .llm import (
     SpekoLLM,
     VertexAILLM,
 )
-from .mllm import AzureOpenAIRealtime, GeminiLive, OpenAIGPTLive, OpenAIRealtime, VertexAI, XaiGrok
+from .mllm import (
+    AzureOpenAIRealtime,
+    FishAudioRealtime,
+    GeminiLive,
+    GeminiLiveDuplex,
+    OpenAIGPTLive,
+    OpenAIRealtime,
+    RimePrism,
+    SonioxOmnio,
+    VertexAI,
+    XaiGrok,
+)
 from .stt import (
     ElevenLabsSTT,
     FishAudioSTT,
@@ -110,9 +121,13 @@ class CNLLMVendors:
 
 class GlobalMLLMVendors:
     openai = OpenAIRealtime
+    fishaudio = FishAudioRealtime
+    soniox = SonioxOmnio
+    rime = RimePrism
     openai_gpt_live = OpenAIGPTLive
     azure = AzureOpenAIRealtime
     gemini = GeminiLive
+    gemini_duplex = GeminiLiveDuplex
     vertexai = VertexAI
     xai = XaiGrok
 

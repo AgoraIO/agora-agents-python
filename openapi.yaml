@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   version: ""
-  title: Conversational AI Platform REST API (Preview)
+  title: Conversational AI Platform REST API
   description: >-
     The Conversational AI Platform REST API lets you save agents, secrets, and phone numbers in
     your project, and use them to run agent sessions and outbound call campaigns from your server.
 servers:
-  - url: https://preview.ai.agora.io/conversational-ai
-    description: Base endpoint for the Conversational AI Platform REST API (Preview).
+  - url: https://agents.api.agora.io
+    description: Global endpoint for the Conversational AI Platform REST API.
 x-docs-auth-links:
   tokenAuth: /en/api-reference/api-ref/conversational-ai/platform/authentication#token-authentication
   basicAuth: /en/api-reference/api-ref/conversational-ai/platform/authentication#basic-http-authentication
@@ -288,6 +288,15 @@ paths:
                     vendor: openai
                     style: openai
                     model: <model_name>
+                  tts:
+                    credential:
+                      mode: managed
+                    vendor: minimax
+                    params:
+                      model: speech-2.6-turbo
+                      voice_setting:
+                        voice_id: English_captivating_female1
+                        speed: 1
                 create_ts: 1786543331
                 update_ts: 1787733713
         "401":
@@ -356,6 +365,9 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         default:
           $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: "`ResourceConflict`: Another write to this agent is in progress. Retry after it completes."
     delete:
       tags:
         - Agents
@@ -386,9 +398,9 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-          description: >-
-            `AgentInUse`: A phone number's inbound routing or an unfinished campaign references the
-            agent. `detail` names the reference.
+          description: "`AgentInUse`: A phone number's inbound routing or an unfinished campaign references
+            the agent. `detail` names the reference. Remove the reference before you delete the agent.
+            `ResourceConflict`: Another write to this agent is in progress. Retry after it completes."
         default:
           $ref: "#/components/responses/Error"
 
@@ -452,23 +464,10 @@ paths:
                     to: "+14155550100"
                     call_policy:
                       max_ring_duration_ms: 30000
-                      max_call_duration_seconds: 600
                       end_call:
                         on_voicemail: true
+                      max_call_duration_ms: 600000
       responses:
-        "200":
-          description: The session was created.
-          headers:
-            Agora-Request-Id:
-              $ref: "#/components/headers/Agora-Request-Id"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SessionStarted"
-              example:
-                agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
-                create_ts: 1737111452
-                status: RUNNING
         "400":
           $ref: "#/components/responses/BadRequest"
           description: >-
@@ -508,6 +507,26 @@ paths:
             still start. Retrieve or list sessions before you retry.
         default:
           $ref: "#/components/responses/Error"
+        "201":
+          description: The session was created. The response body contains the session.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+              example:
+                agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                create_ts: 1737111452
+                status: running
+                agent_name: Customer Support Agent
+                agent_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                start_ts: 1737111452
+                stop_ts: null
+                labels:
+                  customer_tier: enterprise
+                failure: null
     get:
       tags:
         - Sessions
@@ -525,26 +544,28 @@ paths:
           required: false
           schema:
             type: string
-          description: >-
-            Return only sessions in this RTC channel. The match is exact and case-sensitive.
+          description: Return only sessions in this RTC channel. The match is exact and case-sensitive.
             Telephony sessions have no RTC channel and never match.
         - name: status
           in: query
           required: false
           schema:
-            type: string
-            default: RUNNING
-          description: >-
-            The statuses to include, separated by commas, for example `RUNNING,STOPPED`. Valid
-            statuses are `IDLE`, `STARTING`, `RUNNING`, `STOPPING`, `STOPPED`, and `FAILED`.
+            type: array
+            items:
+              $ref: "#/components/schemas/SessionStatus"
+            default:
+              - running
+          description: The statuses to include, separated by commas, for example `running,stopped`. Valid
+            statuses are `idle`, `starting`, `running`, `stopping`, `stopped`, and `failed`.
+          style: form
+          explode: false
         - name: started_after
           in: query
           required: false
           schema:
             type: integer
             minimum: 0
-          description: >-
-            Return only sessions that started after this time, as a Unix timestamp in seconds.
+          description: Return only sessions that started after this time, as a Unix timestamp in seconds.
             Defaults to two hours before the request.
         - name: started_before
           in: query
@@ -552,8 +573,7 @@ paths:
           schema:
             type: integer
             minimum: 0
-          description: >-
-            Return only sessions that started before this time, as a Unix timestamp in seconds.
+          description: Return only sessions that started before this time, as a Unix timestamp in seconds.
             Defaults to the time of the request.
         - name: limit
           in: query
@@ -561,7 +581,8 @@ paths:
           schema:
             type: integer
             minimum: 1
-            default: 20
+            default: 50
+            maximum: 200
           description: The maximum number of sessions to return on each page.
         - $ref: "#/components/parameters/Cursor"
       responses:
@@ -579,8 +600,9 @@ paths:
                   count: 1
                   list:
                     - agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                      status: running
+                      create_ts: 1735035892
                       start_ts: 1735035893
-                      status: RUNNING
                 has_more: true
                 next_cursor: a42aj97dh44ve73km82yr34rr67pk75e
         "401":
@@ -646,19 +668,6 @@ paths:
                 subscribe_uids:
                   - "1001"
       responses:
-        "200":
-          description: The session was created.
-          headers:
-            Agora-Request-Id:
-              $ref: "#/components/headers/Agora-Request-Id"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SessionStarted"
-              example:
-                agent_session_id: a42al97tw77hv93ja98dm74fk56lw97x
-                create_ts: 1737111452
-                status: RUNNING
         "400":
           $ref: "#/components/responses/BadRequest"
           description: >-
@@ -695,6 +704,24 @@ paths:
             still start. Retrieve or list sessions before you retry.
         default:
           $ref: "#/components/responses/Error"
+        "201":
+          description: The session was created. The response body contains the session.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+              example:
+                agent_session_id: a42al97tw77hv93ja98dm74fk56lw97x
+                create_ts: 1737111452
+                status: running
+                agent_name: ""
+                agent_id: null
+                start_ts: 1737111452
+                stop_ts: null
+                failure: null
   /v1/projects/{appid}/sessions/{agent_session_id}:
     get:
       tags:
@@ -726,19 +753,23 @@ paths:
                   value:
                     agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
                     agent_name: Customer Support Agent
-                    status: RUNNING
-                    start_ts: 1735035893
+                    status: running
+                    start_ts: 1737111453
                     stop_ts: null
-                    message: null
+                    agent_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                    create_ts: 1737111452
+                    failure: null
                 ended:
                   summary: Ended session
                   value:
                     agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
                     agent_name: Customer Support Agent
-                    status: STOPPED
+                    status: stopped
                     start_ts: 1735035893
                     stop_ts: 1735036193
-                    message: null
+                    agent_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                    create_ts: 1735035892
+                    failure: null
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -795,11 +826,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionUpdated"
+                $ref: "#/components/schemas/Session"
               example:
                 agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
                 create_ts: 1737111452
-                status: RUNNING
+                status: running
+                agent_name: Customer Support Agent
+                agent_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                start_ts: null
+                stop_ts: null
+                failure: null
         "400":
           $ref: "#/components/responses/BadRequest"
           description: >-
@@ -816,61 +852,6 @@ paths:
           description: >-
             `TaskNotRunning`: The session has ended or isn't running yet. `TaskConflict`: Another
             operation on the session is in progress.
-        default:
-          $ref: "#/components/responses/Error"
-  /v1/projects/{appid}/sessions/{agent_session_id}:stop:
-    post:
-      tags:
-        - Sessions
-      summary: Stop a session
-      description: Stops a running session.
-      operationId: stop-session
-      x-docs-sections:
-        - position: after-description
-          markdown: >-
-            Use this endpoint to end a session as soon as its task is complete. Send the request
-            without a body. The stop happens asynchronously. [Retrieve the
-            session](/en/api-reference/api-ref/conversational-ai/platform/retrieve-session) to confirm
-            that its status is `stopped`.
-      parameters:
-        - $ref: "#/components/parameters/AppId"
-        - $ref: "#/components/parameters/AgentSessionId"
-      responses:
-        "200":
-          description: The stop request was accepted. The response body contains the session.
-          headers:
-            Agora-Request-Id:
-              $ref: "#/components/headers/Agora-Request-Id"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SessionStopResponse"
-              example:
-                agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
-                agent_name: Customer Support Agent
-                agent_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
-                status: stopping
-                create_ts: 1737111452
-                start_ts: 1737111453
-                stop_ts: null
-                failure: null
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-          description: >-
-            `TaskNotFound`: No session has this `agent_session_id`, or the session has already ended
-            or failed to start and is no longer tracked.
-        "409":
-          $ref: "#/components/responses/Conflict"
-          description: >-
-            `TaskConflict`: The session is already stopping. `TaskNotRunning`: The session has
-            already ended.
-        "504":
-          $ref: "#/components/responses/Error"
-          description: >-
-            `TaskOperationTimeout`: Stopping didn't finish in time. Retrieve the session to check
-            its status.
         default:
           $ref: "#/components/responses/Error"
   /v1/projects/{appid}/secrets:
@@ -894,6 +875,16 @@ paths:
             key](/en/api-reference/api-ref/conversational-ai/platform/set-secret-key).
       parameters:
         - $ref: "#/components/parameters/AppId"
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+          description: "A unique key for this request. If you retry with the same key, Agora returns the
+            original secret set with the header `Idempotent-Replayed: true` instead of creating another
+            one."
       requestBody:
         required: true
         content:
@@ -1337,12 +1328,12 @@ paths:
                   username: acme
                   password: <your_sip_password>
               inbound:
-                agent: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                 call_policy:
-                  max_call_duration_seconds: 1800
                   max_silence_duration_ms: 60000
                   end_call:
                     on_user_request: true
+                  max_call_duration_ms: 1800000
+                agent_id: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
       responses:
         "201":
           description: The number was created. The response body contains the saved number.
@@ -1365,25 +1356,23 @@ paths:
                   port: 5061
                   transport: tls
                 inbound:
-                  agent: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                   call_policy:
-                    max_call_duration_seconds: 1800
                     max_silence_duration_ms: 60000
                     end_call:
                       on_user_request: true
+                    max_call_duration_ms: 1800000
+                  agent_id: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                 create_ts: 1787223852
         "400":
           $ref: "#/components/responses/BadRequest"
-          description: >-
-            The request is invalid. For example, `InvalidFieldValue` when the phone number isn't
-            valid, `MissingRequiredField` when `inbound.agent` is set without
-            `inbound.call_policy`, or `NotImplemented` when the SIP password is a `$secrets`
-            reference.
+          description: The request is invalid. For example, `InvalidFieldValue` when the phone number isn't
+            valid, `MissingRequiredField` when `inbound.agent_id` is set without `inbound.call_policy`, or
+            `NotImplemented` when the SIP password is a `$secrets` reference.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-          description: "`AgentNotFound`: The agent in `inbound.agent` doesn't exist."
+          description: "`AgentNotFound`: The agent in `inbound.agent_id` doesn't exist."
         "409":
           $ref: "#/components/responses/Conflict"
           description: >-
@@ -1406,7 +1395,7 @@ paths:
           schema:
             type: integer
             minimum: 1
-            maximum: 100
+            maximum: 200
             default: 50
           description: The maximum number of phone numbers to return on each page.
         - $ref: "#/components/parameters/Cursor"
@@ -1435,12 +1424,12 @@ paths:
                         port: 5061
                         transport: tls
                       inbound:
-                        agent: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                         call_policy:
-                          max_call_duration_seconds: 1800
                           max_silence_duration_ms: 60000
                           end_call:
                             on_user_request: true
+                          max_call_duration_ms: 1800000
+                        agent_id: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                       create_ts: 1787223852
                 has_more: false
                 next_cursor: null
@@ -1482,12 +1471,12 @@ paths:
                   port: 5061
                   transport: tls
                 inbound:
-                  agent: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                   call_policy:
-                    max_call_duration_seconds: 1800
                     max_silence_duration_ms: 60000
                     end_call:
                       on_user_request: true
+                    max_call_duration_ms: 1800000
+                  agent_id: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                 create_ts: 1787223852
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -1521,9 +1510,9 @@ paths:
               $ref: "#/components/schemas/NumberUpdate"
             example:
               inbound:
-                agent: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
                 call_policy:
-                  max_call_duration_seconds: 1800
+                  max_call_duration_ms: 1800000
+                agent_id: 3f6c2a9e-8d1b-4e7a-9c55-0b2f7d1e4a10
       responses:
         "200":
           description: The number was updated. The response body contains the full number.
@@ -1538,18 +1527,15 @@ paths:
                 $ref: "#/components/schemas/Number"
         "400":
           $ref: "#/components/responses/BadRequest"
-          description: >-
-            The request is invalid. For example, `MissingRequiredField` when the `If-Match` header
-            is missing or `inbound.agent` is set without `inbound.call_policy`, or `NotImplemented`
-            when the SIP password is a `$secrets` reference or `number` is a different phone
-            number.
+          description: The request is invalid. For example, `MissingRequiredField` when the `If-Match` header
+            is missing or `inbound.agent_id` is set without `inbound.call_policy`, or `NotImplemented` when
+            the SIP password is a `$secrets` reference or `number` is a different phone number.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-          description: >-
-            `ResourceNotFound`: No number has this ID. `AgentNotFound`: The agent in
-            `inbound.agent` doesn't exist.
+          description: "`ResourceNotFound`: No number has this ID. `AgentNotFound`: The agent in
+            `inbound.agent_id` doesn't exist."
         "409":
           $ref: "#/components/responses/Conflict"
           description: >-
@@ -1754,7 +1740,9 @@ paths:
           schema:
             type: integer
             minimum: 1
-          description: The maximum number of campaigns to return on each page.
+            maximum: 200
+            default: 50
+          description: The maximum number of campaigns to return, from 1 to 200. Defaults to 50.
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Order"
       responses:
@@ -2079,6 +2067,372 @@ paths:
             `CampaignInvalidState`: The campaign has already finished or been canceled.
         default:
           $ref: "#/components/responses/Error"
+  /v1/projects/{appid}/sessions/{agent_session_id}:stop:
+    post:
+      tags:
+        - Sessions
+      summary: Stop a session
+      description: Stops a running session.
+      operationId: stop-session
+      x-docs-sections:
+        - position: after-description
+          markdown: Use this endpoint to end a session as soon as its task is complete. Send the request
+            without a body. The stop happens asynchronously. [Retrieve the
+            session](/en/api-reference/api-ref/conversational-ai/platform/retrieve-session) to confirm
+            that its status is `stopped`.
+      parameters:
+        - $ref: "#/components/parameters/AppId"
+        - $ref: "#/components/parameters/AgentSessionId"
+      responses:
+        "200":
+          description: The stop request was accepted. The response body contains the session.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+              example:
+                agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                agent_name: Customer Support Agent
+                agent_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                status: stopping
+                create_ts: 1737111452
+                start_ts: null
+                stop_ts: null
+                failure: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: "`TaskNotFound`: No session has this `agent_session_id`, or the session has already
+            ended or failed to start and is no longer tracked."
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: "`TaskConflict`: The session is already stopping. `TaskNotRunning`: The session has
+            already ended."
+        "504":
+          $ref: "#/components/responses/Error"
+          description: "`TaskOperationTimeout`: Stopping didn't finish in time. Retrieve the session to check
+            its status."
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/projects/{appid}/sessions/{agent_session_id}:speak:
+    post:
+      tags:
+        - Sessions
+      operationId: speak-session
+      summary: Speak a line
+      description: Speak literal text through the agent voice without calling the LLM.
+      x-docs-sections:
+        - position: after-description
+          markdown: >-
+            Use `if_busy` to control what happens if the agent is already active (`interrupt`,
+            `queue`, or `drop`). Not supported for `realtime` pipelines.
+
+
+            Send this once the session is `running`. A `200` confirms dispatch; retrying after a
+            timeout may repeat the message.
+      parameters:
+        - $ref: "#/components/parameters/AppId"
+        - $ref: "#/components/parameters/AgentSessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpeakActionRequest"
+            examples:
+              say:
+                summary: Speak now
+                value:
+                  text: Your order is ready.
+              queue:
+                summary: Wait for the current turn to finish
+                value:
+                  text: You can collect it until six.
+                  if_busy: queue
+                  interruption: "off"
+      responses:
+        "200":
+          description: The runtime acknowledged dispatch.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionActionReceipt"
+              examples:
+                acknowledged:
+                  summary: Runtime acknowledged the command
+                  value:
+                    agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                    channel: support-4821
+                    start_ts: 1737111452
+        "400":
+          $ref: "#/components/responses/BadRequest"
+          description: Invalid request. Rejected before dispatch.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: Session not found in this project.
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: Session is not running yet or has already ended.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/projects/{appid}/sessions/{agent_session_id}:inject:
+    post:
+      tags:
+        - Sessions
+      operationId: inject-session
+      summary: Inject a user message
+      description: Send a text message to the running conversation and generate a reply.
+      x-docs-sections:
+        - position: after-description
+          markdown: >-
+            Submits one user message to the model and speaks its reply. Use `if_busy` to control
+            handling while the agent is listening, thinking, or speaking (defaults: `interrupt` while
+            listening or thinking, `drop` while speaking).
+
+
+            Send this once the session is `running`. A `200` confirms dispatch; retrying after a
+            timeout may repeat the message.
+      parameters:
+        - $ref: "#/components/parameters/AppId"
+        - $ref: "#/components/parameters/AgentSessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InjectActionRequest"
+            examples:
+              reply:
+                summary: Ask for a reply to a button press
+                value:
+                  messages:
+                    - role: user
+                      content: When can I collect my order?
+                  if_busy: queue
+              merge:
+                summary: Merge a user message into the listening turn
+                value:
+                  messages:
+                    - role: user
+                      content: At the downtown store.
+                  if_busy:
+                    listening: merge
+                    thinking: queue
+                    speaking: queue
+      responses:
+        "200":
+          description: The runtime acknowledged dispatch.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionActionReceipt"
+              examples:
+                acknowledged:
+                  summary: Runtime acknowledged the command
+                  value:
+                    agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                    channel: support-4821
+                    start_ts: 1737111452
+        "400":
+          $ref: "#/components/responses/BadRequest"
+          description: Invalid request. Rejected before dispatch.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: Session not found in this project.
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: Session is not running yet or has already ended.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/projects/{appid}/sessions/{agent_session_id}:interrupt:
+    post:
+      tags:
+        - Sessions
+      operationId: interrupt-session
+      summary: Interrupt the agent
+      description: Stop current speech or response generation without ending the session.
+      x-docs-sections:
+        - position: after-description
+          markdown: Send an empty body or `{}` to immediately stop current speech and generation. Audio
+            playback may take a moment to stop after `200` is returned. Use `:stop` to end the
+            session.
+      parameters:
+        - $ref: "#/components/parameters/AppId"
+        - $ref: "#/components/parameters/AgentSessionId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+            examples:
+              interrupt:
+                summary: Stop the current response
+                value: {}
+      responses:
+        "200":
+          description: The runtime acknowledged dispatch.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionActionReceipt"
+              examples:
+                acknowledged:
+                  summary: Runtime acknowledged the command
+                  value:
+                    agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                    channel: support-4821
+                    start_ts: 1737111452
+        "400":
+          $ref: "#/components/responses/BadRequest"
+          description: Invalid request. Rejected before dispatch.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: Session not found in this project.
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: Session is not running yet or has already ended.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/projects/{appid}/sessions/{agent_session_id}/history:
+    get:
+      tags:
+        - Sessions
+      operationId: get-session-history
+      summary: Read conversation history
+      description: >-
+        Read user and assistant messages for a session. Each request reads the runtime directly
+        while the session is running. Retention `none` disables this read. Future releases may also
+        return retained history for completed sessions; use `GET /sessions/{agent_session_id}` to
+        check liveness.
+      x-docs-sections:
+        - position: after-description
+          markdown: >-
+            Use the `agent_session_id` returned when the session started. Replace the previous view
+            on each refresh rather than appending successive reads; the runtime may merge entries
+            and omit older turns.
+
+
+            `start_ts` is in Unix seconds, matching other Platform `*_ts` fields. Speech timing
+            fields (`speech_started_ms`, `speech_ended_ms`, `audio_processing_delay_ms`) use Unix
+            milliseconds or elapsed milliseconds and are included only when measured by the
+            runtime. Sessions started with `data_policy.retention` set to `none` return `403` with
+            reason `HistoryDisabled`.
+      parameters:
+        - $ref: "#/components/parameters/AppId"
+        - $ref: "#/components/parameters/AgentSessionId"
+      responses:
+        "200":
+          description: >-
+            Conversation messages for the session, including an empty `items` array before the
+            first committed message.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+            Cache-Control:
+              $ref: "#/components/headers/Cache-Control"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionHistory"
+              examples:
+                active:
+                  summary: Running session conversation
+                  value:
+                    agent_session_id: a42ac95tp25py49fc37hp94vm67ht52h
+                    status: running
+                    start_ts: 1737111452
+                    items:
+                      - role: user
+                        content: Is my order ready?
+                        turn_id: 1
+                        speech_started_ms: 1737111454100
+                        speech_ended_ms: 1737111455500
+                        audio_processing_delay_ms: 38
+                      - role: assistant
+                        content: Let me check.
+                        turn_id: 1
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: This session does not allow history retrieval.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                HistoryDisabled:
+                  summary: HistoryDisabled
+                  value:
+                    reason: HistoryDisabled
+                    detail: This session does not allow history retrieval.
+        "404":
+          description: >-
+            No accessible session remains in this project. An erased session can also return 404.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                TaskNotFound:
+                  summary: TaskNotFound
+                  value:
+                    reason: TaskNotFound
+                    detail: >-
+                      No accessible session remains in this project. An erased session can also
+                      return 404.
+        "409":
+          description: >-
+            `TaskNotRunning`: Live conversation history is currently available only while the
+            session is running.
+          headers:
+            Agora-Request-Id:
+              $ref: "#/components/headers/Agora-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                TaskNotRunning:
+                  summary: TaskNotRunning
+                  value:
+                    reason: TaskNotRunning
+                    detail: This view is available only while the session is running.
+        default:
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     basicAuth:
@@ -2122,6 +2476,9 @@ components:
       required: true
       schema:
         type: string
+        minLength: 1
+        maxLength: 64
+        pattern: ^[A-Za-z0-9_-]+$
       description: The name of the secret set.
     SecretKeyName:
       name: key
@@ -2129,6 +2486,9 @@ components:
       required: true
       schema:
         type: string
+        minLength: 1
+        maxLength: 64
+        pattern: ^[A-Za-z0-9_-]+$
       description: >-
         The name of the key in the secret set. When you add a key, use 1 to 64 characters from
         `A-Z`, `a-z`, `0-9`, and `_`.
@@ -2225,6 +2585,10 @@ components:
       description: >-
         The current version of the resource. Pass this value in the `If-Match` header of your next
         update or delete request for this resource.
+      schema:
+        type: string
+    Cache-Control:
+      description: Response caching directive (`no-store` for sensitive session history responses).
       schema:
         type: string
   responses:
@@ -2353,10 +2717,12 @@ components:
       properties:
         code:
           type: string
-          description: A stable runtime error code, for example `provider_error`.
+          description: A stable runtime error code. Returns `runtime_error` in GA; additional codes may be
+            added in future releases.
         provider:
           type: string
-          description: The model provider that caused the failure, for example `openai`.
+          description: The model provider that caused the failure, when reported by the runtime (omitted
+            when unavailable).
         message:
           type: string
           description: A human-readable explanation.
@@ -2461,14 +2827,70 @@ components:
           type: boolean
           default: false
           description: >-
-            Whether to extract this variable from the transcript after the session ends. The
-            Preview API doesn't return the extracted values. When `true`, `description` is required. An agent can have up to 50 extract variables.
+            Whether to extract this variable from the transcript after the session ends. This API
+            doesn't return the extracted values. When `true`, `description` is required. An agent can have up to 50 extract variables.
         description:
           type: string
           maxLength: 2000
           description: >-
             What the variable means. Required when `extract` is `true`, where it serves as the
             extraction instruction.
+    VariableDefinitionUpdate:
+      type: object
+      description: >-
+        Partial merge-patch update for a variable definition. Omit fields to keep their saved
+        values, or set nullable fields such as `options` or `description` to `null` to remove them.
+      properties:
+        type:
+          oneOf:
+            - type: string
+              enum:
+                - str
+                - int
+                - float
+                - bool
+                - date
+                - datetime
+            - type: "null"
+          description: >-
+            The data type of the variable value. Pass `date` and `datetime` values as ISO 8601
+            strings, for example `"2026-09-30"` and `"2026-09-30T14:00:00Z"`.
+        required:
+          type:
+            - boolean
+            - "null"
+          description: >-
+            Whether a value is required in `values` when you start a session, or in each campaign
+            contact.
+        options:
+          oneOf:
+            - type: array
+              minItems: 1
+              maxItems: 100
+              uniqueItems: true
+              items:
+                type:
+                  - string
+                  - number
+                  - boolean
+            - type: "null"
+          description: >-
+            The allowed values, 1 to 100 unique items of the declared `type`. Set to `null` to
+            remove the allowed-values list.
+        extract:
+          type:
+            - boolean
+            - "null"
+          description: >-
+            Whether to extract this variable from the transcript after the session ends.
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: >-
+            What the variable means. Set to `null` to remove the description (only when `extract`
+            is `false`).
     Variables:
       type: object
       propertyNames:
@@ -2501,10 +2923,6 @@ components:
         Short phrases the agent says while it waits for the LLM to respond, such as when it waits
         for a tool call.
       properties:
-        enabled:
-          type: boolean
-          default: false
-          description: Whether to play filler words.
         trigger:
           type: object
           required:
@@ -2527,6 +2945,10 @@ components:
                 for example `1500`.
         content:
           $ref: "#/components/schemas/FillerWordsContent"
+        enabled:
+          type: boolean
+          default: false
+          description: Whether to play filler words.
     FillerWordsContent:
       description: Where the filler words come from. Pass the fields of one source only.
       oneOf:
@@ -2555,9 +2977,8 @@ components:
           items:
             type: string
             minLength: 1
-          description: >-
-            Provide 1 to 100 non-empty phrases. Limit each phrase to 20 words or, for
-            scripts without word spaces such as CJK, 20 characters.
+          description: The filler phrases, 1 to 100 non-empty strings. Each phrase may contain at most 20
+            words (space-delimited scripts) or 20 characters (non-space-delimited scripts such as CJK).
         selection_rule:
           type: string
           enum:
@@ -2660,6 +3081,7 @@ components:
         header name that looks like a credential, such as `X-Api-Key`, must use a reference.
         Transport, identity, and provider authentication headers are reserved. Set provider
         authentication in `credential`.
+      maxProperties: 32
     AsrConfig:
       type: object
       description: The automatic speech recognition (ASR) stage, which transcribes the user's speech.
@@ -2677,8 +3099,10 @@ components:
           description: The language of the user's speech, for example `en-US`.
         url:
           type: string
-          description: >-
-            A custom provider endpoint. Don't also put the endpoint in `params`.
+          description: A custom provider endpoint, such as one you host yourself. It needs `byok` credentials
+            and must use the provider's protocol over `https://` or `wss://` on port 443, with a host that
+            resolves to a public address. With `managed` credentials, only Agora's own endpoint for the
+            provider is accepted, so leave it out. Don't also put the endpoint in `params`.
         params:
           type: object
           additionalProperties: true
@@ -2704,8 +3128,10 @@ components:
           description: The provider model.
         url:
           type: string
-          description: >-
-            A custom provider endpoint. Don't also put the endpoint in `params`. For Google Gemini
+          description: A custom provider endpoint, such as one you host yourself. It needs `byok` credentials
+            and must use the provider's protocol over `https://` or `wss://` on port 443, with a host that
+            resolves to a public address. With `managed` credentials, only Agora's own endpoint for the
+            provider is accepted, so leave it out. Don't also put the endpoint in `params`. For Google Gemini
             in an ephemeral session, the URL can include your API key as `key=<your_api_key>`, with
             `credential.fields` left out. A saved agent's `url` can't contain a key.
         headers:
@@ -2720,12 +3146,23 @@ components:
           type: array
           items:
             type: string
+            enum:
+              - text
+              - image
+              - audio
           description: The input types sent to the model, for example `["text"]`.
+          minItems: 1
+          maxItems: 3
         output_modalities:
           type: array
           items:
             type: string
+            enum:
+              - text
+              - audio
           description: The output types requested from the model, for example `["text"]`.
+          minItems: 1
+          maxItems: 2
         max_history:
           type: integer
           minimum: 1
@@ -2774,6 +3211,8 @@ components:
             The tool name shown to the model. It starts with a letter and contains only letters and
             digits, up to 64 characters. It can't start with `mcp`, can't be `ragsearch_tool`, and
             can't match an MCP, built-in, or model-native tool.
+          minLength: 1
+          pattern: ^[A-Za-z][A-Za-z0-9]{0,63}$
         description:
           type: string
           minLength: 1
@@ -2782,7 +3221,8 @@ components:
         parameters:
           type: object
           additionalProperties: true
-          description: A JSON Schema that describes the tool's arguments.
+          description: "A JSON Schema with `\"type\": \"object\"` at the root that describes the tool's
+            arguments. Serialized JSON cannot exceed 64 KiB."
         execution:
           type: object
           required:
@@ -2825,7 +3265,7 @@ components:
             body:
               type: object
               additionalProperties: true
-              description: Additional fields to include in the request body.
+              description: Additional fields to include in the request body. Not allowed when `method` is `GET`.
             timeout_ms:
               type: integer
               minimum: 1000
@@ -2844,6 +3284,7 @@ components:
           minLength: 1
           maxLength: 48
           description: A name for the MCP server, 1 to 48 letters and digits.
+          pattern: ^[A-Za-z0-9]{1,48}$
         endpoint:
           type: string
           minLength: 1
@@ -2896,8 +3337,10 @@ components:
           description: The TTS model the agent uses. Returned in responses only.
         url:
           type: string
-          description: >-
-            A custom provider endpoint. Don't also put the endpoint in `params`.
+          description: A custom provider endpoint, such as one you host yourself. It needs `byok` credentials
+            and must use the provider's protocol over `https://` or `wss://` on port 443, with a host that
+            resolves to a public address. With `managed` credentials, only Agora's own endpoint for the
+            provider is accepted, so leave it out. Don't also put the endpoint in `params`.
         headers:
           $ref: "#/components/schemas/StageHeaders"
         params:
@@ -2953,9 +3396,9 @@ components:
           additionalProperties: true
           description: Provider-specific settings, passed to the provider as they are.
     StartOfSpeech:
-      description: >-
-        How the agent detects that the user starts speaking. Pass the fields of one detection type
-        only. If you omit it, the agent uses `semantic` detection with its defaults.
+      description: "How the agent detects that the user starts speaking: `semantic`, `vad`, or `manual`.
+        Pass the fields of one detection type only. If you omit it, the agent uses `semantic` detection
+        with its defaults."
       oneOf:
         - $ref: "#/components/schemas/SemanticStartOfSpeech"
         - $ref: "#/components/schemas/VadStartOfSpeech"
@@ -2986,9 +3429,10 @@ components:
         speaking_interrupt_duration_ms:
           type: integer
           default: 160
-          description: >-
-            How long in milliseconds the user must speak to interrupt the agent while it's
-            speaking.
+          description: How long in milliseconds the user must speak to interrupt the agent while it's
+            speaking, from 120 to 1,200.
+          minimum: 120
+          maximum: 1200
         prefix_padding_ms:
           type: integer
           minimum: 0
@@ -3038,14 +3482,13 @@ components:
         type:
           type: string
           const: manual
-          description: >-
-            `manual`: Your client signals when the user starts speaking. Send the signal over RTM
-            using the client toolkit. The platform enables RTM automatically for every session.
+          description: "`manual`: Your client signals when the user starts speaking. Send the signal over RTM,
+            the same way as with the Conversational AI Engine v2 API, for example with the client toolkit. The
+            platform turns on RTM for every session, so no other field is needed."
     EndOfSpeech:
-      description: >-
-        How the agent detects that the user has finished speaking. Pass the fields of one
-        detection type only. If you omit it, the agent uses `semantic` detection with its
-        defaults.
+      description: "How the agent detects that the user has finished speaking: `semantic`, `vad`, or
+        `manual`. Pass the fields of one detection type only. If you omit it, the agent uses `semantic`
+        detection with its defaults."
       oneOf:
         - $ref: "#/components/schemas/SemanticEndOfSpeech"
         - $ref: "#/components/schemas/VadEndOfSpeech"
@@ -3066,13 +3509,17 @@ components:
           type: string
           const: semantic
           default: semantic
-          description: "`semantic`: Considers whether the utterance sounds complete. If you omit `type`, the agent uses `semantic`."
+          description: "`semantic`: Considers whether the utterance sounds complete. If you omit `type`, the
+            agent uses `semantic`. Semantic end-of-speech detection supports the ASR languages `en-US`,
+            `en-IN`, `zh-CN`, `zh-HK`, and `zh-TW`. For any other language, including `en`, the agent uses VAD
+            instead."
         silence_duration_ms:
           type: integer
           minimum: 120
           maximum: 2000
-          default: 320
-          description: The silence in milliseconds that ends the turn.
+          description: The silence in milliseconds that ends the turn, from 120 to 2,000. If you omit it when
+            you create an agent or start an ephemeral session, it's 240 when the ASR `language` is `en-US`,
+            and 320 otherwise.
         max_wait_ms:
           oneOf:
             - type: integer
@@ -3086,7 +3533,7 @@ components:
             to `-1` to wait without a timeout.
         pause_state_enabled:
           type: boolean
-          default: true
+          default: false
           description: >-
             Whether the agent detects a pause within an utterance, such as "hold on", and waits for
             more input.
@@ -3115,9 +3562,9 @@ components:
         type:
           type: string
           const: manual
-          description: >-
-            `manual`: Your client signals when the user stops speaking. Send the signal over RTM
-            using the client toolkit. The platform enables RTM automatically for every session.
+          description: "`manual`: Your client signals when the user stops speaking. Send the signal over RTM,
+            the same way as with the Conversational AI Engine v2 API, for example with the client toolkit. The
+            platform turns on RTM for every session, so no other field is needed."
     Interruption:
       description: >-
         How the user can interrupt the agent while it speaks or thinks. Pass the fields of one
@@ -3190,12 +3637,12 @@ components:
       properties:
         speech_threshold:
           type: number
-          minimum: 0
-          maximum: 1
           default: 0.5
           description: >-
             The speech detection threshold. Lower values detect speech more easily. Higher values
             ignore weak speech.
+          exclusiveMinimum: 0
+          exclusiveMaximum: 1
         start_of_speech:
           $ref: "#/components/schemas/StartOfSpeech"
         end_of_speech:
@@ -3237,31 +3684,16 @@ components:
           type: string
           description: The text to speak, or the instruction for the LLM, depending on `action`.
     Pipeline:
-      type: object
-      required:
-        - mode
-        - llm
-        - tts
-      description: >-
-        The models that power the agent: separate ASR, LLM, and TTS stages. When you pass a
-        pipeline, `llm` and `tts` are required.
-      properties:
-        mode:
-          type: string
-          const: cascaded
-          description: "`cascaded`: Separate ASR, LLM, and TTS stages."
-        asr:
-          $ref: "#/components/schemas/AsrConfig"
-        llm:
-          $ref: "#/components/schemas/LlmConfig"
-        tts:
-          $ref: "#/components/schemas/TtsConfig"
-        turn_detection:
-          $ref: "#/components/schemas/TurnDetection"
-        silence_config:
-          $ref: "#/components/schemas/SilenceConfig"
-        avatar:
-          $ref: "#/components/schemas/AvatarConfig"
+      description: "The models that power the agent: a `cascaded` pipeline with separate ASR, LLM, and TTS
+        stages, or a `realtime` speech-to-speech pipeline."
+      oneOf:
+        - $ref: "#/components/schemas/CascadedPipeline"
+        - $ref: "#/components/schemas/RealtimePipeline"
+      discriminator:
+        propertyName: mode
+        mapping:
+          cascaded: "#/components/schemas/CascadedPipeline"
+          realtime: "#/components/schemas/RealtimePipeline"
     AgentName:
       type: string
       minLength: 1
@@ -3323,23 +3755,32 @@ components:
         agent_name:
           $ref: "#/components/schemas/AgentName"
         instructions:
-          $ref: "#/components/schemas/Instructions"
+          oneOf:
+            - $ref: "#/components/schemas/Instructions"
+            - type: "null"
         messages:
-          $ref: "#/components/schemas/Messages"
+          oneOf:
+            - $ref: "#/components/schemas/Messages"
+            - type: "null"
         variables:
-          type: object
+          type:
+            - object
+            - "null"
           propertyNames:
             pattern: ^[a-z][a-z0-9_]{0,63}$
           additionalProperties:
             oneOf:
-              - $ref: "#/components/schemas/VariableDefinition"
+              - $ref: "#/components/schemas/VariableDefinitionUpdate"
               - type: "null"
           description: >-
             Changes to the variables, keyed by variable name. Each definition you pass merges into
             the saved definition field by field, so set a field such as `options` to `null` to
-            remove it. Set a variable to `null` to remove the variable.
+            remove it. Set a variable to `null` to remove the variable, or set `variables` to
+            `null` to clear all variables.
         greeting:
-          type: object
+          type:
+            - object
+            - "null"
           additionalProperties: true
           description: >-
             Changes to the greeting. Pass any of the `greeting` fields of [Create an
@@ -3349,15 +3790,23 @@ components:
           type: object
           additionalProperties: true
           description: >-
-            Changes to the pipeline. Pass any of the `pipeline` fields of [Create an
+            Changes to the active pipeline. Pass any of the `pipeline` fields of [Create an
             agent](/en/api-reference/api-ref/conversational-ai/platform/create-agent). Nested objects
-            merge field by field.
+            merge field by field. Omit `pipeline` to keep it unchanged; `null` is not allowed. Omit
+            `mode` to edit the active pipeline in place, or set `mode` (`cascaded` or `realtime`) to
+            switch modes (switching requires the target mode's required stages). When you change
+            `turn_detection.end_of_speech.type` to `vad`, the semantic-only fields `max_wait_ms` and
+            `pause_state_enabled` are cleared for you; when you change a realtime
+            `turn_detection.type`, the previous variant's fields are cleared.
         filler_words:
-          type: object
+          type:
+            - object
+            - "null"
           additionalProperties: true
           description: >-
             Changes to the filler words. Pass any of the `filler_words` fields of [Create an
-            agent](/en/api-reference/api-ref/conversational-ai/platform/create-agent).
+            agent](/en/api-reference/api-ref/conversational-ai/platform/create-agent). Set it to
+            `null` to remove filler words.
     Agent:
       type: object
       required:
@@ -3492,24 +3941,38 @@ components:
       properties:
         max_ring_duration_ms:
           type: integer
-          minimum: 1
+          minimum: 3000
           description: >-
             The maximum time in milliseconds from starting the dial until the call is answered. If
             the call isn't answered in time, the dial attempt ends.
-        max_call_duration_seconds:
-          type: integer
-          minimum: 1
-          description: >-
-            The maximum length of the call in seconds, measured from when it's answered. The
-            session's `lifecycle` limits can end the call earlier.
+          maximum: 120000
         max_silence_duration_ms:
           type: integer
-          minimum: 1
+          minimum: 5000
           description: >-
             Hang up when nobody on the call has spoken for this many milliseconds. This is separate
             from `pipeline.silence_config`, which only prompts the user.
+          maximum: 259200000
         end_call:
           $ref: "#/components/schemas/EndCallPolicy"
+        max_call_duration_ms:
+          type: integer
+          minimum: 1000
+          maximum: 259200000
+          description: The maximum length of the call in milliseconds, measured from when it is answered, up
+            to 72 hours (`259200000` ms). Enforced at whole-second resolution (truncated toward zero; for example,
+            `1500` ms is enforced as `1000` ms).
+        transfer_enabled:
+          type: boolean
+          default: false
+          description: Whether the agent can transfer the call. Only the first rule in `transfer` is used. It
+            needs a cascaded agent.
+        transfer:
+          type: array
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/TransferRule"
+          description: Transfer rules. Only the first rule is used.
     CampaignCallPolicy:
       type: object
       description: >-
@@ -3517,27 +3980,40 @@ components:
       properties:
         max_ring_duration_ms:
           type: integer
-          minimum: 1
-          maximum: 259200000
+          minimum: 3000
+          maximum: 120000
           description: >-
             The maximum time in milliseconds from starting the dial until the call is answered. If
             the call isn't answered in time, the dial attempt ends.
-        max_call_duration_seconds:
-          type: integer
-          minimum: 1
-          maximum: 259200
-          description: >-
-            The maximum length of the call in seconds, measured from when it's answered. The
-            session's `lifecycle` limits can end the call earlier.
         max_silence_duration_ms:
           type: integer
-          minimum: 30000
+          minimum: 5000
           maximum: 259200000
           description: >-
             Hang up when nobody on the call has spoken for this many milliseconds. This is separate
             from `pipeline.silence_config`, which only prompts the user.
         end_call:
           $ref: "#/components/schemas/EndCallPolicy"
+          description: The conditions under which the agent ends each call. Responses always include all three
+            conditions; a condition you didn't set is `false`.
+        max_call_duration_ms:
+          type: integer
+          minimum: 1000
+          maximum: 259200000
+          description: The maximum length of the call in milliseconds, measured from when it is answered, up
+            to 72 hours (`259200000` ms). Enforced at whole-second resolution (truncated toward zero; for example,
+            `1500` ms is enforced as `1000` ms).
+        transfer_enabled:
+          type: boolean
+          default: false
+          description: Whether the agent can transfer the call. Only the first rule in `transfer` is used. It
+            needs a cascaded agent.
+        transfer:
+          type: array
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/TransferRule"
+          description: Transfer rules. Only the first rule is used.
     RtcTransport:
       type: object
       title: RTC
@@ -3554,14 +4030,14 @@ components:
         channel:
           type: string
           minLength: 1
-          maxLength: 256
-          description: The name of the RTC channel to join, 1 to 256 characters.
+          maxLength: 64
+          description: The name of the RTC channel to join, 1 to 64 UTF-8 bytes.
         token:
           type: string
           writeOnly: true
-          description: >-
-            The RTC token the agent uses to join the channel. Required when the project has an App
-            Certificate enabled. To renew it, [update the
+          description: The RTC token the agent uses to join the channel. If you omit it, Agora generates a
+            token signed for your project that lasts for the session. If you pass a token, it's used as is,
+            and you must also pass a nonzero `uid` that the token was issued for. To renew it, [update the
             session](/en/api-reference/api-ref/conversational-ai/platform/update-session).
         uid:
           oneOf:
@@ -3572,12 +4048,11 @@ components:
             - type: integer
               title: Integer
               minimum: 0
-              maximum: 4294967295
+              maximum: 2147483647
           default: "0"
-          description: >-
-            The user ID the agent uses in the channel. Pass a string of up to 255 characters, such
-            as `"1002"` or `"agent-bot"`, or an integer from 0 to 4294967295, such as `1002`. Omit
-            it, or pass `0`, to let Agora assign a user ID that differs from `subscribe_uids`.
+          description: The user ID the agent uses in the channel. Pass a string of up to 255 characters, such
+            as `"1002"` or `"agent-bot"`, or an integer from 0 to 2147483647, such as `1002`. Omit it, or pass
+            `0`, to let Agora assign a user ID that differs from `subscribe_uids`.
         subscribe_uids:
           type: array
           minItems: 1
@@ -3591,7 +4066,7 @@ components:
               - type: integer
                 title: Integer
                 minimum: 1
-                maximum: 4294967295
+                maximum: 2147483647
           description: >-
             The user ID of the participant the agent talks to, as a string or an integer. Pass
             exactly one user ID.
@@ -3653,7 +4128,7 @@ components:
         idle_timeout_ms:
           type: integer
           minimum: 0
-          maximum: 3600000
+          maximum: 259200000
           default: 30000
           description: >-
             How long in milliseconds the session continues with no participant present: after the
@@ -3663,11 +4138,13 @@ components:
         max_duration_ms:
           type: integer
           minimum: 1000
-          maximum: 3600000
+          maximum: 259200000
           default: 300000
           description: >-
             The maximum length of the session in milliseconds, measured from `start_ts`. Defaults to
-            5 minutes. The maximum is 1 hour.
+            5 minutes. The maximum is 72 hours (`259200000` ms). Server-generated RTC tokens expire
+            after 24 hours; for longer RTC sessions, renew `transport.token` with Update a session
+            before expiry.
         graceful_stop:
           type: object
           description: >-
@@ -3691,7 +4168,7 @@ components:
         idle_timeout_ms:
           type: integer
           minimum: 0
-          maximum: 3600000
+          maximum: 259200000
           default: 30000
           description: >-
             How long in milliseconds the session continues with no participant present: after the
@@ -3701,11 +4178,11 @@ components:
         max_duration_ms:
           type: integer
           minimum: 1000
-          maximum: 3600000
+          maximum: 259200000
           default: 300000
           description: >-
             The maximum length of each session in milliseconds, measured from `start_ts`. Defaults to
-            5 minutes. The maximum is 1 hour.
+            5 minutes. The maximum is 72 hours (`259200000` ms).
         graceful_stop:
           type: object
           description: >-
@@ -3755,9 +4232,12 @@ components:
       type: object
       additionalProperties:
         type: string
-      description: >-
-        Key-value labels for this session, such as a team or customer ID. They're included in the
-        `payload` of [notification events](/en/ai/reference/event-types).
+      description: "Key-value labels for this session, such as a team or customer ID. They're echoed in
+        session creation responses (`POST /sessions` and `POST /sessions/ephemeral`) and included in the
+        `payload` of [notification events](/en/ai/reference/event-types), and omitted on `GET`, `PATCH`,
+        and `:stop`. Label names that start with `v3_studio_`, and the name `_direction`, are reserved:
+        values you pass for them are discarded, and Agora sets its own. Other names are kept as you pass
+        them."
     SessionStart:
       type: object
       required:
@@ -3796,43 +4276,6 @@ components:
           $ref: "#/components/schemas/SessionDataPolicy"
         labels:
           $ref: "#/components/schemas/SessionLabels"
-    SessionStarted:
-      type: object
-      required:
-        - agent_session_id
-        - create_ts
-        - status
-      properties:
-        agent_session_id:
-          type: string
-          pattern: ^[a-z0-9]{32}$
-          description: The ID of the session.
-        create_ts:
-          type: integer
-          description: The time the session was created, as a Unix timestamp in seconds.
-        status:
-          type: string
-          enum:
-            - STARTING
-            - RUNNING
-          description: >-
-            The status of the session when it starts. For a phone call, `RUNNING` doesn't mean the
-            call was answered.
-    SessionUpdated:
-      type: object
-      required:
-        - agent_session_id
-        - create_ts
-        - status
-      properties:
-        agent_session_id:
-          type: string
-          description: The ID of the session.
-        create_ts:
-          type: integer
-          description: The time the session was created, as a Unix timestamp in seconds.
-        status:
-          $ref: "#/components/schemas/SessionStatus"
     SessionUpdate:
       type: object
       properties:
@@ -3865,7 +4308,8 @@ components:
                     `system` message in this list.
                 pipeline:
                   type: object
-                  description: Runtime model parameters.
+                  description: Runtime model parameters. Pass `llm` for a cascaded session or `mllm` for a realtime
+                    session, not both.
                   properties:
                     llm:
                       type: object
@@ -3876,7 +4320,37 @@ components:
                           description: >-
                             Provider-specific LLM parameters. They replace the current `params`
                             object as a whole, so include every parameter that must stay.
-    SessionStopResponse:
+                    mllm:
+                      type: object
+                      description: Realtime model changes. Whether a live change takes effect depends on the provider. The
+                        model, credentials, endpoint, Vertex AI project and location, and translation settings are fixed
+                        when the session starts.
+                      properties:
+                        messages:
+                          $ref: "#/components/schemas/Messages"
+                          description: Messages that replace the running model's messages.
+                        params:
+                          $ref: "#/components/schemas/SessionMllmParams"
+                          description: Parameters that replace the running model's `params` as a whole.
+    SessionStatus:
+      type: string
+      enum:
+        - idle
+        - starting
+        - running
+        - stopping
+        - stopped
+        - failed
+      description: |-
+        The status of the session:
+
+        - `idle`: The session is idle.
+        - `starting`: The session is starting.
+        - `running`: The session is running.
+        - `stopping`: The session is stopping.
+        - `stopped`: The session has ended.
+        - `failed`: The session failed. Details are in `failure`.
+    Session:
       type: object
       properties:
         agent_session_id:
@@ -3884,16 +4358,17 @@ components:
           description: The ID of the session.
         agent_name:
           type: string
-          description: The name of the saved agent that the session runs. It's an empty string for an ephemeral session.
+          description: The name of the saved agent that the session runs. It's an empty string for an
+            ephemeral session.
         status:
-          type: string
-          enum: [idle, starting, running, stopping, stopped, failed]
+          $ref: "#/components/schemas/SessionStatus"
         start_ts:
           type:
             - integer
             - "null"
           description: The time the agent joined the channel or the call was answered, as a Unix timestamp in
-            seconds. `null` until active.
+            seconds. `null` until active (and `null` in `PATCH`, `:stop`, and telephony creation responses;
+            retrieve the session to read the live start time).
         stop_ts:
           type:
             - integer
@@ -3922,52 +4397,6 @@ components:
         - create_ts
         - stop_ts
         - failure
-    SessionStatus:
-      type: string
-      enum:
-        - IDLE
-        - STARTING
-        - RUNNING
-        - STOPPING
-        - STOPPED
-        - FAILED
-      description: |-
-        The status of the session:
-
-        - `IDLE`: The session is idle.
-        - `STARTING`: The session is starting.
-        - `RUNNING`: The session is running.
-        - `STOPPING`: The session is stopping.
-        - `STOPPED`: The session has ended.
-        - `FAILED`: The session failed.
-    Session:
-      type: object
-      properties:
-        agent_session_id:
-          type: string
-          description: The ID of the session.
-        agent_name:
-          type: string
-          description: The name of the agent that the session runs.
-        status:
-          $ref: "#/components/schemas/SessionStatus"
-        start_ts:
-          type: integer
-          description: The time the session was created, as a Unix timestamp in seconds.
-        stop_ts:
-          type:
-            - integer
-            - "null"
-          description: >-
-            The time the session ended, as a Unix timestamp in seconds. `null` while the session is
-            active.
-        message:
-          type:
-            - string
-            - "null"
-          description: >-
-            Additional details about the status, such as a failure diagnosis. `null` when there are
-            none.
     SessionSummary:
       type: object
       properties:
@@ -3977,8 +4406,18 @@ components:
         status:
           $ref: "#/components/schemas/SessionStatus"
         start_ts:
+          type:
+            - integer
+            - "null"
+          description: The time the agent joined the channel or the call was answered, as a Unix timestamp in
+            seconds. `null` until active.
+        create_ts:
           type: integer
           description: The time the session was created, as a Unix timestamp in seconds.
+      required:
+        - agent_session_id
+        - status
+        - create_ts
     SessionList:
       type: object
       allOf:
@@ -4008,6 +4447,7 @@ components:
         type: string
         format: password
         writeOnly: true
+        minLength: 1
       description: >-
         The secrets, as key-value pairs. Each key is 1 to 64 characters from `A-Z`, `a-z`, `0-9`,
         and `_`, and must be unique within the set. Values are write-only and are never
@@ -4026,6 +4466,7 @@ components:
           description: >-
             A name for the secret set, unique in the project. Use 1 to 64 characters from `A-Z`,
             `a-z`, `0-9`, and `_`. Names are case-sensitive.
+          pattern: ^[A-Za-z0-9_]+$
         secrets:
           $ref: "#/components/schemas/SecretValues"
     SecretSetReplace:
@@ -4135,7 +4576,7 @@ components:
           writeOnly: true
           description: >-
             The SIP password. Referring to a secret set, such as
-            `$secrets.support_prod.sip_password`, isn't supported in the Preview.
+            `$secrets.support_prod.sip_password`, isn't supported yet.
     SipTrunk:
       type: object
       required:
@@ -4206,33 +4647,47 @@ components:
       description: >-
         Limits and behavior for inbound calls to this number. Each limit you omit adds no limit.
       properties:
-        max_call_duration_seconds:
-          type: integer
-          minimum: 1
-          description: The maximum length of a call in seconds, measured from when it's answered.
         max_silence_duration_ms:
           type: integer
-          minimum: 1
+          minimum: 5000
           description: >-
             Hang up when nobody on the call has spoken for this many milliseconds.
+          maximum: 259200000
         end_call:
           $ref: "#/components/schemas/EndCallPolicy"
+        max_call_duration_ms:
+          type: integer
+          minimum: 1000
+          maximum: 259200000
+          description: The maximum length of the call in milliseconds, measured from when it is answered, up
+            to 72 hours (`259200000` ms). Enforced at whole-second resolution (truncated toward zero; for example,
+            `1500` ms is enforced as `1000` ms).
+        transfer_enabled:
+          type: boolean
+          default: false
+          description: Whether the agent can transfer inbound calls. It needs an inbound `agent_id` and at least
+            one rule in `transfer`. Only the first rule is used.
+        transfer:
+          type: array
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/TransferRule"
+          description: Transfer rules. Only the first rule is used.
     Inbound:
       type: object
       required:
-        - agent
-      description: >-
-        What happens when someone calls this number. If you omit it, inbound calls are rejected.
-        `call_policy` is required when `agent` isn't `null`.
+        - agent_id
+      description: What happens when someone calls this number. If you omit it, inbound calls are
+        rejected. `call_policy` is required when `agent_id` isn't `null`.
       properties:
-        agent:
+        call_policy:
+          $ref: "#/components/schemas/InboundCallPolicy"
+        agent_id:
           type:
             - string
             - "null"
-          description: >-
-            The ID of the agent that answers inbound calls. Set to `null` to reject inbound calls.
-        call_policy:
-          $ref: "#/components/schemas/InboundCallPolicy"
+          format: uuid
+          description: The UUID of the agent that answers inbound calls. Set to `null` to reject inbound calls.
     NumberDescription:
       type: string
       description: >-
@@ -4274,7 +4729,9 @@ components:
         sip_trunk:
           $ref: "#/components/schemas/SipTrunk"
         inbound:
-          $ref: "#/components/schemas/Inbound"
+          oneOf:
+            - $ref: "#/components/schemas/Inbound"
+            - type: "null"
     Number:
       type: object
       properties:
@@ -4349,7 +4806,11 @@ components:
       properties:
         phone:
           type: string
-          description: The phone number to call, in E.164 format, for example `+12025550123`.
+          description: The phone number (E.164 format, for example `+12025550123`) or SIP username to call, 1
+            to 30 characters.
+          pattern: ^(?:\+[0-9]+|[A-Za-z0-9][A-Za-z0-9_.-]*)$
+          minLength: 1
+          maxLength: 30
         values:
           type: object
           maxProperties: 100
@@ -4369,15 +4830,14 @@ components:
           minimum: 1
           maximum: 10000
           default: 10
-          description: The maximum number of calls in progress at the same time.
+          description: The maximum number of calls in progress at the same time. Defaults to 10. Your
+            account's limit is 20 unless Agora raises it; a higher value is rejected with `InvalidFieldValue`.
         max_calls_per_second:
           type: integer
           minimum: 1
           maximum: 1000
-          description: >-
-            The maximum number of new dials in any one-second window. If you omit it, the campaign
-            uses your project's default dial rate. A value above the project's limit is rejected
-            with `InvalidFieldValue`.
+          description: The maximum number of new dials in any one-second window. Defaults to 1. Your account's
+            limit is 3 unless Agora raises it; a higher value is rejected with `InvalidFieldValue`.
     CampaignScheduleWindow:
       type: object
       required:
@@ -4387,11 +4847,13 @@ components:
         start:
           type: string
           description: The start of the window, as a local time in 24-hour `HH:MM` format.
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
         end:
           type: string
           description: >-
             The end of the window, as a local time in `HH:MM` format, later than `start`. Use
             `24:00` for the end of the day.
+          pattern: ^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$
     CampaignScheduleDay:
       type: object
       required:
@@ -4453,6 +4915,9 @@ components:
           description: >-
             The weekly hours when new calls can start. Outside these hours, no new calls start. A
             day you don't list has no dialing. Omit `days` to dial at any time.
+      dependentRequired:
+        days:
+          - timezone
     ScheduledCampaignSchedule:
       type: object
       title: Scheduled
@@ -4479,12 +4944,14 @@ components:
             When the campaign can start dialing, as a local date and time in `YYYY-MM-DDTHH:MM`
             format with no offset, for example `2026-11-02T09:00`. A local time that doesn't exist
             or occurs twice because of a daylight saving change is rejected.
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$
         end:
           type: string
           description: >-
             When the campaign stops placing new calls, as a local date and time in
             `YYYY-MM-DDTHH:MM` format, later than `start`. Calls in progress continue. A local time
             that doesn't exist or occurs twice because of a daylight saving change is rejected.
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$
         days:
           type: array
           minItems: 1
@@ -4529,7 +4996,7 @@ components:
           $ref: "#/components/schemas/CampaignLifecycle"
           description: >-
             The lifecycle settings for each session the campaign starts. Each session can last up to
-            1 hour, and lasts up to 5 minutes by default.
+            72 hours (`259200000` ms), and lasts up to 5 minutes by default.
         pacing:
           $ref: "#/components/schemas/CampaignPacing"
         data_policy:
@@ -4687,3 +5154,652 @@ components:
                     $ref: "#/components/schemas/Campaign"
                   description: The campaigns on this page.
         - $ref: "#/components/schemas/ListPageInfo"
+    SpeakIfBusy:
+      type: string
+      enum:
+        - interrupt
+        - queue
+        - drop
+      description: "What to do if the agent is already active: `interrupt` current output, `queue` after
+        it, or `drop` the request."
+    InjectIfBusy:
+      description: "What to do when the agent is busy. Pass one value (`interrupt`, `queue`, or `drop`)
+        for all states, or set per-state rules for `listening` (also supports `merge` to combine with
+        ongoing caller speech), `thinking`, and `speaking`. Defaults: `interrupt` while listening or
+        thinking, `drop` while speaking."
+      oneOf:
+        - type: string
+          enum:
+            - interrupt
+            - queue
+            - drop
+        - type: object
+          additionalProperties: false
+          properties:
+            listening:
+              type: string
+              enum:
+                - interrupt
+                - queue
+                - drop
+                - merge
+              default: interrupt
+            thinking:
+              type: string
+              enum:
+                - interrupt
+                - queue
+                - drop
+              default: interrupt
+            speaking:
+              type: string
+              enum:
+                - interrupt
+                - queue
+                - drop
+              default: drop
+    SpeakActionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          description: Text to speak, 1 to 512 UTF-8 bytes (must not be blank).
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+          x-max-utf8-bytes: 512
+        if_busy:
+          $ref: "#/components/schemas/SpeakIfBusy"
+          default: interrupt
+          description: How to handle the request if the agent is busy. Defaults to `interrupt`.
+        interruption:
+          type: string
+          enum:
+            - inherit
+            - "off"
+          default: inherit
+          description: Whether caller speech can interrupt this turn. `inherit` (default) follows the session
+            interruption policy; `off` prevents caller speech from cutting off this line or reply
+            (explicit `:interrupt` calls still work).
+      description: 'Caller barge-in follows the session `turn_detection.interruption` policy unless
+        overridden with `interruption: "off"`.'
+    InjectActionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - messages
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          description: One user message for the agent to reply to. Set `if_busy.listening` to `merge` to
+            combine it with ongoing caller speech.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - role
+              - content
+            properties:
+              role:
+                type: string
+                enum:
+                  - user
+              content:
+                type: string
+                description: Message text.
+                minLength: 1
+                pattern: \S
+          maxItems: 1
+        if_busy:
+          $ref: "#/components/schemas/InjectIfBusy"
+          default:
+            listening: interrupt
+            thinking: interrupt
+            speaking: drop
+          description: How to handle the message if the agent is busy. Defaults to `interrupt` while listening
+            or thinking and `drop` while speaking.
+        interruption:
+          type: string
+          enum:
+            - inherit
+            - "off"
+          default: inherit
+          description: Whether caller speech can interrupt this turn. `inherit` (default) follows the session
+            interruption policy; `off` prevents caller speech from cutting off this line or reply
+            (explicit `:interrupt` calls still work).
+      description: 'Caller barge-in follows the session `turn_detection.interruption` policy unless
+        overridden with `interruption: "off"`.'
+    SessionActionReceipt:
+      type: object
+      description: Confirms the command was dispatched to the running session.
+      required:
+        - agent_session_id
+        - channel
+        - start_ts
+      properties:
+        agent_session_id:
+          type: string
+          description: ID returned when the session started.
+        channel:
+          type: string
+          description: RTC channel of the session (empty string if omitted by the runtime on `:speak` or
+            `:interrupt`).
+        start_ts:
+          type: integer
+          minimum: 0
+          description: Session creation time in Unix seconds (`0` if unavailable).
+    HistoryMessage:
+      type: object
+      required:
+        - role
+        - content
+      description: >-
+        A user or assistant message from the session conversation. Timing fields are included only
+        when measured by the runtime.
+      properties:
+        role:
+          type: string
+          enum:
+            - user
+            - assistant
+          description: "The speaker: `user` or `assistant`."
+        content:
+          type: string
+          description: >-
+            User text or assistant speech recorded by the runtime. For interrupted playback,
+            includes only the played portion when known. A text entry by itself cannot confirm the
+            caller heard it.
+        turn_id:
+          type: integer
+          minimum: 1
+          description: The ID of the turn this utterance belongs to.
+        speech_started_ms:
+          type: integer
+          minimum: 0
+          description: When speech or playback started, in Unix milliseconds.
+        speech_ended_ms:
+          type: integer
+          minimum: 0
+          description: When speech or playback ended, in Unix milliseconds.
+        audio_processing_delay_ms:
+          type: integer
+          minimum: 0
+          description: >-
+            Audio processing delay for measured user voice input, in milliseconds. Omitted when
+            unavailable (`0` is a valid measurement) and never present on `assistant` messages.
+      allOf:
+        - if:
+            properties:
+              role:
+                const: assistant
+          then:
+            not:
+              required:
+                - audio_processing_delay_ms
+    SessionHistory:
+      type: object
+      description: >-
+        The conversation history window for a session. Replace the previous view on each read. The
+        engine can merge entries and omit older turns. Currently served live from the runtime while
+        the session is running; future releases may also return retained history and additional
+        fields for completed sessions. Use `GET /sessions/{agent_session_id}` to check session
+        liveness.
+      required:
+        - agent_session_id
+        - status
+        - items
+      properties:
+        agent_session_id:
+          type: string
+          description: The session ID from the request path.
+        status:
+          $ref: "#/components/schemas/SessionStatus"
+          description: >-
+            Current session status. Live runtime reads return `running`; future releases may also
+            return retained history for terminal states (`stopped`, `failed`).
+        start_ts:
+          type: integer
+          minimum: 0
+          description: Session creation time in Unix seconds when available.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryMessage"
+          description: >-
+            Conversation order, oldest available message first. Excludes tools, system instructions
+            and private context. Always an array (empty before the first committed message).
+    RealtimeTurnDetection:
+      description: "Turn detection for a realtime pipeline. The supported types depend on the vendor:
+        OpenAI Realtime and Azure OpenAI accept `server_vad`, `semantic_vad`, and `agora_vad`. Gemini,
+        Vertex AI, and xAI accept `server_vad` and `agora_vad`. OpenAI GPT-Live and Gemini Live
+        Translate handle turns themselves, so leave it out."
+      oneOf:
+        - $ref: "#/components/schemas/RealtimeServerVad"
+        - $ref: "#/components/schemas/RealtimeSemanticVad"
+        - $ref: "#/components/schemas/RealtimeAgoraVad"
+      discriminator:
+        propertyName: type
+        mapping:
+          server_vad: "#/components/schemas/RealtimeServerVad"
+          semantic_vad: "#/components/schemas/RealtimeSemanticVad"
+          agora_vad: "#/components/schemas/RealtimeAgoraVad"
+    RealtimeServerVad:
+      type: object
+      title: Server VAD
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          const: server_vad
+          description: "`server_vad`: The provider's voice activity detection."
+        threshold:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The speech detection threshold.
+        prefix_padding_ms:
+          type: integer
+          minimum: 0
+          description: Audio in milliseconds to keep before detected speech.
+        silence_duration_ms:
+          type: integer
+          minimum: 0
+          description: The silence in milliseconds that ends the turn.
+        idle_timeout_ms:
+          type: integer
+          minimum: 0
+          description: OpenAI and Azure only. Time in milliseconds without speech before the model responds.
+        start_of_speech_sensitivity:
+          type: string
+          enum:
+            - high
+            - low
+          description: Gemini and Vertex AI only.
+        end_of_speech_sensitivity:
+          type: string
+          enum:
+            - high
+            - low
+          description: Gemini and Vertex AI only.
+    RealtimeSemanticVad:
+      type: object
+      title: Semantic VAD
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          const: semantic_vad
+          description: "`semantic_vad`: OpenAI Realtime and Azure OpenAI semantic turn detection."
+        eagerness:
+          type: string
+          enum:
+            - auto
+            - low
+            - medium
+            - high
+          description: How quickly the model ends the turn.
+    RealtimeAgoraVad:
+      type: object
+      title: Agora VAD
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          const: agora_vad
+          description: "`agora_vad`: Agora's voice activity detection."
+        threshold:
+          type: number
+          exclusiveMinimum: 0
+          exclusiveMaximum: 1
+          description: The speech detection threshold, strictly between 0 and 1.
+        interrupt_duration_ms:
+          type: integer
+          minimum: 0
+          description: Speech shorter than this, in milliseconds, is ignored.
+        speaking_interrupt_duration_ms:
+          type: integer
+          minimum: 0
+          default: 160
+          description: Speech shorter than this, in milliseconds, while the agent is speaking is ignored.
+        prefix_padding_ms:
+          type: integer
+          minimum: 0
+          description: Audio in milliseconds to keep before detected speech.
+        silence_duration_ms:
+          type: integer
+          minimum: 0
+          description: The silence in milliseconds that ends the turn.
+    SessionMllmParams:
+      type: object
+      additionalProperties: false
+      description: Live-updatable provider settings for a running realtime model. Launch-only fields such as
+        `project_id`, `location`, `translate_to`, `echo_target_language`, and `http_options` can't be changed
+        after a session starts.
+      properties:
+        voice:
+          type: string
+          description: The provider voice, for example `coral` (OpenAI), `Charon` (Gemini), or `eve` (xAI).
+        language:
+          type: string
+          description: The provider language or locale, such as `en` for xAI or `en-US` for Gemini.
+        input_audio_transcription:
+          type: object
+          additionalProperties: false
+          description: OpenAI Realtime and Azure only. Captions for user speech. Their language doesn't set
+            the reply language.
+          properties:
+            model:
+              type: string
+              description: The transcription model, such as `gpt-4o-mini-transcribe`.
+            language:
+              type: string
+              description: The language of the user's speech, such as `en`.
+            prompt:
+              type: string
+              description: A vocabulary hint.
+        transcribe_user:
+          type: boolean
+          description: Gemini and Vertex AI. Request captions for user speech.
+        transcribe_agent:
+          type: boolean
+          description: Gemini and Vertex AI. Request captions for agent speech.
+        transcription_mode:
+          type: string
+          description: Gemini. User transcript formatting, such as `SMART` or `VERBATIM`.
+        thinking_level:
+          type: string
+          description: Gemini. The reasoning level the model accepts.
+        media_resolution:
+          type: string
+          description: Gemini. Input media resolution for models with visual input.
+        affective_dialog:
+          type: boolean
+          description: Gemini. Adapt replies to the speaker's tone.
+        proactive_audio:
+          type: boolean
+          description: Gemini. Let the model decide when to respond.
+        temperature:
+          type: number
+          minimum: -2147483648
+          maximum: 2147483647
+          description: The sampling temperature, within the model's supported range.
+        speed:
+          type: number
+          minimum: -2147483648
+          maximum: 2147483647
+          description: OpenAI Realtime and Azure. The speech speed multiplier.
+        max_tokens:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+          description: Gemini and xAI. The output token limit.
+        max_output_tokens:
+          oneOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 2147483647
+            - type: string
+              const: inf
+          description: OpenAI Realtime and Azure. The output token limit, or `inf`.
+        sample_rate:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+          description: The audio sample rate in Hz, for example 24000 for xAI.
+    MllmParams:
+      type: object
+      additionalProperties: true
+      description: Provider settings for the realtime model. Use only the options that the chosen vendor
+        and model support. Keep API keys in `credential` and the prompt in the agent's `instructions`.
+      properties:
+        voice:
+          type: string
+          description: The provider voice, for example `coral` (OpenAI), `Charon` (Gemini), or `eve` (xAI).
+        language:
+          type: string
+          description: The provider language or locale, such as `en` for xAI or `en-US` for Gemini.
+        input_audio_transcription:
+          type: object
+          description: OpenAI Realtime and Azure only. Captions for user speech. Their language doesn't set
+            the reply language.
+          properties:
+            model:
+              type: string
+              description: The transcription model, such as `gpt-4o-mini-transcribe`.
+            language:
+              type: string
+              description: The language of the user's speech, such as `en`.
+            prompt:
+              type: string
+              description: A vocabulary hint.
+        transcribe_user:
+          type: boolean
+          description: Gemini and Vertex AI. Request captions for user speech.
+        transcribe_agent:
+          type: boolean
+          description: Gemini and Vertex AI. Request captions for agent speech.
+        transcription_mode:
+          type: string
+          description: Gemini. User transcript formatting, such as `SMART` or `VERBATIM`.
+        thinking_level:
+          type: string
+          description: Gemini. The reasoning level the model accepts.
+        media_resolution:
+          type: string
+          description: Gemini. Input media resolution for models with visual input.
+        affective_dialog:
+          type: boolean
+          description: Gemini. Adapt replies to the speaker's tone.
+        proactive_audio:
+          type: boolean
+          description: Gemini. Let the model decide when to respond.
+        temperature:
+          type: number
+          description: The sampling temperature, within the model's supported range.
+        speed:
+          type: number
+          description: OpenAI Realtime and Azure. The speech speed multiplier.
+        max_tokens:
+          type: integer
+          minimum: 1
+          description: Gemini and xAI. The output token limit.
+        max_output_tokens:
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: string
+              const: inf
+          description: OpenAI Realtime and Azure. The output token limit, or `inf`.
+        sample_rate:
+          type: integer
+          minimum: 1
+          description: The audio sample rate in Hz, for example 24000 for xAI.
+        project_id:
+          type: string
+          description: Vertex AI only, required. The Google Cloud project.
+        location:
+          type: string
+          description: Vertex AI only, required. `global` or a region with model access, such as `us-central1`.
+        translate_to:
+          type: string
+          description: Gemini Live Translate only, required. The target language, such as `en`, `es`, or `pt-BR`.
+        echo_target_language:
+          type: boolean
+          description: Gemini Live Translate only. Repeat speech that is already in the target language.
+        http_options:
+          type: object
+          additionalProperties: false
+          required:
+            - api_version
+          description: Conversational Gemini Developer API only. The server sets `v1beta` automatically.
+          properties:
+            api_version:
+              type: string
+              const: v1beta
+    Mllm:
+      type: object
+      required:
+        - vendor
+        - credential
+      description: The realtime (speech-to-speech) model. It replaces the separate ASR, LLM, and TTS stages.
+      properties:
+        vendor:
+          type: string
+          minLength: 1
+          description: >-
+            The realtime provider identifier, for example `openai` (OpenAI Realtime), `azure` (Azure
+            OpenAI), `gemini` (Gemini Live), `vertexai` (Gemini Live on Vertex AI), `openai_gpt_live`
+            (OpenAI GPT-Live), or `xai` (xAI Grok). Platform validates provider availability and any
+            early-access entitlement.
+        model:
+          type: string
+          description: The provider model, such as `gpt-realtime`, `gemini-3.1-flash-live-preview`, or
+            `grok-voice-agent`. For Azure, the deployment name. Gemini 4 Live and Gemini Live Translate
+            need preview access and run on RTC; Gemini Live Translate doesn't support phone calls.
+        credential:
+          $ref: "#/components/schemas/ByokCredential"
+          description: Your provider credentials. Only `byok` is supported. A saved agent must use
+            `$secrets.<set>.<key>` references; an ephemeral session can also pass the value directly.
+            For Vertex AI, pass one of `api_key` or `adc_credentials_string`.
+        url:
+          type: string
+          description: A custom `wss://` endpoint on port 443. OpenAI Realtime, GPT-Live, and xAI use the
+            provider default when you omit it. Azure requires your resource endpoint. Leave it out for
+            Gemini and Vertex AI.
+        headers:
+          type: object
+          writeOnly: true
+          additionalProperties:
+            type: string
+          description: Non-sensitive WebSocket metadata for OpenAI, GPT-Live, Azure, and xAI BYOK. Do not
+            include credentials or secret references. Write-only; never returned.
+        max_history:
+          type: integer
+          minimum: 1
+          maximum: 1024
+          description: Maximum number of conversation turns kept in context.
+        params:
+          $ref: "#/components/schemas/MllmParams"
+        input_modalities:
+          type: array
+          items:
+            type: string
+            enum:
+              - text
+              - audio
+          description: The input types sent to the model.
+        output_modalities:
+          type: array
+          items:
+            type: string
+            enum:
+              - text
+              - audio
+          description: The output types requested from the model.
+        tools:
+          type: array
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/FunctionTool"
+          description: Custom function tools, up to 32.
+        mcp_servers:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpServer"
+          description: MCP servers the model can call.
+    RealtimePipeline:
+      type: object
+      title: Realtime
+      required:
+        - mode
+        - mllm
+      description: A realtime (speech-to-speech) pipeline. One model hears the user and speaks the reply.
+      properties:
+        mode:
+          type: string
+          const: realtime
+          description: "`realtime`: One speech-to-speech model."
+        mllm:
+          $ref: "#/components/schemas/Mllm"
+        turn_detection:
+          $ref: "#/components/schemas/RealtimeTurnDetection"
+        silence_config:
+          $ref: "#/components/schemas/SilenceConfig"
+        avatar:
+          $ref: "#/components/schemas/AvatarConfig"
+    TransferRule:
+      type: object
+      required:
+        - to
+        - condition
+      description: A rule for handing the call to a person or another number.
+      properties:
+        to:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: "Where to transfer the call: a phone number in E.164 format, routed through the SIP
+            trunk of the number the call uses, or a `sip:` or `sips:` URI, used as is."
+        condition:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: When the agent transfers the call, in plain language. For example, "The caller asks to
+            speak with a person."
+        mode:
+          type: string
+          enum:
+            - refer
+            - invite
+          default: refer
+          description: "How the transfer is made: `refer` (SIP REFER) or `invite` (a new SIP INVITE leg)."
+        max_ring_duration_ms:
+          type: integer
+          minimum: 3000
+          maximum: 120000
+          default: 30000
+          description: How long in milliseconds to ring the destination before the transfer fails.
+        headers:
+          type: object
+          maxProperties: 32
+          additionalProperties:
+            type: string
+            maxLength: 4096
+          description: SIP headers to send with the transfer, up to 32. Names must start with `X-` or be
+            `User-to-User`. Credentials and secret references aren't allowed.
+    CascadedPipeline:
+      type: object
+      required:
+        - mode
+        - llm
+        - tts
+      description: "The models that power the agent: separate ASR, LLM, and TTS stages. If you omit
+        `pipeline`, the agent uses the managed default pipeline: ARES ASR, OpenAI `gpt-4.1-mini` LLM,
+        and Cartesia `sonic-3.6` TTS. When you pass a pipeline, `llm` and `tts` are required. If you
+        omit `asr`, `turn_detection`, `silence_config`, or `avatar`, the agent uses the defaults of
+        the managed pipeline for them."
+      properties:
+        mode:
+          type: string
+          const: cascaded
+          description: "`cascaded`: Separate ASR, LLM, and TTS stages."
+        asr:
+          $ref: "#/components/schemas/AsrConfig"
+        llm:
+          $ref: "#/components/schemas/LlmConfig"
+        tts:
+          $ref: "#/components/schemas/TtsConfig"
+        turn_detection:
+          $ref: "#/components/schemas/TurnDetection"
+        silence_config:
+          $ref: "#/components/schemas/SilenceConfig"
+        avatar:
+          $ref: "#/components/schemas/AvatarConfig"
+      title: Cascaded

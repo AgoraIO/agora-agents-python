@@ -5,11 +5,12 @@ import copy
 import re
 import time
 from types import MappingProxyType
-from typing import Any, Union, TYPE_CHECKING, Iterable, List, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Iterable, List, Mapping, Optional, Union
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..v3 import PreconditionFailedError, V3ValidationError
 from ..v3._transport import contract_violation
+from ..v3.preview import preview_matches
 from ..v3.types import DataPolicy, GracefulStop, NumberResponse, RtcEncryption, RtcGeofence
 from .constants import AudioScenarioValue
 
@@ -106,6 +107,12 @@ def module(config, category, errors):
         preset_model = config.pop("_minimax_preset_model", None)
         if preset_model is not None:
             params.setdefault("model", preset_model)
+        # Match Go and TypeScript: always send voice_setting.speed (default 1),
+        # as in the documented managed MiniMax pipeline.
+        voice_setting = params.get("voice_setting")
+        voice_setting = dict(voice_setting) if isinstance(voice_setting, dict) else {}
+        voice_setting.setdefault("speed", 1)
+        params["voice_setting"] = voice_setting
     if category == "llm" and config.get("style") == "bedrock":
         config.setdefault("vendor", "amazon")
         if "region" in config:
@@ -151,6 +158,7 @@ def module(config, category, errors):
         ("tts", "amazon"): ("aws_access_key_id", "aws_secret_access_key"),
         ("tts", "google"): ("credentials",),
         ("tts", "sarvam"): ("api_subscription_key",),
+        ("tts", "tencent"): ("secret_id", "secret_key"),
         **{("tts", name): ("key",) for name in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
         ("avatar", "sensetime"): ("app_key",),
         ("avatar", "spatius"): ("spatius_api_key",),
@@ -173,7 +181,7 @@ def module(config, category, errors):
     if config.pop("credential_mode", result["credential"]["mode"]) != result["credential"]["mode"]:
         errors.append(category + ".credential_mode")
     allowed = {
-        "mllm": {"vendor", "model", "url", "turn_detection", "input_modalities", "output_modalities", "tools", "mcp_servers"},
+        "mllm": {"vendor", "model", "url", "headers", "max_history", "input_modalities", "output_modalities", "tools", "mcp_servers"},
         "asr": {"vendor", "url", "model", "language"},
         "llm": {"vendor", "url", "style", "model", "input_modalities", "output_modalities", "max_history", "failure_message", "tools", "mcp_servers", "headers"},
         "tts": {"vendor", "url", "skip_patterns", "headers"},
@@ -187,11 +195,8 @@ def module(config, category, errors):
         result["url"] = params.pop("base_url")
     if category == "mllm":
         config.pop("enable", None)
-        turn = config.get("turn_detection") or {}
-        if "mode" in turn:
-            mode = turn["mode"]
-            config["turn_detection"] = {**(turn.get(mode + "_config") or {}), "type": mode}
-        if len(fields) != 1:
+        known_ga_mllm = vendor in {"openai", "azure", "gemini", "vertexai", "openai_gpt_live", "xai"}
+        if (len(fields) != 1) if known_ga_mllm else (len(fields) == 0):
             errors.append("mllm.credential")
         if vendor in {"gemini", "vertexai"} or not config.get("url"):
             config.pop("url", None)
@@ -230,6 +235,30 @@ def _turn(config, errors):
     return result
 
 
+# Providers that need explicit turn detection when the caller sets none.
+_DEFAULT_REALTIME_TURN = {"rime": {"type": "server_vad"}, "gemini_duplex": {"type": "server_vad"}}
+_SENSITIVITY = {f"{edge}_SENSITIVITY_{level.upper()}": level for edge in ("START", "END") for level in ("high", "low")}
+
+
+def _realtime_turn(config, errors):
+    result = dump(config or {})
+    if not result:
+        return {}
+    if "mode" in result:
+        mode = result["mode"]
+        nested = result.get(f"{mode}_config")
+        result = {**(nested if isinstance(nested, dict) else {}), "type": mode}
+    cascaded_keys = {"speech_threshold", "start_of_speech", "end_of_speech", "interruption", "language"}
+    if cascaded_keys.intersection(result):
+        errors.append("turn_detection (cascaded turn detection cannot be used on realtime pipelines)")
+        return {}
+    for key in ("start_of_speech_sensitivity", "end_of_speech_sensitivity"):
+        value = result.get(key)
+        if isinstance(value, str):
+            result[key] = _SENSITIVITY.get(value, value)
+    return result
+
+
 def build_body(agent, name=None):
     errors = []
     for field in ("sal", "pipeline_id"):
@@ -238,39 +267,56 @@ def build_body(agent, name=None):
     result = {"agent_name": name if name is not None else f"agent-{time.time_ns()}"}
     if not isinstance(result["agent_name"], str) or not result["agent_name"].strip():
         raise V3ValidationError("name must be nonempty")
-    pipeline = {"mode": "cascaded"}
-    if agent._mllm is not None:
-        if any(getattr(agent, "_" + key, None) is not None for key in ("stt", "tts", "llm", "turn_detection", "silence")):
-            raise UnsupportedFieldError(["realtime cannot include cascaded stages, turn detection or silence"])
-        pipeline = {"mode": "realtime", "mllm": module(agent._mllm, "mllm", errors)}
-    conversational = dump(agent._resolve_llm_config(platform=True)) or {}
+    is_realtime = agent._mllm is not None
+    if is_realtime:
+        if any(getattr(agent, "_" + key, None) is not None for key in ("stt", "tts", "llm")):
+            raise UnsupportedFieldError(["realtime cannot include cascaded stages (stt, llm, tts)"])
+        mllm_config = dump(agent._mllm)
+        mllm_turn = mllm_config.pop("turn_detection", None) if isinstance(mllm_config, dict) else None
+        if mllm_turn is not None and agent._turn_detection is not None:
+            errors.append("turn_detection (configure realtime turn detection on either the MLLM vendor or with_turn_detection, not both)")
+        pipeline = {"mode": "realtime", "mllm": module(mllm_config, "mllm", errors)}
+        raw_rt_turn = mllm_turn if mllm_turn is not None else agent._turn_detection
+        vendor = pipeline["mllm"].get("vendor")
+        rt_turn = _realtime_turn(raw_rt_turn, errors) or dict(_DEFAULT_REALTIME_TURN.get(vendor, {}))
+        if vendor == "gemini_duplex" and rt_turn.get("type") != "server_vad":
+            errors.append("turn_detection (Gemini Live Duplex supports server_vad only)")
+        if rt_turn:
+            pipeline["turn_detection"] = rt_turn
+        if agent._avatar is not None:
+            pipeline["avatar"] = module(agent._avatar, "avatar", errors)
+        if agent._silence is not None:
+            pipeline["silence_config"] = {**agent._silence, "enabled": True}
+    else:
+        pipeline = {"mode": "cascaded"}
+        conversational = dump(agent._resolve_llm_config(platform=True)) or {}
+        if conversational.pop("template_variables", None):
+            errors.append("llm.template_variables (use with_variable)")
+        td = _turn(agent._turn_detection, errors)
+        if td:
+            pipeline["turn_detection"] = td
+        if conversational:
+            pipeline["llm"] = module(conversational, "llm", errors)
+        for source, target in (("stt", "asr"), ("tts", "tts"), ("avatar", "avatar")):
+            value = getattr(agent, "_" + source, None)
+            if target == "asr":
+                language = agent._field_value(agent._turn_detection, "language")
+                if value is not None or language is not None:
+                    value = dump(value or {"vendor": "fengming" if getattr(agent._client, "area_scope", None) == "cn" else "ares"})
+                    if language is not None:
+                        if value.get("vendor") in _ASR_PROVIDER_LANGUAGE_VENDORS and value.get("language") is not None:
+                            value.setdefault("params", {}).setdefault("language", value["language"])
+                        value["language"] = language
+            if value is not None:
+                pipeline[target] = module(value, target, errors)
+        if agent._silence is not None:
+            pipeline["silence_config"] = {**agent._silence, "enabled": True}
     if agent._messages is not None:
         result["messages"] = agent.messages
     if agent._instructions is not None:
         result["instructions"] = agent._instructions
     if agent._greeting is not None:
         result["greeting"] = {"mode": "text", "text": agent._greeting, **agent._greeting_options}
-    if conversational.pop("template_variables", None):
-        errors.append("llm.template_variables (use with_variable)")
-    td = _turn(agent._turn_detection, errors)
-    if td:
-        pipeline["turn_detection"] = td
-    if conversational:
-        pipeline["llm"] = module(conversational, "llm", errors)
-    for source, target in (("stt", "asr"), ("tts", "tts"), ("avatar", "avatar")):
-        value = getattr(agent, "_" + source, None)
-        if target == "asr":
-            language = agent._field_value(agent._turn_detection, "language")
-            if value is not None or language is not None:
-                value = dump(value or {"vendor": "fengming" if getattr(agent._client, "area_scope", None) == "cn" else "ares"})
-                if language is not None:
-                    if value.get("vendor") in _ASR_PROVIDER_LANGUAGE_VENDORS and value.get("language") is not None:
-                        value.setdefault("params", {}).setdefault("language", value["language"])
-                    value["language"] = language
-        if value is not None:
-            pipeline[target] = module(value, target, errors)
-    if agent._silence is not None:
-        pipeline["silence_config"] = {**agent._silence, "enabled": True}
     if agent._filler_words is not None:
         filler = dump(agent._filler_words)
         filler.setdefault("enabled", True)
@@ -293,6 +339,19 @@ def build_body(agent, name=None):
 _MUTABLE = {"agent_name", "instructions", "messages", "greeting", "variables", "pipeline", "filler_words"}
 
 
+def require_stages(body):
+    """Name the stages a new cascaded agent or session is missing. Updates may send only what changed."""
+    pipeline = body.get("pipeline") or {}
+    if pipeline.get("mode") != "cascaded":
+        return
+    missing = [stage for stage in ("llm", "tts") if stage not in pipeline]
+    if missing:
+        raise V3ValidationError(
+            f"The agent is missing {' and '.join(stage.upper() for stage in missing)}. "
+            f"Add {' and '.join(f'with_{stage}(...)' for stage in missing)}, or use with_mllm(...) for a realtime agent."
+        )
+
+
 def replacement_patch(previous, desired, category=None):
     """Clear readable stale keys recursively. Never echo IDs or credential metadata."""
     result = copy.deepcopy(desired)
@@ -308,21 +367,62 @@ def replacement_patch(previous, desired, category=None):
             ("llm", "amazon"): {"api_key", "access_key", "secret_key"},
             ("tts", "amazon"): {"aws_access_key_id", "aws_secret_access_key"},
             ("tts", "google"): {"credentials"}, ("tts", "sarvam"): {"api_subscription_key"},
+            ("tts", "tencent"): {"secret_id", "secret_key"},
             **{("tts", vendor): {"key"} for vendor in ("elevenlabs", "microsoft", "minimax", "minimax_duplex")},
             ("avatar", "sensetime"): {"app_key"}, ("avatar", "spatius"): {"spatius_api_key"},
         }.get((category, previous.get("vendor")), {"api_key"})
         result["credential"]["fields"] = {**{field: None for field in old_fields}, **result["credential"].get("fields", {})}
+    if category == "pipeline" and previous.get("mode") == desired.get("mode"):
+        # Provider headers are write-only, so the saved ones are invisible here.
+        # Clear them when the new configuration sets none.
+        for stage in ("llm", "tts", "mllm"):
+            if isinstance(previous.get(stage), dict) and isinstance(result.get(stage), dict) and not result[stage].get("headers"):
+                result[stage]["headers"] = None
     for key, old in previous.items():
-        if category == "pipeline" and key in ({"asr", "llm", "tts", "turn_detection", "silence_config"} if desired.get("mode") == "realtime" else {"mllm"}):
+        if category == "tts" and key == "model":
+            # pipeline.tts.model is a read-only response field, so it is never patched.
+            # tts.params.model is writable and reaches this function with another category.
             continue
+        if key == "pipeline" and key not in result:
+            # pipeline is optional and non-nullable on PATCH; omit to keep unchanged.
+            continue
+        if category == "pipeline" and key in {"llm", "tts", "mllm"} and key not in result:
+            # The pipeline can't run without these stages, so leaving one out keeps the saved one.
+            continue
+        if category == "pipeline" and previous.get("mode") != desired.get("mode"):
+            if desired.get("mode") == "realtime" and key in {"asr", "llm", "tts", "turn_detection", "silence_config"}:
+                continue
+            if desired.get("mode") == "cascaded" and key in {"mllm", "turn_detection", "silence_config"}:
+                continue
         if key not in result:
-            result[key] = None
+            # A variable's `extract` is a boolean (default false) in the v3
+            # schema; reset it with its default instead of a schema-invalid null.
+            result[key] = False if category == "variable" and key == "extract" else None
         elif isinstance(old, dict) and isinstance(result[key], dict):
             if key == "credential":
                 if result[key].get("mode") == "managed":
-                    result[key]["fields"] = None
+                    # Managed credentials have no fields. The API rejects
+                    # "fields": null on PATCH /agents/{id}; {"mode": "managed"}
+                    # replaces any previous BYOK credential as a whole.
+                    result[key].pop("fields", None)
                 continue  # Resolved credentials have read-only metadata and hide API keys.
-            result[key] = replacement_patch(old, result[key], key if key in {"pipeline", "asr", "llm", "mllm", "tts", "avatar"} else category)
+            if (
+                category == "pipeline"
+                and desired.get("mode") == "realtime"
+                and key == "turn_detection"
+                and old.get("type") != result[key].get("type")
+            ):
+                # Switching realtime turn_detection.type replaces the variant as a whole.
+                continue
+            if category == "variables":
+                next_category = "variable"  # one variable definition, whatever its name
+            elif key in {"pipeline", "asr", "llm", "mllm", "tts", "avatar", "variables"}:
+                next_category = key
+            elif category == "tts" and key == "params":
+                next_category = "params"
+            else:
+                next_category = category
+            result[key] = replacement_patch(old, result[key], next_category)
     return result
 
 
@@ -339,10 +439,29 @@ def _require_client(agent, async_):
         raise TypeError("save_async requires AsyncAgora" if async_ else "save requires Agora")
 
 
+def _keep_stored_name(body, name, stored):
+    """Keep the stored name when the caller did not give one, instead of the generated placeholder."""
+    return body if name is not None else {**body, "agent_name": stored["agent_name"]}
+
+
+def _reject_preview(body, create_session):
+    """Early access providers can't be saved. Raise before any request."""
+    labels = list(dict.fromkeys(match.label for match in preview_matches(body.get("pipeline"))))
+    if labels:
+        verb = "is" if len(labels) == 1 else "are"
+        raise V3ValidationError(
+            f"{' and '.join(labels)} {verb} currently available for ephemeral sessions only. "
+            f"Use agent.{create_session}(...) to start a session without saving the agent."
+        )
+
+
 def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     _require_client(agent, False)
     body = build_body(agent, name)
+    _reject_preview(body, "create_session")
     from ..v3.contract import _extras
+    if agent_id is None:
+        require_stages(body)
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
     if agent_id is None:
@@ -350,7 +469,7 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
     else:
         previous = raw.get(agent_id=agent_id)
         old = {k: v for k, v in previous.data.items() if k in _MUTABLE}
-        body = replacement_patch(old, body)
+        body = replacement_patch(old, _keep_stored_name(body, name, previous.data))
         response = raw.update(agent_id=agent_id, if_match=_require_etag(previous), **body)
     return SavedAgent(agent._client, response)
 
@@ -358,7 +477,10 @@ def save(agent, *, name=None, agent_id=None) -> SavedAgent:
 async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     _require_client(agent, True)
     body = build_body(agent, name)
+    _reject_preview(body, "create_async_session")
     from ..v3.contract import _extras
+    if agent_id is None:
+        require_stages(body)
     _extras(body, saved=True)
     raw = agent._client.agents.with_raw_response
     if agent_id is None:
@@ -366,7 +488,8 @@ async def save_async(agent, *, name=None, agent_id=None) -> AsyncSavedAgent:
     else:
         previous = await raw.get(agent_id=agent_id)
         old = {k: v for k, v in previous.data.items() if k in _MUTABLE}
-        response = await raw.update(agent_id=agent_id, if_match=_require_etag(previous), **replacement_patch(old, body))
+        response = await raw.update(agent_id=agent_id, if_match=_require_etag(previous),
+                                    **replacement_patch(old, _keep_stored_name(body, name, previous.data)))
     return AsyncSavedAgent(agent._client, response)
 
 
@@ -382,11 +505,27 @@ def _number_id(number):
     return number
 
 
-def _policy(max_call_duration_seconds, max_silence_duration_ms, call_policy=None):
+def _inbound_agent_id(data: Any) -> Optional[str]:
+    inbound = data.get("inbound") if isinstance(data, Mapping) else None
+    if not isinstance(inbound, Mapping):
+        return None
+    assigned = inbound.get("agent_id")
+    if assigned is None:
+        assigned = inbound.get("agent")
+    return assigned if isinstance(assigned, str) and assigned else None
+
+
+def _policy(max_call_duration_ms=None, max_call_duration_seconds=None, max_silence_duration_ms=None, call_policy=None):
     policy = copy.deepcopy(call_policy) if call_policy is not None else {}
     if not isinstance(policy, dict):
         raise V3ValidationError("call_policy must be a mapping")
-    for key, value in (("max_call_duration_seconds", max_call_duration_seconds), ("max_silence_duration_ms", max_silence_duration_ms)):
+    if max_call_duration_ms is not None and max_call_duration_seconds is not None:
+        raise V3ValidationError("Supply either max_call_duration_ms or max_call_duration_seconds, not both")
+    if max_call_duration_seconds is not None:
+        if isinstance(max_call_duration_seconds, bool) or not isinstance(max_call_duration_seconds, int) or max_call_duration_seconds < 1:
+            raise V3ValidationError("max_call_duration_seconds must be a positive integer")
+        max_call_duration_ms = max_call_duration_seconds * 1000
+    for key, value in (("max_call_duration_ms", max_call_duration_ms), ("max_silence_duration_ms", max_silence_duration_ms)):
         if value is not None:
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise V3ValidationError(key + " must be a positive integer")
@@ -454,7 +593,7 @@ class SavedAgent(_SavedAgentBase):
         """Scan project number pages and return numbers assigned to this agent."""
         return [
             number for number in self._client.numbers.iter_all(limit=100)
-            if (number.get("inbound") or {}).get("agent") == self.id
+            if (number.get("inbound") or {}).get("agent_id") == self.id
         ]
 
     def _resolve_number(self, number):
@@ -482,7 +621,20 @@ class SavedAgent(_SavedAgentBase):
         raw = self._client.numbers.with_raw_response
         for attempt in range(2):
             previous = raw.get(number_id=identifier)
-            inbound = {"agent": agent_id}
+            if agent_id is None:
+                assigned = _inbound_agent_id(previous.data)
+                if assigned is not None and assigned != self.id:
+                    err = PreconditionFailedError(
+                        status_code=412,
+                        headers=previous.headers,
+                        body={
+                            "reason": "PreconditionFailed",
+                            "detail": f"Number {identifier} is assigned to agent {assigned}, not {self.id}",
+                        },
+                    )
+                    err._latest = lambda: raw.get(number_id=identifier).data
+                    raise err
+            inbound = {"agent_id": agent_id}
             if policy is not None:
                 inbound["call_policy"] = policy
             try:
@@ -491,8 +643,8 @@ class SavedAgent(_SavedAgentBase):
                 if attempt:
                     raise
 
-    def assign_number(self, number, *, max_call_duration_seconds=None, max_silence_duration_ms=None, call_policy=None) -> NumberResponse:
-        return self._assign(number, self.id, _policy(max_call_duration_seconds, max_silence_duration_ms, call_policy))
+    def assign_number(self, number, *, max_call_duration_ms=None, max_call_duration_seconds=None, max_silence_duration_ms=None, call_policy=None) -> NumberResponse:
+        return self._assign(number, self.id, _policy(max_call_duration_ms=max_call_duration_ms, max_call_duration_seconds=max_call_duration_seconds, max_silence_duration_ms=max_silence_duration_ms, call_policy=call_policy))
 
     def unassign_number(self, number) -> NumberResponse:
         return self._assign(number, None, None)
@@ -535,7 +687,7 @@ class AsyncSavedAgent(_SavedAgentBase):
         """Scan project number pages and return numbers assigned to this agent."""
         return [
             number async for number in self._client.numbers.iter_all(limit=100)
-            if (number.get("inbound") or {}).get("agent") == self.id
+            if (number.get("inbound") or {}).get("agent_id") == self.id
         ]
 
     async def _resolve_number(self, number):
@@ -563,7 +715,22 @@ class AsyncSavedAgent(_SavedAgentBase):
         raw = self._client.numbers.with_raw_response
         for attempt in range(2):
             previous = await raw.get(number_id=identifier)
-            inbound = {"agent": agent_id}
+            if agent_id is None:
+                assigned = _inbound_agent_id(previous.data)
+                if assigned is not None and assigned != self.id:
+                    async def _reload():
+                        return (await raw.get(number_id=identifier)).data
+                    err = PreconditionFailedError(
+                        status_code=412,
+                        headers=previous.headers,
+                        body={
+                            "reason": "PreconditionFailed",
+                            "detail": f"Number {identifier} is assigned to agent {assigned}, not {self.id}",
+                        },
+                    )
+                    err._latest = _reload
+                    raise err
+            inbound = {"agent_id": agent_id}
             if policy is not None:
                 inbound["call_policy"] = policy
             try:
@@ -572,8 +739,8 @@ class AsyncSavedAgent(_SavedAgentBase):
                 if attempt:
                     raise
 
-    async def assign_number(self, number, *, max_call_duration_seconds=None, max_silence_duration_ms=None, call_policy=None) -> NumberResponse:
-        return await self._assign(number, self.id, _policy(max_call_duration_seconds, max_silence_duration_ms, call_policy))
+    async def assign_number(self, number, *, max_call_duration_ms=None, max_call_duration_seconds=None, max_silence_duration_ms=None, call_policy=None) -> NumberResponse:
+        return await self._assign(number, self.id, _policy(max_call_duration_ms=max_call_duration_ms, max_call_duration_seconds=max_call_duration_seconds, max_silence_duration_ms=max_silence_duration_ms, call_policy=call_policy))
 
     async def unassign_number(self, number) -> NumberResponse:
         return await self._assign(number, None, None)

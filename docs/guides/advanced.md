@@ -8,7 +8,7 @@ description: Debug logging, raw response data, retries, timeouts, and custom htt
 
 ## Debug Logging
 
-Enable HTTP request/response logging by passing `debug=True` when creating the client. This logs each request (method, URL, headers, body preview) and response (status, headers) before and after it is sent. Authorization headers are redacted.
+Enable HTTP request/response logging by passing `debug=True` when creating the client. This logs each request (method, URL, headers, body preview) and response (status, headers) before and after it is sent. Credentials in headers, URLs and bodies are masked. Longer values keep their first and last characters, such as `s********9`, so you can check which key was used.
 
 ```python
 from agora_agent import Agora, Area

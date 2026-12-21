@@ -16,6 +16,7 @@ class _LlmPresets:
     openai_gpt_4_1_mini: str = "openai_gpt_4_1_mini"
     openai_gpt_5_nano: str = "openai_gpt_5_nano"
     openai_gpt_5_mini: str = "openai_gpt_5_mini"
+    openai_gpt_5_6_luna: str = "openai_gpt_5_6_luna"
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,7 @@ class _AgentPresets:
 AgentPresets = _AgentPresets()
 
 DeepgramPresetModels = ("nova-2", "nova-3")
-OpenAIPresetModels = ("gpt-4o-mini", "gpt-4.1-mini", "gpt-5-nano", "gpt-5-mini")
+OpenAIPresetModels = ("gpt-4o-mini", "gpt-4.1-mini", "gpt-5-nano", "gpt-5-mini", "gpt-5.6-luna")
 OpenAITtsPresetModels = ("tts-1",)
 MiniMaxPresetModels = (
     "speech-2.6-turbo",
@@ -56,6 +57,7 @@ _OPENAI_MODEL_TO_PRESET = {
     "gpt-4.1-mini": AgentPresets.llm.openai_gpt_4_1_mini,
     "gpt-5-nano": AgentPresets.llm.openai_gpt_5_nano,
     "gpt-5-mini": AgentPresets.llm.openai_gpt_5_mini,
+    "gpt-5.6-luna": AgentPresets.llm.openai_gpt_5_6_luna,
 }
 _MINIMAX_MODEL_TO_PRESET = {
     "speech-2.6-turbo": AgentPresets.tts.minimax_speech_2_6_turbo,
@@ -190,7 +192,13 @@ def strip_inferred_preset_fields(properties: typing.Dict[str, typing.Any], infer
     if tts and "_minimax_preset_model" in tts:
         tts = {k: v for k, v in tts.items() if k != "_minimax_preset_model"}
 
-    return {**properties, "asr": asr, "llm": llm, "tts": tts}
+    # Absent categories stay absent: writing None here would serialize as an
+    # explicit null, which Go and TypeScript never send.
+    resolved = {key: value for key, value in properties.items() if key not in {"asr", "llm", "tts"}}
+    for key, value in (("asr", asr), ("llm", llm), ("tts", tts)):
+        if value is not None:
+            resolved[key] = value
+    return resolved
 
 
 def resolve_session_presets(

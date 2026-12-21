@@ -14,9 +14,13 @@ from agora_agent import AzureOpenAIRealtime, DeepgramSTT, OpenAI, TypecastTTS
 from agora_agent.cn import QwenOmni
 ```
 
-## Platform Preview providers
+<a id="platform-preview-providers"></a>
 
-The cascaded pipeline supports separate speech recognition, language model and speech synthesis stages. The SDK exposes the following v2.20 helpers. Provider availability depends on the project and region.
+## Providers added since v2.18
+
+Provider availability depends on the project and region.
+
+The v3 API doesn't cover mainland China yet. Use SDK v2.21 for `Area.CN`. The CN classes are listed here for reference.
 
 | Stage | Global | Mainland China |
 | --- | --- | --- |
@@ -24,7 +28,7 @@ The cascaded pipeline supports separate speech recognition, language model and s
 | LLM | `SpekoLLM` through the OpenAI-compatible custom endpoint | |
 | TTS | `SonioxTTS`, `SpekoTTS` | `MiniMaxDuplexTTS` |
 
-Gemini ASR also accepts `gemini-transcribe-live-1` and `gemini-transcribe-1`. These are transcription models. The Preview does not support MLLM or realtime pipelines.
+Gemini ASR also accepts `gemini-transcribe-live-1` and `gemini-transcribe-1`. These are transcription models.
 
 Use a secret reference for each saved provider key. Speko LLM defaults to model `auto` and reasoning effort `none`. Speko TTS requires a positive sample rate. Soniox accepts speed from 0.7 through 1.3.
 
@@ -34,7 +38,7 @@ Construct vendors directly from `agora_agent`, then bind a client with `Agent(cl
 
 | Area | STT classes | LLM classes | MLLM classes | TTS classes | Avatar classes |
 |---|---|---|---|---|---|
-| `Area.US`, `Area.EU`, `Area.AP` | `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `GeminiLive`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
+| `Area.US`, `Area.EU`, `Area.AP` | `DeepgramSTT`, `SpeechmaticsSTT`, `MicrosoftSTT`, `OpenAISTT`, `GeminiSTT`, `GoogleSTT`, `AmazonSTT`, `AssemblyAISTT`, `AresSTT`, `SarvamSTT`, `XaiSTT` | `OpenAI`, `AzureOpenAI`, `Anthropic`, `Gemini`, `Groq`, `VertexAILLM`, `AmazonBedrock`, `Dify`, `CustomLLM` | `OpenAIRealtime`, `AzureOpenAIRealtime`, `FishAudioRealtime`, `GeminiLive`, `GeminiLiveDuplex`, `RimePrism`, `SonioxOmnio`, `VertexAI`, `XaiGrok` | `ElevenLabsTTS`, `MicrosoftTTS`, `OpenAITTS`, `CartesiaTTS`, `GeminiTTS`, `GoogleTTS`, `AmazonTTS`, `DeepgramTTS`, `GradiumTTS`, `MistralTTS`, `TypecastTTS`, `RimeTTS`, `FishAudioTTS`, `MiniMaxTTS`, `MurfTTS`, `SarvamTTS`, `GenericTTS`, `XaiTTS` | `LiveAvatarAvatar`, `HeyGenAvatar`, `AkoolAvatar`, `AnamAvatar`, `GenericAvatar`, `Tavus`, `Protoface`, `LemonSlice` |
 | `Area.CN` | `FengmingSTT`, `TencentSTT`, `MicrosoftCNSTT`, `XfyunSTT`, `XfyunBigModelSTT`, `XfyunDialectSTT` | `AliyunLLM`, `BytedanceLLM`, `DeepSeekLLM`, `TencentLLM` | `QwenOmni` | `MiniMaxCNTTS`, `TencentTTS`, `BytedanceTTS`, `MicrosoftCNTTS`, `CosyVoiceTTS`, `BytedanceDuplexTTS`, `StepFunTTS`, `GenericTTS` | `SenseTimeAvatar`, `SpatiusAvatar` |
 
 Global example:
@@ -51,7 +55,7 @@ client = Agora(
 stt = DeepgramSTT(model="nova-3", language="en-US")
 llm = OpenAI(model="gpt-4o-mini")
 tts = MiniMaxTTS(
-    model="speech_2_6_turbo",
+    model="speech-2.6-turbo",
     voice_id="English_captivating_female1",
 )
 ```
@@ -966,17 +970,17 @@ The same `tools` and `mcp_servers` fields are available on all AgentKit MLLM ven
 
 GPT Live v3 uses `mllm.vendor: "openai_gpt_live"`, model `gpt-live-1`, and `wss://api.openai.com/v1/live/sessions`. Sessions use the production gateway. The historical import from `agora_agent.agentkit.preview` remains a compatibility alias.
 
-The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when a future preview contract requires an `OpenAI-Alpha` selector. Other tuning defaults remain owned by the provider. Explicit options override entries in `params`. Zero and false values are preserved.
+The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when OpenAI requires an `OpenAI-Alpha` selector. Other tuning defaults remain owned by the provider. Explicit options override entries in `params`. Zero and false values are preserved.
 
 | Option | Type | Wire parameter / behavior |
 |---|---|---|
 | `api_key` | string, required | `mllm.api_key` |
 | `url` | string | `mllm.url`; overrides base/path. Only the legacy `/v1/live` route on OpenAI's host is rewritten to `/v1/live/sessions`. Custom endpoints are preserved. |
 | `model` | `str` | `params.model`. Defaults to gpt-live-1. |
-| `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects require PR #1522; use params after rollout. |
+| `voice` | `str` | `params.voice`. Output voice; provider default marin. Custom voice objects are not available yet. |
 | `base_url` | `str` | `params.base_url`. Host when url is omitted; default wss://api.openai.com. |
 | `path` | `str` | `params.path`. WebSocket path; default /v1/live/sessions. |
-| `alpha_selector` | `str` | Optional `params.alpha_selector` for preview contracts; omitted by default. |
+| `alpha_selector` | `str` | Optional `params.alpha_selector`; omitted by default. |
 | `headers` | `str` | `params.headers`. Extra provider request headers as a JSON string; protocol headers win. |
 | `output_idle_end_ms` | `int` | `params.output_idle_end_ms`. Assistant silence boundary in ms; provider default 600. Zero disables inference. |
 | `input_idle_end_ms` | `int` | `params.input_idle_end_ms`. Caller silence boundary in ms; provider default 1500. |
@@ -997,7 +1001,7 @@ The SDK omits `params.alpha_selector` by default. Set `alpha_selector` only when
 | `turn_detection` | object | Unsupported in v3; ignored with a warning. |
 | `input_audio_transcription` | object | Legacy Realtime option; rejected for GPT Live v3. |
 
-Backend PR #1522 is not assumed to be deployed, so custom voice objects, `responses_params`, and first-class `context_management` have no typed options. After rollout, opt in through raw `params`; before rollout, use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
+Custom voice objects, `responses_params`, and first-class `context_management` have no typed options because the API does not support them yet. Use `params.session_params.context_management` for context management. Leaving context management unset preserves the provider default.
 
 For complete examples and main-body settings, see [GPT Live v3](../guides/openai-gpt-live-v3.md).
 
@@ -1017,6 +1021,67 @@ Global Azure OpenAI Realtime vendor (`mllm.vendor`: `"azure"`).
 | `output_modalities` | `List[str]` | No | `None` | Output modalities |
 | `params` | `Dict[str, Any]` | No | `None` | Additional Azure OpenAI parameters |
 | `turn_detection` | `MllmTurnDetectionConfig` | Yes | — | Required MLLM turn detection configuration; overrides top-level `turn_detection` |
+
+### `FishAudioRealtime`
+
+Fish Audio Realtime-1 Mini speech-to-speech model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. It uses the OpenAI Realtime protocol and sends `mllm.vendor: "openai"`. Caller transcripts are always on.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Fish Audio API key |
+| `voice` | `str` | Yes | — | Fish voice ID |
+| `model` | `str` | No | `realtime-1-mini` | Model (`FishAudioRealtimeModels.MINI`) |
+| `url` | `str` | No | `wss://api.fish.audio/v1/realtime` | WebSocket URL (`FISH_AUDIO_REALTIME_URL`) |
+| `params` | `Dict[str, Any]` | No | `None` | Additional parameters |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `None` | MLLM turn detection configuration |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+### `SonioxOmnio`
+
+Soniox Omnio speech-to-speech model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. Omnio decides when the caller has finished and transcribes the caller itself, so `turn_detection` and `input_audio_transcription` aren't supported, including inside `params`.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Soniox API key |
+| `voice` | `str` | No | `Emma` | Voice; blank uses the default |
+| `model` | `str` | No | `omnio-v1` | Model (`SonioxOmnioModels.V1`); blank uses the default |
+| `url` | `str` | No | `wss://interactions-rt.soniox.com/v1/interactions-websocket` | WebSocket URL (`SONIOX_OMNIO_URL`); blank uses the default |
+| `single_language` | `bool` | No | `None` | Keep the whole call in the initial language |
+| `initial_language` | `str` | No | `None` | Initial language code, for example `"en"` |
+| `language_hints` | `List[str]` | No | `None` | Expected language codes |
+| `speed` | `float` | No | `None` | Speech speed, `0.7` to `1.3`; the SDK doesn't check the range |
+| `params` | `Dict[str, Any]` | No | `None` | Extra `mllm.params` fields; typed options win |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+### `RimePrism`
+
+Rime Prism speech-to-speech model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. Prism waits for the caller to finish speaking. Short responses such as "mm-hm" don't cut its reply; "wait, stop" does. `RimeTTS` is a separate provider and isn't in early access.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Rime API key |
+| `url` | `str` | No | `wss://prism.api.rime.ai/v1/realtime` | WebSocket URL (`RIME_PRISM_URL`); blank uses the default |
+| `voice` | `str` | No | `aurora` | Voice. `params["voice"]` is used when this is unset |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `server_vad` | You can also use `with_turn_detection` on the agent |
+| `params` | `Dict[str, Any]` | No | `None` | Extra `mllm.params` fields; typed options win |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
+
+### `GeminiLiveDuplex`
+
+Gemini Live Duplex 1 full-duplex voice model. [Early access](../guides/preview-endpoint.md), for ephemeral sessions only. It supports English (en-US), `server_vad` turn detection and prebuilt voices only, with no conversation history or text input.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `api_key` | `str` | Yes | — | Google API key |
+| `model` | `str` | No | `models/gemini-live-duplex-1` | Model (`GeminiLiveDuplexModels.LIVE_DUPLEX_1`) |
+| `url` | `str` | No | `wss://generativelanguage.googleapis.com/v1beta/interactions/live` | WebSocket URL (`GEMINI_LIVE_DUPLEX_URL`); blank uses the default |
+| `voice` | `str` | No | `None` | Prebuilt voice name |
+| `language` | `str` | No | `None` | Language code; only `en-US` is supported |
+| `thinking_level` | `str` | No | `None` | `low`, `medium` or `high` |
+| `google_search` | `bool` | No | `None` | Enable Google Search |
+| `additional_params` | `Dict[str, Any]` | No | `None` | Additional `mllm.params` fields; typed options win |
+| `turn_detection` | `MllmTurnDetectionConfig` | No | `server_vad` | Any other type is rejected |
+| `tools` / `mcp_servers` | `List` | No | `None` | Tools and MCP servers |
 
 ### `QwenOmni`
 
@@ -1039,14 +1104,16 @@ CN Alibaba Cloud Qwen Omni Realtime vendor (`mllm.vendor`: `"qwen_omni"`). Impor
 
 ### `GeminiLive`
 
-`GeminiLive` supports existing Gemini Live models and both public Gemini 3.8 voice models on the production gateway. Preview-era imports remain available as compatibility aliases.
+`GeminiLive` supports existing Gemini Live models and both public Gemini 3.8 voice models. `gemini-4-live`, `gemini-4-live-translate` and `models/gemini-live-1` are in [early access](../guides/preview-endpoint.md).
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `api_key` | `str` | Yes | — | Google Gemini API key |
 | `model` | `str` | No | `models/gemini-3.8-live` | Gemini Live model name |
-| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`; sent only for 3.8 Extended Thinking |
+| `thinking_level` | `str` | No | `None` | `low`, `medium`, or `high`; sent only for 3.8 Extended Thinking, `gemini-4-live` and `models/gemini-live-1` |
 | `language_codes` | `List[str]` | No | `None` | 3.8 language codes in `mllm.params.language_codes` |
+| `translate_to` | `str` | No | `None` | Target language, sent as `mllm.params.translate_to`; used by `gemini-4-live-translate` |
+| `echo_target_language` | `bool` | No | `None` | Sent as `mllm.params.echo_target_language` |
 | `url` | `str` | No | `None` | Custom endpoint; 3.8 defaults to the Gemini Developer API host |
 | `voice` | `str` | No | `None` | Voice name |
 | `failure_message` | `str` | No | `None` | Message played when the model call fails |

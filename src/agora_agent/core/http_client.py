@@ -2,6 +2,7 @@
 
 import asyncio
 import email.utils
+import math
 import re
 import time
 import typing
@@ -37,10 +38,14 @@ def _parse_retry_after(response_headers: httpx.Headers) -> typing.Optional[float
     """
     retry_after_ms = response_headers.get("retry-after-ms")
     if retry_after_ms is not None:
+        # Header values are strings: parse before comparing. A malformed value
+        # falls through to Retry-After instead of being silently discarded.
         try:
-            return int(retry_after_ms) / 1000 if retry_after_ms > 0 else 0
-        except Exception:
-            pass
+            milliseconds = float(retry_after_ms.strip())
+        except ValueError:
+            milliseconds = None
+        if milliseconds is not None and math.isfinite(milliseconds):
+            return milliseconds / 1000 if milliseconds > 0 else 0
 
     retry_after = response_headers.get("retry-after")
     if retry_after is None:
@@ -91,7 +96,7 @@ def _retry_timeout(response: httpx.Response, retries: int) -> float:
 
 
 def _should_retry(response: httpx.Response) -> bool:
-    retryable_400s = [429, 408, 409]
+    retryable_400s = [429, 408]
     return response.status_code >= 500 or response.status_code in retryable_400s
 
 
@@ -194,7 +199,7 @@ class HttpClient:
         ] = None,
         headers: typing.Optional[typing.Dict[str, typing.Any]] = None,
         request_options: typing.Optional[RequestOptions] = None,
-        retries: int = 2,
+        retries: int = 0,
         omit: typing.Optional[typing.Any] = None,
         force_multipart: typing.Optional[bool] = None,
     ) -> httpx.Response:
@@ -300,7 +305,7 @@ class HttpClient:
         ] = None,
         headers: typing.Optional[typing.Dict[str, typing.Any]] = None,
         request_options: typing.Optional[RequestOptions] = None,
-        retries: int = 2,
+        retries: int = 0,
         omit: typing.Optional[typing.Any] = None,
         force_multipart: typing.Optional[bool] = None,
     ) -> typing.Iterator[httpx.Response]:
@@ -407,7 +412,7 @@ class AsyncHttpClient:
         ] = None,
         headers: typing.Optional[typing.Dict[str, typing.Any]] = None,
         request_options: typing.Optional[RequestOptions] = None,
-        retries: int = 2,
+        retries: int = 0,
         omit: typing.Optional[typing.Any] = None,
         force_multipart: typing.Optional[bool] = None,
     ) -> httpx.Response:
@@ -510,7 +515,7 @@ class AsyncHttpClient:
         ] = None,
         headers: typing.Optional[typing.Dict[str, typing.Any]] = None,
         request_options: typing.Optional[RequestOptions] = None,
-        retries: int = 2,
+        retries: int = 0,
         omit: typing.Optional[typing.Any] = None,
         force_multipart: typing.Optional[bool] = None,
     ) -> typing.AsyncIterator[httpx.Response]:

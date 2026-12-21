@@ -33,7 +33,7 @@ requirements.txt
 .fern/replay.yml
 .gitattributes
 
-# Additive v3 preview adapter and typed staging contracts are maintained manually.
+# The v3 client and its types are maintained manually.
 src/agora_agent/v3/
 
 # Public token-only policy and transport enforcement are maintained manually.
@@ -42,6 +42,7 @@ src/agora_agent/core/public_auth.py
 src/agora_agent/core/http_client.py
 src/agora_agent/core/client_wrapper.py
 
-# Shared corrected release contract, local preview generation input/handoff.
+# The v3 API contract is the input of scripts/generate-v3-preview.py.
 openapi.json
 openapi.yaml
+LICENSE

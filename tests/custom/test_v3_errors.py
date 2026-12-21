@@ -13,9 +13,9 @@ from agora_agent import (
     AgoraV3Error,
     Area,
     AsyncAgora,
-    SavedAgent,
     NumberNotFoundError,
     PreconditionFailedError,
+    SavedAgent,
     SecretRefNotSupportedError,
     UnsupportedFieldError,
     V3ApiError,
@@ -123,8 +123,8 @@ def test_error_classes_are_exported_from_v3_and_package_root():
         lambda c: c.agents.get(agent_id=""),
         lambda c: c.agents.get(agent_id=".."),
         lambda c: c.agents.create(agent_name=""),
-        lambda c: c.secrets.create(
-            name="prod", secrets={"k": "v"}, request_options={"additional_headers": {"Idempotency-Key": "k"}}
+        lambda c: c.agents.create(
+            agent_name="Support", request_options={"additional_headers": {"Idempotency-Key": "k"}}
         ),
         lambda c: c.sessions.get(
             agent_session_id="s", request_options={"additional_headers": {"Idempotency-Key": "bad key"}}
@@ -206,7 +206,7 @@ def test_v2_shared_message_shortcut_keeps_plain_value_error():
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.parametrize(
-    "origin", ["ftp://preview.ai.agora.io", "https://user:pass@preview.ai.agora.io", "https://preview.ai.agora.io/path"]
+    "origin", ["ftp://agents.api.agora.io", "https://user:pass@agents.api.agora.io", "https://agents.api.agora.io/path"]
 )
 @pytest.mark.asyncio
 async def test_invalid_base_url_is_configuration_error(async_, origin):
@@ -221,7 +221,7 @@ async def test_invalid_base_url_is_configuration_error(async_, origin):
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
 async def test_invalid_environment_origin_is_configuration_error(async_, monkeypatch):
-    monkeypatch.setenv("AGORA_AGENTS_V3_BASE_URL", "https://preview.ai.agora.io?debug=1")
+    monkeypatch.setenv("AGORA_AGENTS_V3_BASE_URL", "https://agents.api.agora.io?debug=1")
     client = make_client(never, async_, v3_options=V3Options())
     with pytest.raises(V3ConfigurationError):
         await run(client.agents.list(), async_)

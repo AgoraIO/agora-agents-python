@@ -15,6 +15,8 @@ from ..agent_management.types.agent_think_agent_management_response import (
 )
 from ..agents.types.get_turns_agents_response import GetTurnsAgentsResponse
 from ..core.api_error import ApiError
+from ..v3 import types as platform_types
+from ..v3.errors import V3ValidationError
 from .agent import (
     Agent,
     GetTurnsOptions,
@@ -43,8 +45,37 @@ from .presets import (
     normalize_preset_input,
     resolve_session_presets,
 )
-from .preview.client import apply_preview_shape, create_preview_session_clients, required_preview_features
+from ..v3.preview import preview_matches
 from .token import _parse_numeric_uid, generate_convo_ai_token
+
+# A new session can be "starting" until the agent joins. The API decides which operations it accepts then.
+_ACTIVE_STATUSES = ("starting", "running")
+
+
+def _error_reason(error: BaseException, status_code: int) -> typing.Optional[str]:
+    body = getattr(error, "body", None)
+    if getattr(error, "status_code", None) != status_code or not isinstance(body, dict):
+        return None
+    return body.get("reason")
+
+
+def is_session_ended_error(error: BaseException) -> bool:
+    """Whether an API error says the session is already over."""
+    return _error_reason(error, 404) == "TaskNotFound" or _error_reason(error, 409) == "TaskNotRunning"
+
+
+def is_session_stopping_error(error: BaseException) -> bool:
+    """Whether an API error says the session is already stopping."""
+    return _error_reason(error, 409) == "TaskConflict"
+
+
+def _may_have_started(error: BaseException) -> bool:
+    """Whether a failed start request could still have created a session."""
+    status = getattr(error, "status_code", None)
+    if status is None:
+        from ..v3.errors import V3ConfigurationError, V3ValidationError
+        return not isinstance(error, (V3ConfigurationError, V3ValidationError))
+    return bool(status < 400 or status in (500, 502, 504))
 
 
 class _AgentSessionRequiredOptions(typing.TypedDict, total=True):
@@ -138,6 +169,10 @@ class _AgentSessionBase:
         # start/stop transition.
         self._v3_state_revision = 0
         self._v3_transition_pending = False
+        # "error" covers both a failed session and a failed stop call. This flag
+        # records whether the session behind the current ID is known to be over.
+        self._v3_ended = False
+        self._v3_ambiguous_start = False
         self._event_handlers: typing.Dict[
             str, typing.List[typing.Callable[..., None]]
         ] = {}
@@ -198,19 +233,15 @@ class _AgentSessionBase:
             )
         return self._agent_management
 
-    def _bind_session_clients(self, features: typing.Sequence[str]) -> None:
-        """Pin this session to production or preview without mutating its client."""
-        if features:
-            self._agents, self._agent_management = create_preview_session_clients(self._client, features)
-            from .preview.client import PREVIEW_API_BASE_URL
-
-            self._api_base_url = PREVIEW_API_BASE_URL
-            return
-        self._agents = self._client.agents
-        self._agent_management = getattr(self._client, "agent_management", None)
-        self._api_base_url = (
-            self._client.get_current_url() if hasattr(self._client, "get_current_url") else None
-        )
+    @staticmethod
+    def _reject_preview_providers(properties: typing.Any) -> None:
+        """Directly constructed sessions use the v2 API, which doesn't serve early access providers."""
+        matches = preview_matches(properties)
+        if matches:
+            raise ValueError(
+                f"{matches[0].label} needs a session created with agent.create_session(...) "
+                "or agent.create_async_session(...)."
+            )
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -511,6 +542,168 @@ class _AgentSessionBase:
         data["turns"] = turns
         return GetTurnsAgentsResponse(**data)
 
+    @staticmethod
+    def _v3_status_from_response(response: typing.Any, *, default: str) -> str:
+        """Local status for a session response. Unknown statuses pass through."""
+        returned = response.get("status") if isinstance(response, dict) else None
+        if not isinstance(returned, str) or not returned:
+            return default
+        lower = returned.lower()
+        # A server "idle" session exists but isn't running yet. The local "idle" means no session.
+        return {"failed": "error", "idle": "starting"}.get(lower, lower)
+
+    def _set_v3_status(self, response: typing.Any, *, default: str) -> None:
+        self._status = self._v3_status_from_response(response, default=default)
+        self._v3_ended = self._status in ("stopped", "error")
+
+    def _begin_v3_transition(self) -> None:
+        self._v3_state_revision += 1
+        self._v3_transition_pending = True
+
+    def _end_v3_transition(self) -> None:
+        self._v3_state_revision += 1
+        self._v3_transition_pending = False
+
+    def _check_v3_start(self) -> bool:
+        """Raise if a start is not allowed. Return whether the previous session must be checked first."""
+        assert self._session_backend is not None
+        if self._session_backend.get("retrieved"):
+            raise RuntimeError("Cannot start a retrieved session")
+        if self._agent_id is not None and self._session_backend["body"].get("idempotency_key") is not None:
+            raise RuntimeError("Create a new session handle and key after a successful idempotent start")
+        if self._v3_transition_pending or self._status not in ("idle", "stopping", "stopped", "error"):
+            raise RuntimeError(f"Cannot start session in {self._status} state")
+        if self._v3_ambiguous_start and self._is_v3_phone() and self._session_backend["body"].get("idempotency_key") is None:
+            raise RuntimeError(
+                "The previous call request may have been accepted, so starting again could dial twice. "
+                "Check client.sessions.list() first, then create a new session. "
+                "Pass idempotency_key when creating a call to make start() safe to retry."
+            )
+        return self._agent_id is not None and not self._v3_ended and self._status in ("stopping", "error")
+
+    def _is_v3_phone(self) -> bool:
+        assert self._session_backend is not None
+        return bool(self._session_backend["body"]["transport"]["type"] == "telephony")
+
+    def _v3_previous_ended(self, response: typing.Any, error: typing.Optional[Exception]) -> bool:
+        """Decide from a session lookup whether a new start may proceed, and whether the old session is over."""
+        if error is not None:
+            if is_session_ended_error(error):
+                return True
+            if self._is_v3_phone():
+                raise RuntimeError(
+                    f"Could not check whether call {self._agent_id} has ended, and starting again could dial twice. "
+                    "Retry start(), call stop() again, or create a new session."
+                ) from error
+            # The API rejects a second agent on the same channel and UID.
+            return False
+        if self._v3_status_from_response(response, default="running") in ("stopped", "error"):
+            return True
+        raise RuntimeError(
+            f"Session {self._agent_id} is still active. Call stop() again, or create a new session to start another."
+        )
+
+    def _begin_v3_start(self) -> typing.Tuple[typing.Optional[str], bool]:
+        """Hide the previous ID while starting, and return it so a failed start can restore it."""
+        previous = (self._agent_id, self._v3_ended)
+        self._agent_id = None
+        self._v3_ended = False
+        self._v3_ambiguous_start = False
+        self._status = "starting"
+        return previous
+
+    def _finish_v3_start(self, raw: typing.Any) -> str:
+        assert self._session_backend is not None
+        response = raw.data
+        identifier = response.get("agent_session_id") if isinstance(response, dict) else None
+        if not isinstance(identifier, str) or not identifier:
+            from ..v3._transport import contract_violation
+            raise contract_violation(raw, "Session response is missing agent_session_id")
+        self._agent_id = identifier
+        self._session_backend["successfully_started"] = True
+        self._set_v3_status(response, default="running")
+        self._end_v3_transition()
+        self._emit("started", {"agent_id": identifier, "agent_session_id": identifier})
+        return identifier
+
+    def _fail_v3_start(
+        self, error: BaseException, previous: typing.Tuple[typing.Optional[str], bool], *, sent: bool
+    ) -> None:
+        self._agent_id, self._v3_ended = previous
+        self._v3_ambiguous_start = sent and _may_have_started(error)
+        self._status = "error"
+        self._end_v3_transition()
+        self._emit("error", error)
+
+    def _check_v3_stop(self) -> str:
+        if self._agent_id is None or self._v3_transition_pending or self._v3_ended or self._status in ("idle", "stopped"):
+            raise RuntimeError(f"Cannot stop session in {self._status} state")
+        return self._agent_id
+
+    def _finish_v3_stop(self, response: typing.Any) -> None:
+        self._set_v3_status(response, default="stopped")
+        self._end_v3_transition()
+        if self._status == "stopped":
+            self._emit("stopped", {"agent_id": self._agent_id, "agent_session_id": self._agent_id})
+
+    def _fail_v3_stop(self, error: BaseException) -> bool:
+        """Record a failed stop. Return True when the error means there is nothing left to stop."""
+        if is_session_ended_error(error):
+            self._finish_v3_stop({"status": "stopped"})
+            return True
+        if is_session_stopping_error(error):
+            self._status = "stopping"
+            self._end_v3_transition()
+            return True
+        self._status = "error"
+        self._end_v3_transition()
+        self._emit("error", error)
+        return False
+
+    @staticmethod
+    def _resolve_v3_say_options(
+        priority: typing.Optional[str],
+        interruptable: typing.Optional[bool],
+        if_busy: typing.Optional[platform_types.SpeakIfBusy],
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy],
+        options: typing.Optional["SayOptions"],
+    ) -> typing.Tuple[
+        typing.Optional[platform_types.SpeakIfBusy],
+        typing.Optional[platform_types.ActionInterruptionPolicy],
+    ]:
+        resolved_priority = priority
+        resolved_interruptable = interruptable
+        if options is not None:
+            if resolved_priority is None and "priority" in options:
+                resolved_priority = options["priority"]
+            if resolved_interruptable is None and "interruptable" in options:
+                resolved_interruptable = options["interruptable"]
+        if resolved_priority is not None and if_busy is not None:
+            raise V3ValidationError("Supply either priority or if_busy, not both")
+        if resolved_interruptable is not None and interruption is not None:
+            raise V3ValidationError("Supply either interruptable or interruption, not both")
+        resolved_if_busy: typing.Optional[platform_types.SpeakIfBusy] = if_busy
+        if resolved_priority is not None:
+            mapping: typing.Dict[str, platform_types.SpeakIfBusy] = {
+                "INTERRUPT": "interrupt",
+                "APPEND": "queue",
+                "IGNORE": "drop",
+                "interrupt": "interrupt",
+                "append": "queue",
+                "queue": "queue",
+                "ignore": "drop",
+                "drop": "drop",
+            }
+            if resolved_priority not in mapping:
+                raise V3ValidationError(f"Unsupported say priority: {resolved_priority}")
+            resolved_if_busy = mapping[resolved_priority]
+        resolved_interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = interruption
+        if resolved_interruptable is not None:
+            if not isinstance(resolved_interruptable, bool):
+                raise V3ValidationError("interruptable must be a bool")
+            resolved_interruption = "inherit" if resolved_interruptable else "off"
+        return resolved_if_busy, resolved_interruption
+
     # ------------------------------------------------------------------
     # Event handling
     # ------------------------------------------------------------------
@@ -603,39 +796,30 @@ class AgentSession(_AgentSessionBase):
             If avatar/TTS configuration is invalid.
         """
         if self._session_backend is not None:
-            if self._session_backend.get("retrieved"):
-                raise RuntimeError("Cannot start a retrieved session")
-            if self._agent_id is not None and self._session_backend["body"].get("idempotency_key") is not None:
-                raise RuntimeError("Create a new session handle and key after a successful idempotent start")
-            if self._status not in ("idle", "stopped", "error"):
-                raise RuntimeError(f"Cannot start session in {self._status} state")
-            self._v3_state_revision += 1
-            self._v3_transition_pending = True
-            self._agent_id = None
-            self._status = "starting"
+            check_previous = self._check_v3_start()
+            self._begin_v3_transition()
+            if check_previous:
+                current, lookup_error = None, None
+                try:
+                    try:
+                        current = self._client.sessions.get(agent_session_id=self._agent_id)
+                    except Exception as error:
+                        lookup_error = error
+                    self._v3_ended = self._v3_previous_ended(current, lookup_error)
+                except BaseException:
+                    self._end_v3_transition()
+                    raise
+            previous = self._begin_v3_start()
+            sent = False
             try:
-                resource = self._client.sessions
-                raw_resource = resource.with_raw_response
+                raw_resource = self._client.sessions.with_raw_response
                 method = raw_resource.start if self._session_backend["stored"] else raw_resource.start_ephemeral
                 from .session_backend import prepare_start_body
-                raw = method(**prepare_start_body(self))
-                response = raw.data
-                identifier = response.get("agent_session_id") if isinstance(response, dict) else None
-                if not isinstance(identifier, str) or not identifier:
-                    from ..v3._transport import contract_violation
-                    raise contract_violation(raw, "Session response is missing agent_session_id")
-                self._agent_id = identifier
-                self._session_backend["successfully_started"] = True
-                self._status = "error" if str(response["status"]).upper() == "FAILED" else str(response["status"]).lower()
-                self._v3_state_revision += 1
-                self._v3_transition_pending = False
-                self._emit("started", {"agent_id": identifier, "agent_session_id": identifier})
-                return identifier
+                body = prepare_start_body(self)
+                sent = True
+                return self._finish_v3_start(method(**body))
             except BaseException as error:
-                self._status = "error"
-                self._v3_state_revision += 1
-                self._v3_transition_pending = False
-                self._emit("error", error)
+                self._fail_v3_start(error, previous, sent=sent)
                 raise
         if self._status not in ("idle", "stopped", "error"):
             raise RuntimeError(f"Cannot start session in {self._status} state")
@@ -671,8 +855,7 @@ class AgentSession(_AgentSessionBase):
                 properties,
             )
 
-            apply_preview_shape(resolved_properties)
-            self._bind_session_clients(required_preview_features(resolved_properties))
+            self._reject_preview_providers(resolved_properties)
 
             if self._debug:
                 print("[Agora Debug] Starting agent session...")
@@ -720,38 +903,25 @@ class AgentSession(_AgentSessionBase):
     def stop(self) -> None:
         """Stop the agent session.
 
-        If the agent has already stopped (e.g., crashed or timed out), the
-        server returns 404, which this method treats as a successful stop
-        rather than raising an error.
+        Succeeds if the session has already ended or is already stopping. The
+        service stops sessions asynchronously, so ``status`` can be
+        ``stopping`` afterwards. ``stopped`` is emitted once this call confirms
+        that the session has ended.
+
+        If the request fails, the session may still be running. It keeps its ID,
+        and you can call ``stop()`` again.
         """
         if self._session_backend is not None:
-            if self._status not in ("starting", "running") or not self._agent_id:
-                raise RuntimeError(f"Cannot stop session in {self._status} state")
-            self._v3_state_revision += 1
-            self._v3_transition_pending = True
+            session_id = self._check_v3_stop()
+            self._begin_v3_transition()
             self._status = "stopping"
             try:
-                self._client.sessions.stop(agent_session_id=self._agent_id)
+                response = self._client.sessions.stop(agent_session_id=session_id)
             except BaseException as error:
-                if getattr(error, "status_code", None) == 409:
-                    error_body = getattr(error, "body", None)
-                    reason = error_body.get("reason") if isinstance(error_body, dict) else None
-                    if reason == "TaskNotRunning":
-                        self._status = "stopped"
-                    elif reason == "TaskConflict":
-                        self._status = "stopping"
-                    else:
-                        self._status = "error"
-                else:
-                    self._status = "error"
-                self._v3_state_revision += 1
-                self._v3_transition_pending = False
-                self._emit("error", error)
+                if self._fail_v3_stop(error):
+                    return
                 raise
-            self._status = "stopped"
-            self._v3_state_revision += 1
-            self._v3_transition_pending = False
-            self._emit("stopped", {"agent_id": self._agent_id, "agent_session_id": self._agent_id})
+            self._finish_v3_stop(response)
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot stop session in {self._status} state")
@@ -779,14 +949,54 @@ class AgentSession(_AgentSessionBase):
             self._emit("error", e)
             raise
 
+    def speak(
+        self,
+        text: str,
+        *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Speak ``text`` directly in a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("speak is only supported for Platform sessions; use say() for legacy v2 sessions")
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+            raise RuntimeError(f"Cannot speak in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "text": text}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return self._client.sessions.speak(**kwargs)
+
+    def inject(
+        self,
+        messages: typing.List[platform_types.InjectMessage],
+        *,
+        if_busy: typing.Optional[platform_types.InjectIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Inject a user message into a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("inject is only supported for Platform sessions; use think() for legacy v2 sessions")
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+            raise RuntimeError(f"Cannot inject in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "messages": messages}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return self._client.sessions.inject(**kwargs)
+
     def say(
         self,
         text: str,
         priority: typing.Optional[str] = None,
         interruptable: typing.Optional[bool] = None,
         *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
         options: typing.Optional["SayOptions"] = None,
-    ) -> None:
+    ) -> typing.Any:
         """Send a message to be spoken by the agent.
 
         Parameters
@@ -797,9 +1007,20 @@ class AgentSession(_AgentSessionBase):
             Priority of the message (``INTERRUPT``, ``APPEND``, ``IGNORE``).
         interruptable : bool, optional
             Whether the message can be interrupted by the user.
+        if_busy : SpeakIfBusy, optional
+            Platform session busy policy (``interrupt``, ``queue``, ``drop``).
+        interruption : ActionInterruptionPolicy, optional
+            Platform session interruption policy (``inherit``, ``off``).
         """
         if self._session_backend is not None:
-            raise NotImplementedError("say is not documented for stored or ephemeral sessions")
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+                raise RuntimeError(f"Cannot say in {self._status} state")
+            resolved_if_busy, resolved_interruption = self._resolve_v3_say_options(
+                priority, interruptable, if_busy, interruption, options
+            )
+            return self.speak(text, if_busy=resolved_if_busy, interruption=resolved_interruption)
+        if if_busy is not None or interruption is not None:
+            raise ValueError("if_busy and interruption are only supported on Platform sessions")
         if self._status != "running":
             raise RuntimeError(f"Cannot say in {self._status} state")
         if not self._agent_id:
@@ -820,10 +1041,12 @@ class AgentSession(_AgentSessionBase):
             **kwargs,
         )
 
-    def interrupt(self) -> None:
+    def interrupt(self) -> typing.Any:
         """Interrupt the agent while it is speaking or thinking."""
         if self._session_backend is not None:
-            raise NotImplementedError("interrupt is not documented for stored or ephemeral sessions")
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+                raise RuntimeError(f"Cannot interrupt in {self._status} state")
+            return self._client.sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
             raise RuntimeError(f"Cannot interrupt in {self._status} state")
         if not self._agent_id:
@@ -832,6 +1055,24 @@ class AgentSession(_AgentSessionBase):
         self._agents.interrupt(
             self._app_id, self._agent_id, request_options=self._request_options()
         )
+
+    def history(self) -> platform_types.SessionHistory:
+        """Read the Platform session's conversation history (``GET /sessions/{id}/history``).
+
+        Returns a :class:`~agora_agent.v3.types.SessionHistory` with ``status``,
+        optional ``start_ts`` (Unix seconds) and ``items`` (oldest first). Replace
+        any previous view on each read; the runtime may merge entries and omit
+        older turns. Unknown additive response fields are returned unchanged.
+
+        Only the session ID is checked locally, so the server decides whether
+        history is available: ``403 HistoryDisabled`` (retention ``none``),
+        ``404 TaskNotFound`` and ``409 TaskNotRunning`` raise ``V3ApiError``.
+        """
+        if self._session_backend is None:
+            raise NotImplementedError("history is only supported for Platform sessions; use get_history() for legacy v2 sessions")
+        if not self._agent_id:
+            raise RuntimeError(f"Cannot read history in {self._status} state; start the session first")
+        return self._client.sessions.history(agent_session_id=self._agent_id)
 
     def think(
         self,
@@ -851,7 +1092,7 @@ class AgentSession(_AgentSessionBase):
         preserve the pre-v2.7 behavior.
         """
         if self._session_backend is not None:
-            raise NotImplementedError("think is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("think is not supported for Platform sessions; use inject() instead")
         if self._status != "running":
             raise RuntimeError(f"Cannot think in {self._status} state")
         if not self._agent_id:
@@ -887,7 +1128,7 @@ class AgentSession(_AgentSessionBase):
             Partial configuration to update.
         """
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
             self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
@@ -908,7 +1149,7 @@ class AgentSession(_AgentSessionBase):
     def get_history(self) -> typing.Any:
         """Get the conversation history."""
         if self._session_backend is not None:
-            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions; use history() instead")
         if not self._agent_id:
             raise RuntimeError("No agent ID available")
 
@@ -927,7 +1168,7 @@ class AgentSession(_AgentSessionBase):
             transition_pending = self._v3_transition_pending
             response = self._client.sessions.get(agent_session_id=session_id)
             if revision == self._v3_state_revision and session_id == self._agent_id and not transition_pending and not self._v3_transition_pending:
-                self._status = "error" if str(response["status"]).upper() == "FAILED" else str(response["status"]).lower()
+                self._set_v3_status(response, default="running")
             return response
         if not self._agent_id:
             raise RuntimeError("No agent ID available")
@@ -1075,39 +1316,30 @@ class AsyncAgentSession(_AgentSessionBase):
             If avatar/TTS configuration is invalid.
         """
         if self._session_backend is not None:
-            if self._session_backend.get("retrieved"):
-                raise RuntimeError("Cannot start a retrieved session")
-            if self._agent_id is not None and self._session_backend["body"].get("idempotency_key") is not None:
-                raise RuntimeError("Create a new session handle and key after a successful idempotent start")
-            if self._status not in ("idle", "stopped", "error"):
-                raise RuntimeError(f"Cannot start session in {self._status} state")
-            self._v3_state_revision += 1
-            self._v3_transition_pending = True
-            self._agent_id = None
-            self._status = "starting"
+            check_previous = self._check_v3_start()
+            self._begin_v3_transition()
+            if check_previous:
+                current, lookup_error = None, None
+                try:
+                    try:
+                        current = await self._client.sessions.get(agent_session_id=self._agent_id)
+                    except Exception as error:
+                        lookup_error = error
+                    self._v3_ended = self._v3_previous_ended(current, lookup_error)
+                except BaseException:
+                    self._end_v3_transition()
+                    raise
+            previous = self._begin_v3_start()
+            sent = False
             try:
-                resource = self._client.sessions
-                raw_resource = resource.with_raw_response
+                raw_resource = self._client.sessions.with_raw_response
                 method = raw_resource.start if self._session_backend["stored"] else raw_resource.start_ephemeral
                 from .session_backend import prepare_start_body
-                raw = await method(**prepare_start_body(self))
-                response = raw.data
-                identifier = response.get("agent_session_id") if isinstance(response, dict) else None
-                if not isinstance(identifier, str) or not identifier:
-                    from ..v3._transport import contract_violation
-                    raise contract_violation(raw, "Session response is missing agent_session_id")
-                self._agent_id = identifier
-                self._session_backend["successfully_started"] = True
-                self._status = "error" if str(response["status"]).upper() == "FAILED" else str(response["status"]).lower()
-                self._v3_state_revision += 1
-                self._v3_transition_pending = False
-                self._emit("started", {"agent_id": identifier, "agent_session_id": identifier})
-                return identifier
+                body = prepare_start_body(self)
+                sent = True
+                return self._finish_v3_start(await method(**body))
             except BaseException as error:
-                self._status = "error"
-                self._v3_state_revision += 1
-                self._v3_transition_pending = False
-                self._emit("error", error)
+                self._fail_v3_start(error, previous, sent=sent)
                 raise
         if self._status not in ("idle", "stopped", "error"):
             raise RuntimeError(f"Cannot start session in {self._status} state")
@@ -1143,8 +1375,7 @@ class AsyncAgentSession(_AgentSessionBase):
                 properties,
             )
 
-            apply_preview_shape(resolved_properties)
-            self._bind_session_clients(required_preview_features(resolved_properties))
+            self._reject_preview_providers(resolved_properties)
 
             if self._debug:
                 print("[Agora Debug] Starting agent session...")
@@ -1192,38 +1423,25 @@ class AsyncAgentSession(_AgentSessionBase):
     async def stop(self) -> None:
         """Stop the agent session.
 
-        If the agent has already stopped (e.g., crashed or timed out), the
-        server returns 404, which this method treats as a successful stop
-        rather than raising an error.
+        Succeeds if the session has already ended or is already stopping. The
+        service stops sessions asynchronously, so ``status`` can be
+        ``stopping`` afterwards. ``stopped`` is emitted once this call confirms
+        that the session has ended.
+
+        If the request fails, the session may still be running. It keeps its ID,
+        and you can call ``stop()`` again.
         """
         if self._session_backend is not None:
-            if self._status not in ("starting", "running") or not self._agent_id:
-                raise RuntimeError(f"Cannot stop session in {self._status} state")
-            self._v3_state_revision += 1
-            self._v3_transition_pending = True
+            session_id = self._check_v3_stop()
+            self._begin_v3_transition()
             self._status = "stopping"
             try:
-                await self._client.sessions.stop(agent_session_id=self._agent_id)
+                response = await self._client.sessions.stop(agent_session_id=session_id)
             except BaseException as error:
-                if getattr(error, "status_code", None) == 409:
-                    error_body = getattr(error, "body", None)
-                    reason = error_body.get("reason") if isinstance(error_body, dict) else None
-                    if reason == "TaskNotRunning":
-                        self._status = "stopped"
-                    elif reason == "TaskConflict":
-                        self._status = "stopping"
-                    else:
-                        self._status = "error"
-                else:
-                    self._status = "error"
-                self._v3_state_revision += 1
-                self._v3_transition_pending = False
-                self._emit("error", error)
+                if self._fail_v3_stop(error):
+                    return
                 raise
-            self._status = "stopped"
-            self._v3_state_revision += 1
-            self._v3_transition_pending = False
-            self._emit("stopped", {"agent_id": self._agent_id, "agent_session_id": self._agent_id})
+            self._finish_v3_stop(response)
             return
         if self._status != "running":
             raise RuntimeError(f"Cannot stop session in {self._status} state")
@@ -1251,14 +1469,54 @@ class AsyncAgentSession(_AgentSessionBase):
             self._emit("error", e)
             raise
 
+    async def speak(
+        self,
+        text: str,
+        *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Speak ``text`` directly in a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("speak is only supported for Platform sessions; use say() for legacy v2 sessions")
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+            raise RuntimeError(f"Cannot speak in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "text": text}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return await self._client.sessions.speak(**kwargs)
+
+    async def inject(
+        self,
+        messages: typing.List[platform_types.InjectMessage],
+        *,
+        if_busy: typing.Optional[platform_types.InjectIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
+    ) -> platform_types.SessionActionReceipt:
+        """Inject a user message into a running Platform session."""
+        if self._session_backend is None:
+            raise NotImplementedError("inject is only supported for Platform sessions; use think() for legacy v2 sessions")
+        if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+            raise RuntimeError(f"Cannot inject in {self._status} state")
+        kwargs: typing.Dict[str, typing.Any] = {"agent_session_id": self._agent_id, "messages": messages}
+        if if_busy is not None:
+            kwargs["if_busy"] = if_busy
+        if interruption is not None:
+            kwargs["interruption"] = interruption
+        return await self._client.sessions.inject(**kwargs)
+
     async def say(
         self,
         text: str,
         priority: typing.Optional[str] = None,
         interruptable: typing.Optional[bool] = None,
         *,
+        if_busy: typing.Optional[platform_types.SpeakIfBusy] = None,
+        interruption: typing.Optional[platform_types.ActionInterruptionPolicy] = None,
         options: typing.Optional["SayOptions"] = None,
-    ) -> None:
+    ) -> typing.Any:
         """Send a message to be spoken by the agent.
 
         Parameters
@@ -1269,9 +1527,20 @@ class AsyncAgentSession(_AgentSessionBase):
             Priority of the message (``INTERRUPT``, ``APPEND``, ``IGNORE``).
         interruptable : bool, optional
             Whether the message can be interrupted by the user.
+        if_busy : SpeakIfBusy, optional
+            Platform session busy policy (``interrupt``, ``queue``, ``drop``).
+        interruption : ActionInterruptionPolicy, optional
+            Platform session interruption policy (``inherit``, ``off``).
         """
         if self._session_backend is not None:
-            raise NotImplementedError("say is not documented for stored or ephemeral sessions")
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+                raise RuntimeError(f"Cannot say in {self._status} state")
+            resolved_if_busy, resolved_interruption = self._resolve_v3_say_options(
+                priority, interruptable, if_busy, interruption, options
+            )
+            return await self.speak(text, if_busy=resolved_if_busy, interruption=resolved_interruption)
+        if if_busy is not None or interruption is not None:
+            raise ValueError("if_busy and interruption are only supported on Platform sessions")
         if self._status != "running":
             raise RuntimeError(f"Cannot say in {self._status} state")
         if not self._agent_id:
@@ -1292,10 +1561,12 @@ class AsyncAgentSession(_AgentSessionBase):
             **kwargs,
         )
 
-    async def interrupt(self) -> None:
+    async def interrupt(self) -> typing.Any:
         """Interrupt the agent while it is speaking or thinking."""
         if self._session_backend is not None:
-            raise NotImplementedError("interrupt is not documented for stored or ephemeral sessions")
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
+                raise RuntimeError(f"Cannot interrupt in {self._status} state")
+            return await self._client.sessions.interrupt(agent_session_id=self._agent_id)
         if self._status != "running":
             raise RuntimeError(f"Cannot interrupt in {self._status} state")
         if not self._agent_id:
@@ -1304,6 +1575,24 @@ class AsyncAgentSession(_AgentSessionBase):
         await self._agents.interrupt(
             self._app_id, self._agent_id, request_options=self._request_options()
         )
+
+    async def history(self) -> platform_types.SessionHistory:
+        """Read the Platform session's conversation history (``GET /sessions/{id}/history``).
+
+        Returns a :class:`~agora_agent.v3.types.SessionHistory` with ``status``,
+        optional ``start_ts`` (Unix seconds) and ``items`` (oldest first). Replace
+        any previous view on each read; the runtime may merge entries and omit
+        older turns. Unknown additive response fields are returned unchanged.
+
+        Only the session ID is checked locally, so the server decides whether
+        history is available: ``403 HistoryDisabled`` (retention ``none``),
+        ``404 TaskNotFound`` and ``409 TaskNotRunning`` raise ``V3ApiError``.
+        """
+        if self._session_backend is None:
+            raise NotImplementedError("history is only supported for Platform sessions; use get_history() for legacy v2 sessions")
+        if not self._agent_id:
+            raise RuntimeError(f"Cannot read history in {self._status} state; start the session first")
+        return await self._client.sessions.history(agent_session_id=self._agent_id)
 
     async def think(
         self,
@@ -1323,7 +1612,7 @@ class AsyncAgentSession(_AgentSessionBase):
         preserve the pre-v2.7 behavior.
         """
         if self._session_backend is not None:
-            raise NotImplementedError("think is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("think is not supported for Platform sessions; use inject() instead")
         if self._status != "running":
             raise RuntimeError(f"Cannot think in {self._status} state")
         if not self._agent_id:
@@ -1359,7 +1648,7 @@ class AsyncAgentSession(_AgentSessionBase):
             Partial configuration to update.
         """
         if self._session_backend is not None:
-            if self._status != "running" or not self._agent_id:
+            if self._status not in _ACTIVE_STATUSES or not self._agent_id:
                 raise RuntimeError(f"Cannot update in {self._status} state")
             from .session_backend import update_body
             await self._client.sessions.update(agent_session_id=self._agent_id, **update_body(properties))
@@ -1380,7 +1669,7 @@ class AsyncAgentSession(_AgentSessionBase):
     async def get_history(self) -> typing.Any:
         """Get the conversation history."""
         if self._session_backend is not None:
-            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions")
+            raise NotImplementedError("get_history is not documented for stored or ephemeral sessions; use history() instead")
         if not self._agent_id:
             raise RuntimeError("No agent ID available")
 
@@ -1399,7 +1688,7 @@ class AsyncAgentSession(_AgentSessionBase):
             transition_pending = self._v3_transition_pending
             response = await self._client.sessions.get(agent_session_id=session_id)
             if revision == self._v3_state_revision and session_id == self._agent_id and not transition_pending and not self._v3_transition_pending:
-                self._status = "error" if str(response["status"]).upper() == "FAILED" else str(response["status"]).lower()
+                self._set_v3_status(response, default="running")
             return response
         if not self._agent_id:
             raise RuntimeError("No agent ID available")

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from test_v3_preview import make_client
+from test_v3_preview import any_tts, make_client, managed_llm
 
 from agora_agent import (
     Agent,
@@ -42,7 +42,7 @@ def test_required_provider_language_survives_platform_mapping(vendor, interactio
         requests.append(request)
         return httpx.Response(201, json={"agent_id": "saved", "agent_name": "languages"}, headers={"ETag": '"1"'})
 
-    agent = Agent(make_client(handler)).with_stt(vendor)
+    agent = Agent(make_client(handler)).with_stt(vendor).with_llm(managed_llm()).with_tts(any_tts())
     before = copy.deepcopy(agent.config)
     if interaction_language:
         agent = agent.with_turn_detection({"language": interaction_language})
@@ -133,7 +133,7 @@ async def test_inline_and_saved_sessions_after_save(async_):
             return httpx.Response(201, json={"agent_id": "saved", "agent_name": "support"}, headers={"ETag": '"1"'})
         return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING", "create_ts": 1})
     client = make_client(handler, async_, basic=True)
-    agent = Agent(client).with_llm(OpenAI(model="gpt-5.6-luna"))
+    agent = Agent(client).with_llm(OpenAI(model="gpt-5.6-luna")).with_tts(any_tts())
     handle = await agent.save_async(name="support") if async_ else agent.save(name="support")
     create = agent.create_async_session if async_ else agent.create_session
     session = create(channel="room", agent_uid="1", remote_uids=["2"], idle_timeout=30)
@@ -205,7 +205,7 @@ def test_rtc_token_generated_once_and_explicit_tokens_preserved(monkeypatch):
     monkeypatch.setattr("agora_agent.agentkit.token.generate_convo_ai_token", lambda **kw: signed.append(kw) or "rtc-generated")
     client = make_client(lambda _: pytest.fail("no HTTP"))
     client.app_certificate = "certificate"
-    agent = Agent(client).with_llm(OpenAI(model="gpt-5.6-luna"))
+    agent = Agent(client).with_llm(OpenAI(model="gpt-5.6-luna")).with_tts(any_tts())
     session = agent.create_session(channel="room", agent_uid="1", remote_uids=["2"], idempotency_key="retry")
     client.app_certificate = "changed"
     assert prepare_start_body(session)["transport"]["token"] == "rtc-generated"
@@ -246,7 +246,7 @@ def test_rtc_token_identity_range_and_non_idempotent_refresh(monkeypatch):
     monkeypatch.setattr("agora_agent.agentkit.token.generate_convo_ai_token", lambda **kw: signed.append(kw) or str(len(signed)))
     client = make_client(lambda _: pytest.fail("no HTTP"))
     client.app_certificate = "cert"
-    agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini"))
+    agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini")).with_tts(any_tts())
     session = agent.create_session(channel="r", agent_uid="1", remote_uids=["2"])
     assert prepare_start_body(session)["transport"]["token"] == "1"
     session._session_backend["successfully_started"] = True
@@ -276,7 +276,7 @@ async def test_rtc_token_refreshes_on_restart_not_failed_retry(async_, monkeypat
         return httpx.Response(200, json={"agent_session_id": "s", "status": "RUNNING", "create_ts": 1})
     client = make_client(handler, async_)
     client.app_certificate = "certificate"
-    agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini"))
+    agent = Agent(client).with_llm(OpenAI(model="gpt-5-mini")).with_tts(any_tts())
     create = agent.create_async_session if async_ else agent.create_session
     session = create(channel="room", agent_uid="1", remote_uids=["2"])
     with pytest.raises(Exception):

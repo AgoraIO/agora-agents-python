@@ -4,11 +4,95 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [v3.0.0] — 2026-12-21
 
-- Add `interrupt_duration_ms` (120–1200, default 160) and `prefix_padding_ms` (0–5000, default 800) to semantic start-of-speech detection (`pipeline.turn_detection.start_of_speech` with `type: "semantic"`), matching the 20261127 API preview release. The shared `openapi.json`/`openapi.yaml`, the packaged snapshot and the generated `SemanticTurnStart` / `AgentRequest_SemanticTurnStart` TypedDicts now include both fields, and they are validated locally before any request, as for VAD. AgentKit `with_turn_detection` maps them from either `semantic_config` or the flat v3 shape. The SDK injects no defaults.
+AgentKit now runs on the v3 Conversational AI API: configure an `Agent` once, then start a session with it or save it for reuse. Follow the [upgrade guide](docs/guides/v3-api-preview.md#upgrade-from-v2).
 
-- Fix AgentKit turn-detection mapping rejecting `end_of_speech.max_wait_ms: -1` (wait with no timeout), which the API accepts. The 500 ms minimum now applies only to `end_of_speech` and skips `-1`; previously it also ran on `start_of_speech` and reported the error under `end_of_speech`.
+### Breaking changes
+
+**Sessions**
+
+- **Session type** — `agent.create_session()` started a v2 agent. It now creates a v3 ephemeral session. Use `agent.save()` and `saved.create_session()` to run a stored agent.
+- **Session ID** — `session.start()` and `session.id` returned the v2 agent ID. They now return the `agent_session_id`.
+- **One user per session** — `remote_uids=["*"]` or several UIDs → exactly one UID, the one your end user joins with.
+- **Required stages** — A cascaded agent needs an LLM and a TTS vendor. Saving or starting one without them raises an error that names the missing stage.
+- **Session options** — `enable_string_uid`, `preset`, `pipeline_id` and `expires_in` are rejected. String UIDs are detected from the value. Agents built with `pipeline_id` or `with_sal()` can't start or be saved.
+- **Session name** — `name` was sent to the API. It is now only a local label. Use `labels` for metadata.
+- **Stop status** — `session.stop()` always ended in `stopped`. The status is now what the API reports, often `stopping`. Call `get_info()` to confirm the end.
+- **Start status** — A session can be `starting` after `start()` returns. Wait for `running` before calling `say()`, `inject()`, `interrupt()` or `update()`, or handle `409 TaskNotRunning`.
+- **Session methods** — `think()` → `inject()`. `get_history()` → `history()`, while the session runs. `get_turns()` and `get_all_turns()` have no v3 equivalent.
+- **Runtime updates** — `session.update()` accepts only `token`, `messages`, `llm.params`, `mllm.params` and `mllm.messages`.
+
+**Settings that moved**
+
+- **System prompt** — LLM `system_messages` and MLLM `instructions` → `agent.with_instructions()`.
+- **Message history** — MLLM `messages` and other LLM history → `agent.with_messages()`.
+- **Greeting** — `greeting_message` on the LLM or MLLM, and `with_greeting_configs()` → `agent.with_greeting(text, on=..., delay_ms=...)`. `greeting_audio_url` is removed.
+- **Failure message and history limit** — `with_failure_message()` and `with_max_history()` → `failure_message` and `max_history` on the LLM vendor. MLLM vendors don't support `failure_message`.
+- **Interruption** — `with_interruption()` → `interruption` inside `with_turn_detection()`.
+- **Turn detection** — `mode`, `config` and the flat fields deprecated in v2 → `start_of_speech` and `end_of_speech`, each with a `type` and its settings beside it.
+- **Filler words** — `enable` → `enabled`, and `fixed_time_config` and other nested settings move up one level.
+- **Silence** — `parameters.silence_config` → `agent.with_silence()`.
+- **Labels** — `agent.with_labels()` → `labels=` on the session or call.
+- **Encryption** — `agent.with_rtc()` → `encryption=` on the session, with a named mode such as `aes_256_gcm2` instead of a number.
+- **Audio scenario** — `agent.with_audio_scenario()` → `audio_scenario=` on the session.
+- **Farewell and retention** — `parameters.farewell_config` → `graceful_stop=`, and `parameters.opt_out` → `data_policy={"retention": "none"}`, on the session or call.
+- **Geofence** — `agent.with_geofence()` → `geofence=` on the session, with lowercase areas. The v3 API doesn't support it yet, so starting a session that sets it fails.
+- **Tools** — `with_tools()` and `advanced_features.enable_tools` are removed. Set `tools` or `mcp_servers` on the LLM or MLLM vendor.
+- **Template variables** — LLM `template_variables` → `agent.with_variable()` and `values=` on the session.
+
+**Removed**
+
+- **Parameters** — `with_parameters()` and `with_advanced_features()` are removed. RTM is always on. `speak`, `enable_metrics`, `enable_error_message` and `data_channel` have no v3 equivalent.
+- **`mllm_direct_audio`** — This parameter streams the caller's audio straight to the speech-to-speech model. It has no v3 field yet.
+- **Preview gateway** — Early access providers used a separate preview gateway for the whole session. They now use the standard v3 endpoint, in ephemeral sessions only. Saving an agent that uses one raises `V3ValidationError`. See [early access providers](docs/guides/preview-endpoint.md).
+- **Preview helpers** — `PREVIEW_API_BASE_URL`, `create_preview_session_clients`, `apply_preview_shape`, `PreviewFeatures.GEMINI_LIVE` and `PreviewFeatures.LIVE_MODELS` are removed.
+- **Config types** — The types and constants for removed settings, such as `SessionParams`, `AdvancedFeatures`, `InterruptionConfig`, `GeofenceConfig`, `RtcConfig`, `LlmGreetingConfigs` and `DataChannel`, are removed. `TurnDetectionConfig`, `SilenceConfig` and the `FillerWords*` types are now typed dictionaries instead of Pydantic models.
+- **TTS `skip_patterns`** — Numeric patterns are rejected on v3 sessions.
+
+**Client**
+
+- **Low-level client** — `client.agents` started and stopped v2 agents. It now manages saved agents. Use `client.sessions` for running ones.
+- **Host and area** — Requests went to a regional host chosen by `area`. AgentKit sessions and v3 resources now use `https://agents.api.agora.io` for every global area. `area` still selects the host for `client.telephony`, `client.phone_numbers` and `client.agent_management`, and the default ASR vendor. Set `V3Options(base_url=...)` or `AGORA_AGENTS_V3_BASE_URL` to change the v3 host.
+- **Mainland China** — The v3 API doesn't cover it yet. Starting a session or calling a v3 resource from an `Area.CN` client raises `V3ConfigurationError`. Use v2.21 there, or set a v3 base URL.
+- **Calls, numbers and campaigns** — `client.numbers`, `client.campaigns` and outbound calls require `customer_id` and `customer_secret`. An App Certificate or token isn't enough.
+- **Retries** — v3 writes are never retried automatically, even with `max_retries`. Pass `idempotency_key` to make a session start safe to retry.
+- **Errors** — v3 network failures raise `V3ConnectionError` or `V3TimeoutError` instead of `httpx` exceptions. HTTP errors raise `V3ApiError`, which is still an `ApiError`. Rejected input raises `V3ValidationError`, which is still a `ValueError`.
+- **Generated base clients** — `Agora` and `AsyncAgora` in `agora_agent.client` no longer take `username` and `password`. Pass `authorization`.
+- **Agora-managed MiniMax models** — `speech_2_6_turbo` and `speech_2_8_turbo` → `speech-2.6-turbo` and `speech-2.8-turbo`. The v3 API rejects the underscore spelling.
+
+### Added
+
+- **Saved agents** — `agent.save()`, `SavedAgent.get()`, `saved.update()` and `saved.delete()`, with async versions. Saved agents reference stored credentials with `secret_ref()`.
+- **Phone calls** — `agent.call()` and `saved.call()` place outbound calls. `saved.assign_number()` answers inbound ones.
+- **Campaigns, secrets and numbers** — `client.campaigns`, `client.secrets` and `client.numbers`.
+- **Session actions** — `speak()` and `inject()`, with busy and interruption policies, and `history()` for the live conversation.
+- **Session retrieval** — `AgentSession.get(client, session_id)` controls a running session after a restart.
+- **Session options** — `values`, `labels`, `max_duration`, `idempotency_key`, `graceful_stop` and `data_policy`.
+- **Variables** — `with_variable()` defines typed inputs and values to extract from the conversation.
+- **Turn detection** — `manual` start and end of speech for push-to-talk, and `interrupt_duration_ms` and `prefix_padding_ms` for semantic start of speech.
+- **Structured errors** — Every v3 error derives from `AgoraV3Error`. API errors expose `reason`, `detail` and `request_id`.
+- **String user IDs in tokens** — `generate_convo_ai_token` accepts a string user account as well as a number.
+- **Optional area** — `area` can be omitted when creating a client. It defaults to `Area.US`.
+- **MIT license** — The packages now include a license.
+- **Early access header** — The SDK adds the `agora-feature` header that an early access provider needs, for low-level `client.sessions.start_ephemeral()` calls too.
+
+### Changed
+
+- **User IDs** — AgentKit sends numeric RTC user IDs as decimal strings, such as `"1002"`, and leaves other IDs unchanged.
+- **MiniMax TTS** — `voice_setting.speed` defaults to `1` when it isn't set.
+- **Sarvam TTS** — The default model is `bulbul:v3`.
+- **App credentials** — An App ID or App Certificate that contains spaces is rejected.
+- **Debug logs** — Every value in nested `headers` maps is masked, and secret writes are never logged.
+
+### Fixed
+
+- **Failed stops** — A session whose `stop()` failed keeps its ID, so you can call `stop()` again. `stop()` and `client.stop_agent()` succeed when the session has already ended or is already stopping.
+- **Duplicate sessions** — `start()` checks a previous session that might still be running before it starts another. It won't dial a phone number twice after an unclear failure unless the session has an `idempotency_key`.
+- **Tencent TTS** — `secret_id` and `secret_key` are sent as credentials.
+- **Gemini Live turn detection** — `START_SENSITIVITY_*` and `END_SENSITIVITY_*` values are accepted.
+- **`Retry-After` handling** — The client now respects the `retry-after-ms` response header.
+- **`Pool` export** — `from agora_agent import Pool` and `from agora_agent import *` work again.
 
 ## [v3.0.0-alpha.4] — 2026-11-06
 

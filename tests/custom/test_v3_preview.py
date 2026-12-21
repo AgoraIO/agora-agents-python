@@ -13,11 +13,11 @@ from agora_agent import (
     AsyncAgora,
     AsyncSavedAgent,
     DeepgramSTT,
-    SavedAgent,
     NumberNotFoundError,
     OpenAI,
     OpenAITTS,
     PreconditionFailedError,
+    SavedAgent,
     SecretRefNotSupportedError,
     UnsupportedFieldError,
     V3Options,
@@ -32,7 +32,7 @@ OPERATIONS = [
     ("agents", "get", {"agent_id": "agent/a"}, "GET", "agents/agent%2Fa", None),
     ("agents", "update", {"agent_id": "a", "if_match": '"1"', "instructions": None}, "PATCH", "agents/a", {"instructions": None}),
     ("agents", "delete", {"agent_id": "a"}, "DELETE", "agents/a", None),
-    ("secrets", "create", {"name": "prod", "secrets": {"key": "private"}}, "POST", "secrets", {"name": "prod", "secrets": {"key": "private"}}),
+    ("secrets", "create", {"name": "prod", "secrets": {"key": "private"}, "idempotency_key": "sec-key"}, "POST", "secrets", {"name": "prod", "secrets": {"key": "private"}}),
     ("secrets", "list", {}, "GET", "secrets", None),
     ("secrets", "get", {"name": "prod"}, "GET", "secrets/prod", None),
     ("secrets", "replace", {"name": "prod", "if_match": '"1"', "secrets": {"k": "v"}}, "PUT", "secrets/prod", {"secrets": {"k": "v"}}),
@@ -43,14 +43,18 @@ OPERATIONS = [
     ("numbers", "create", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}}, "POST", "numbers", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}}),
     ("numbers", "list", {}, "GET", "numbers", None),
     ("numbers", "get", {"number_id": "n"}, "GET", "numbers/n", None),
-    ("numbers", "update", {"number_id": "n", "if_match": '"1"', "inbound": {"agent": None}}, "PATCH", "numbers/n", {"inbound": {"agent": None}}),
+    ("numbers", "update", {"number_id": "n", "if_match": '"1"', "inbound": {"agent_id": None}}, "PATCH", "numbers/n", {"inbound": {"agent_id": None}}),
     ("numbers", "delete", {"number_id": "n"}, "DELETE", "numbers/n", None),
-    ("sessions", "list", {"channel": "room", "status": "ACTIVE", "started_after": 12, "started_before": 25}, "GET", "sessions", None),
+    ("sessions", "list", {"channel": "room", "status": "running,stopping", "started_after": 12, "started_before": 25}, "GET", "sessions", None),
     ("sessions", "get", {"agent_session_id": "s"}, "GET", "sessions/s", None),
     ("sessions", "start", {"agent_id": "saved", "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "labels": {"owner": "test"}}, "POST", "sessions", {"agent_id": "saved", "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "labels": {"owner": "test"}}),
     ("sessions", "start_ephemeral", {"agent": {"instructions": "Help"}, "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "lifecycle": {"max_duration_ms": 120000}}, "POST", "sessions/ephemeral", {"agent": {"instructions": "Help"}, "transport": {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}, "lifecycle": {"max_duration_ms": 120000}}),
     ("sessions", "update", {"agent_session_id": "s", "transport": {"token": "new-token"}, "agent": {"overrides": {"pipeline": {"llm": {"params": {"temperature": 0.2}}}}}}, "PATCH", "sessions/s", {"transport": {"token": "new-token"}, "agent": {"overrides": {"pipeline": {"llm": {"params": {"temperature": 0.2}}}}}}),
     ("sessions", "stop", {"agent_session_id": "session/a"}, "POST", "sessions/session%2Fa:stop", None),
+    ("sessions", "speak", {"agent_session_id": "session/a", "text": "Hello caller", "if_busy": "queue", "interruption": "off"}, "POST", "sessions/session%2Fa:speak", {"text": "Hello caller", "if_busy": "queue", "interruption": "off"}),
+    ("sessions", "inject", {"agent_session_id": "session/a", "messages": [{"role": "user", "content": "Check status"}], "if_busy": {"listening": "merge", "thinking": "interrupt", "speaking": "drop"}, "interruption": "inherit"}, "POST", "sessions/session%2Fa:inject", {"messages": [{"role": "user", "content": "Check status"}], "if_busy": {"listening": "merge", "thinking": "interrupt", "speaking": "drop"}, "interruption": "inherit"}),
+    ("sessions", "interrupt", {"agent_session_id": "session/a"}, "POST", "sessions/session%2Fa:interrupt", None),
+    ("sessions", "history", {"agent_session_id": "session/a"}, "GET", "sessions/session%2Fa/history", None),
     ('campaigns', 'create', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}, 'idempotency_key': 'key'}, 'POST', 'campaigns', {'name': 'Outreach', 'agent_id': 'a', 'contacts': [{'phone': '+12025550123'}], 'schedule': {'mode': 'immediate'}, 'transport': {'type': 'telephony', 'from': 'n'}}),
     ('campaigns', 'list', {'limit': 5, 'status': 'running'}, 'GET', 'campaigns', None),
     ('campaigns', 'get', {'campaign_id': 'c/a'}, 'GET', 'campaigns/c%2Fa', None),
@@ -210,6 +214,15 @@ def test_cursor_pagination_and_loop_guard():
     assert calls[-1].url.params["cursor"] == "second"
 
 
+def managed_llm():
+    return OpenAI(model="gpt-5-mini")
+
+
+def any_tts():
+    """The TTS stage every cascaded agent needs, for tests about something else."""
+    return OpenAITTS(api_key=secret_ref("prod", "tts"), base_url="https://api.openai.com/v1/audio/speech", voice="alloy", model="tts-1")
+
+
 def configured(client):
     return (Agent(client=client)
         .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3"))
@@ -285,7 +298,7 @@ def test_update_recursively_clears_readable_fields_and_writeonly_key():
     assert "agent_id" not in patch and "create_ts" not in patch and "update_ts" not in patch
     assert patch["pipeline"]["asr"] is None
     assert patch["pipeline"]["llm"]["params"]["stale"] is None
-    assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed", "fields": None}
+    assert patch["pipeline"]["llm"]["credential"] == {"mode": "managed"}
 
 
 @pytest.mark.parametrize("settings", [
@@ -428,9 +441,9 @@ def test_number_resolution_pagination_conflict_retry_and_unassign():
     saved_handle = SavedAgent(client, RawResponse({"agent_id": "a", "agent_name": "Support"}, httpx.Headers(), 200, None))
     assert saved_handle.assign_number("+12025550123", max_call_duration_seconds=900)["number_id"] == "n"
     assert len(calls) == 6  # Two list pages, two GETs and two PATCH attempts.
-    assert patches[-1] == {"inbound": {"agent": "a", "call_policy": {"max_call_duration_seconds": 900}}}
+    assert patches[-1] == {"inbound": {"agent_id": "a", "call_policy": {"max_call_duration_ms": 900000}}}
     saved_handle.unassign_number({"number_id": "n"})
-    assert patches[-1] == {"inbound": {"agent": None}}
+    assert patches[-1] == {"inbound": {"agent_id": None}}
 
 
 def test_number_not_found_scoped_to_project():
@@ -466,6 +479,71 @@ async def test_async_save_assign_get_delete_and_conflict_latest():
         configured(client).save()
     with pytest.raises(TypeError):
         await configured(make_client(handler, basic=True)).save_async()
+
+
+def test_unassign_number_stops_when_reassigned_to_another_agent_sync():
+    from agora_agent.v3 import RawResponse
+
+    methods = []
+    gets = 0
+    def handler(request):
+        nonlocal gets
+        methods.append(request.method)
+        if request.method == "GET":
+            gets += 1
+            owner = "agent-a" if gets == 1 else "agent-b"
+            return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": owner}}, headers={"ETag": f'"e{gets}"'})
+        return httpx.Response(412, json={"reason": "PreconditionFailed", "detail": "stale"})
+
+    client = make_client(handler, basic=True)
+    saved_a = SavedAgent(client, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        saved_a.unassign_number("n")
+    assert methods == ["GET", "PATCH", "GET"]
+
+    # Initial GET already shows another owner -> 0 PATCHes.
+    initial_methods = []
+    def handler_initial(request):
+        initial_methods.append(request.method)
+        return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": "agent-b"}}, headers={"ETag": '"e2"'})
+    client_initial = make_client(handler_initial, basic=True)
+    saved_a2 = SavedAgent(client_initial, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        saved_a2.unassign_number("n")
+    assert initial_methods == ["GET"]
+
+
+@pytest.mark.asyncio
+async def test_unassign_number_stops_when_reassigned_to_another_agent_async():
+    from agora_agent.v3 import RawResponse
+
+    methods = []
+    gets = 0
+    def handler(request):
+        nonlocal gets
+        methods.append(request.method)
+        if request.method == "GET":
+            gets += 1
+            owner = "agent-a" if gets == 1 else "agent-b"
+            return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": owner}}, headers={"ETag": f'"e{gets}"'})
+        return httpx.Response(412, json={"reason": "PreconditionFailed", "detail": "stale"})
+
+    client = make_client(handler, True, basic=True)
+    saved_a = AsyncSavedAgent(client, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        await saved_a.unassign_number("n")
+    assert methods == ["GET", "PATCH", "GET"]
+
+    # Initial GET already shows another owner -> 0 PATCHes.
+    initial_methods = []
+    def handler_initial(request):
+        initial_methods.append(request.method)
+        return httpx.Response(200, json={"number_id": "n", "inbound": {"agent_id": "agent-b"}}, headers={"ETag": '"e2"'})
+    client_initial = make_client(handler_initial, True, basic=True)
+    saved_a2 = AsyncSavedAgent(client_initial, RawResponse({"agent_id": "agent-a", "agent_name": "A"}, httpx.Headers(), 200, None))
+    with pytest.raises(PreconditionFailedError, match="agent-b"):
+        await saved_a2.unassign_number("n")
+    assert initial_methods == ["GET"]
 
 
 @pytest.mark.asyncio
@@ -630,10 +708,10 @@ async def test_list_numbers_scans_pages_filters_agent_and_avoids_detail_gets(asy
         assert request.method == "GET" and request.url.path.endswith("/numbers")
         assert request.url.params["limit"] == "100"
         second = request.url.params.get("cursor") == "second"
-        numbers = ([{"number_id": "match2", "inbound": {"agent": "a"}},
-                    {"number_id": "unassigned", "inbound": {"agent": None}}] if second else
-                   [{"number_id": "match1", "inbound": {"agent": "a"}},
-                    {"number_id": "other", "inbound": {"agent": "b"}},
+        numbers = ([{"number_id": "match2", "inbound": {"agent_id": "a"}},
+                    {"number_id": "unassigned", "inbound": {"agent_id": None}}] if second else
+                   [{"number_id": "match1", "inbound": {"agent_id": "a"}},
+                    {"number_id": "other", "inbound": {"agent_id": "b"}},
                     {"number_id": "null", "inbound": None}, {"number_id": "missing"}])
         return httpx.Response(200, json={"data": {"count": len(numbers), "list": numbers},
                                         "has_more": not second, "next_cursor": None if second else "second"})
@@ -655,7 +733,8 @@ async def test_save_preserves_interaction_and_provider_languages(async_):
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "German"}, headers={"ETag": '"1"'})
     agent = (Agent(client=make_client(handler, async_))
              .with_stt(DeepgramSTT(api_key=secret_ref("prod", "dg"), model="nova-3", language="fr"))
-             .with_turn_detection({"language": "de-DE"}))
+             .with_turn_detection({"language": "de-DE"})
+             .with_llm(managed_llm()).with_tts(any_tts()))
     if async_:
         await agent.save_async(name="German")
     else:
@@ -664,7 +743,7 @@ async def test_save_preserves_interaction_and_provider_languages(async_):
     assert pipeline["asr"]["language"] == "de-DE"
     assert "language" not in pipeline["asr"].get("params", {})
     assert "language" not in pipeline.get("turn_detection", {})
-    v2 = agent.with_stt(DeepgramSTT(api_key="inline", model="nova-3", language="fr")).to_properties(channel="room", agent_uid="1", remote_uids=["*"], token="rtc",
+    v2 = Agent(client=agent._client).with_turn_detection({"language": "de-DE"}).with_stt(DeepgramSTT(api_key="inline", model="nova-3", language="fr")).to_properties(channel="room", agent_uid="1", remote_uids=["*"], token="rtc",
                              allow_missing_vendor_categories={"llm", "tts"}).model_dump(exclude_none=True)
     assert v2["asr"]["language"] == pipeline["asr"]["language"]
     assert v2["asr"]["params"]["language"] == "fr"
@@ -676,7 +755,7 @@ def test_explicit_interaction_language_uses_existing_managed_asr_fallback():
         requests.append(request)
         return httpx.Response(201, json={"agent_id": "a", "agent_name": "Japanese"}, headers={"ETag": '"1"'})
     client = make_client(handler)
-    Agent(client=client).with_turn_detection({"language": "ja-JP"}).save(name="Japanese")
+    Agent(client=client).with_turn_detection({"language": "ja-JP"}).with_llm(managed_llm()).with_tts(any_tts()).save(name="Japanese")
     pipeline = json.loads(requests[0].content)["pipeline"]
     assert pipeline["asr"] == {"vendor": "ares", "language": "ja-JP", "credential": {"mode": "managed"}}
     assert "language" not in pipeline.get("turn_detection", {})
@@ -838,7 +917,7 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
     def handler(request):
         calls.append(request)
         path = request.url.path
-        if request.method == "POST" and not path.endswith(":stop"):
+        if request.method == "POST" and not path.endswith((":stop", ":speak", ":inject", ":interrupt")):
             body = json.loads(request.content)
             assert body["transport"] == {"type": "rtc", "channel": "room", "uid": "1", "subscribe_uids": ["2"]}
             assert body["lifecycle"] == {"idle_timeout_ms": 1500, "max_duration_ms": 120000}
@@ -869,12 +948,14 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
                 assert "max_history" not in body["agent"]
                 assert body["agent"]["pipeline"]["llm"]["credential"]["fields"]["api_key"] == "$secrets.prod.openai"
                 assert "variables" in body["agent"]
-            return httpx.Response(201, json={"agent_session_id": "new-session-id", "status": "running", "created_at": "unspecified"})
+            return httpx.Response(201, json={"agent_session_id": "new-session-id", "status": "running", "create_ts": 1, "stop_ts": None, "failure": None})
+        if path.endswith((":speak", ":inject", ":interrupt")):
+            return httpx.Response(200, json={"agent_session_id": "new-session-id", "channel": "room", "start_ts": 1})
         assert path.endswith("/sessions/new-session-id" + (":stop" if request.method == "POST" else ""))
         if request.method == "POST":
             assert request.content == b""
-            return httpx.Response(200, json={})
-        return httpx.Response(200, json={"agent_session_id": "new-session-id", "status": "RUNNING", "start_ts": 1})
+            return httpx.Response(200, json={"agent_session_id": "new-session-id", "status": "stopped", "create_ts": 1, "start_ts": None, "stop_ts": 2, "failure": None})
+        return httpx.Response(200, json={"agent_session_id": "new-session-id", "status": "running", "create_ts": 1, "start_ts": 1, "stop_ts": None, "failure": None})
     client = make_client(handler, async_)
     if stored:
         cls = AsyncSavedAgent if async_ else SavedAgent
@@ -898,18 +979,17 @@ async def test_saved_and_secret_ephemeral_lifecycle(async_, stored):
     assert session.raw_agent_management is None
     if async_:
         assert await session.start() == "new-session-id"
-        assert (await session.get_info())["status"] == "RUNNING"
-        with pytest.raises(NotImplementedError):
-            await session.say("No unsupported controls")
+        assert (await session.get_info())["status"] == "running"
+        assert (await session.say("Hello caller", priority="APPEND", interruptable=False))["agent_session_id"] == "new-session-id"
         await session.stop()
     else:
         assert session.start() == "new-session-id"
-        assert session.get_info()["status"] == "RUNNING"
-        with pytest.raises(NotImplementedError):
-            session.say("No unsupported controls")
+        assert session.get_info()["status"] == "running"
+        assert session.say("Hello caller", priority="APPEND", interruptable=False)["agent_session_id"] == "new-session-id"
         session.stop()
     assert session.status == "stopped"
-    assert len(calls) == 3
+    assert len(calls) == 4
+    assert json.loads(calls[2].content) == {"text": "Hello caller", "if_busy": "queue", "interruption": "off"}
 
 
 @pytest.mark.parametrize("option,value", [("preset", "test"), ("pipeline_id", "id"), ("expires_in", 60), ("enable_string_uid", False), ("client_reference", "removed")])
@@ -921,7 +1001,7 @@ def test_ephemeral_rejects_undocumented_options(option, value):
 
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
-async def test_new_session_stop_404_propagates_and_controls_never_request(async_):
+async def test_new_session_stop_404_succeeds_and_controls_never_request(async_):
     calls = []
     def handler(request):
         calls.append(request)
@@ -934,18 +1014,16 @@ async def test_new_session_stop_404_propagates_and_controls_never_request(async_
         await session.start()
     else:
         session.start()
-    for method, args in (("interrupt", ()), ("think", ("test",)), ("get_history", ()), ("get_turns", ()), ("get_all_turns", ())):
+    for method, args in (("think", ("test",)), ("get_history", ()), ("get_turns", ()), ("get_all_turns", ())):
         with pytest.raises(NotImplementedError):
             result = getattr(session, method)(*args)
             if async_:
                 await result
-    from agora_agent.core.api_error import ApiError
-    with pytest.raises(ApiError, match="TaskNotFound"):
-        if async_:
-            await session.stop()
-        else:
-            session.stop()
-    assert session.status == "error"
+    if async_:
+        await session.stop()
+    else:
+        session.stop()
+    assert session.status == "stopped"
     assert len(calls) == 2
 
 
@@ -998,7 +1076,7 @@ def test_new_sessions_reference_precedence_and_whitespace_uids():
 
 
 @pytest.mark.parametrize("async_", [False, True])
-@pytest.mark.parametrize("status,http_status,timestamp", [("STARTING", 200, "create_ts"), ("running", 201, "created_at")])
+@pytest.mark.parametrize("status,http_status,timestamp", [("starting", 201, "create_ts"), ("running", 201, "created_at")])
 @pytest.mark.asyncio
 async def test_corrected_sessions_supported_fields_and_rollout(async_, status, http_status, timestamp):
     calls = []
@@ -1008,7 +1086,7 @@ async def test_corrected_sessions_supported_fields_and_rollout(async_, status, h
             assert request.content == b""
             return httpx.Response(200, json={})
         if request.method == "GET":
-            return httpx.Response(200, json={"agent_session_id": "s", "status": "FAILED", "start_ts": 1})
+            return httpx.Response(200, json={"agent_session_id": "s", "status": "failed", "create_ts": 1, "start_ts": 1, "stop_ts": 2, "failure": {"code": "runtime_error", "message": "failed", "ts": 2}})
         body = json.loads(request.content)
         assert "client_reference" not in body
         assert body["values"] == {"customer": "Ada"}
@@ -1020,7 +1098,7 @@ async def test_corrected_sessions_supported_fields_and_rollout(async_, status, h
         assert body["lifecycle"]["graceful_stop"] == {"enabled": True, "timeout_ms": 10000}
         assert request.headers["Idempotency-Key"] == "session-key"
         assert "rtc-only" not in request.headers["Authorization"]
-        return httpx.Response(http_status, json={"agent_session_id": "s", "status": status, timestamp: 1}, headers={"Idempotent-Replayed": "true"})
+        return httpx.Response(http_status, json={"agent_session_id": "s", "status": status, timestamp: 1, "stop_ts": None, "failure": None}, headers={"Idempotent-Replayed": "true"})
     client = make_client(handler, async_)
     agent = configured(client)
     method = agent.create_async_session if async_ else agent.create_session
@@ -1029,12 +1107,12 @@ async def test_corrected_sessions_supported_fields_and_rollout(async_, status, h
         await session.start()
         assert session.status == status.lower()
         await session.stop()
-        assert (await session.get_info())["status"] == "FAILED"
+        assert (await session.get_info())["status"] == "failed"
     else:
         session.start()
         assert session.status == status.lower()
         session.stop()
-        assert session.get_info()["status"] == "FAILED"
+        assert session.get_info()["status"] == "failed"
     assert session.status == "error"
 
 
@@ -1180,7 +1258,7 @@ async def test_async_stop_cancellation_clears_transition_and_allows_refresh():
     with pytest.raises(asyncio.CancelledError):
         await stopping
     assert session.status == "error"
-    assert await session.get_info() == {"agent_session_id": "s", "status": "STOPPED"}
+    assert await session.get_info() == {"agent_session_id": "s", "status": "stopped"}
     assert session.status == "stopped"
 
 
@@ -1193,14 +1271,19 @@ async def test_new_stop_conflict_distinctions(async_, reason, expected):
         return httpx.Response(409, json={"reason": reason}) if request.url.path.endswith(":stop") else httpx.Response(200, json={"agent_session_id": "s", "create_ts": 1, "status": "STARTING"})
     agent = configured(make_client(handler, async_))
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
-    if async_:
-        await session.start()
-        with pytest.raises(ApiError):
+    async def stop():
+        if async_:
+            await session.start()
             await session.stop()
-    else:
-        session.start()
-        with pytest.raises(ApiError):
+        else:
+            session.start()
             session.stop()
+
+    if reason == "Other":
+        with pytest.raises(ApiError):
+            await stop()
+    else:
+        await stop()
     assert session.status == expected
 
 
@@ -1219,14 +1302,12 @@ async def test_session_can_refresh_after_stop_conflict_finishes(async_):
     session = (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"])
     if async_:
         await session.start()
-        with pytest.raises(Exception):
-            await session.stop()
+        await session.stop()
         assert session.status == "stopping"
         await session.get_info()
     else:
         session.start()
-        with pytest.raises(Exception):
-            session.stop()
+        session.stop()
         assert session.status == "stopping"
         session.get_info()
     assert session.status == "stopped"
@@ -1242,8 +1323,8 @@ async def test_default_public_origin_and_signed_token(async_):
     result = client.agents.list()
     if async_:
         await result
-    assert calls[0].url.host == "preview.ai.agora.io"
-    assert calls[0].url.path.startswith("/conversational-ai/v1/projects/")
+    assert calls[0].url.host == "agents.api.agora.io"
+    assert calls[0].url.path.startswith("/v1/projects/")
     assert calls[0].headers["Authorization"].startswith("agora token=")
 
 
@@ -1315,7 +1396,7 @@ async def test_generated_client_requires_effective_token_before_http(async_):
         http.close()
 
 
-@pytest.mark.parametrize("resource,kwargs", [("secrets", {"name": "s", "secrets": {"k": "v"}}), ("numbers", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}})])
+@pytest.mark.parametrize("resource,kwargs", [("agents", {"agent_name": "a"}), ("numbers", {"number": "+12025550123", "sip_trunk": {"hostname": "sip.example"}})])
 def test_unsupported_provisioning_idempotency_rejected(resource, kwargs):
     method = getattr(make_client(lambda _: pytest.fail("must not send")), resource).create
     with pytest.raises(TypeError):
@@ -1437,10 +1518,10 @@ def test_session_schema_limits_reject_before_network(extra):
 @pytest.mark.parametrize("async_", [False, True])
 @pytest.mark.asyncio
 async def test_session_raw_rollout_normalizes_data_preserves_http_and_replay(async_):
-    client = make_client(lambda _: httpx.Response(201, json={"agent_session_id": "s", "created_at": 42, "status": "starting"}, headers={"Idempotent-Replayed": "true"}), async_)
+    client = make_client(lambda _: httpx.Response(201, json={"agent_session_id": "s", "created_at": 42, "status": "STARTING"}, headers={"Idempotent-Replayed": "true"}), async_)
     result = client.sessions.with_raw_response.start(agent_id="a", transport={"type": "rtc", "channel": "r", "uid": "1", "subscribe_uids": ["2"]}, idempotency_key="same")
     raw = await result if async_ else result
-    assert raw.data == {"agent_session_id": "s", "create_ts": 42, "status": "STARTING"}
+    assert raw.data == {"agent_session_id": "s", "create_ts": 42, "status": "starting"}
     assert raw.status_code == 201
     assert raw.response.json()["created_at"] == 42
     assert raw.headers["Idempotent-Replayed"] == "true"
@@ -1495,7 +1576,7 @@ async def test_unknown_start_can_retry_original_idempotency_key(async_):
 async def test_lowlevel_telephony_session_transport_union(async_, ephemeral):
     calls = []
     source = "7b1e4c2d-5a6f-4e8b-9c0d-1f2a3b4c5d6e"
-    transport = {"type": "telephony", "from": source, "to": "+16505550188", "call_policy": {"max_ring_duration_ms": 30000, "max_call_duration_seconds": 900, "max_silence_duration_ms": 5000, "end_call": {"on_user_request": True, "on_voicemail": True}}}
+    transport = {"type": "telephony", "from": source, "to": "+16505550188", "call_policy": {"max_ring_duration_ms": 30000, "max_call_duration_ms": 900000, "max_silence_duration_ms": 5000, "end_call": {"on_user_request": True, "on_voicemail": True}, "transfer_enabled": True, "transfer": [{"to": "+14155550199", "condition": "Transfer to billing"}]}}
     def handler(request):
         calls.append(request)
         assert json.loads(request.content)["transport"] == transport
@@ -1550,8 +1631,8 @@ def test_public_avatar_vendor_keys_use_write_only_credential_envelope(vendor, re
 @pytest.mark.parametrize(
     ("option", "env", "host"),
     [
-        ("", "", "preview.ai.agora.io"),
-        ("  ", " \t", "preview.ai.agora.io"),
+        ("", "", "agents.api.agora.io"),
+        ("  ", " \t", "agents.api.agora.io"),
         (" ", "https://env.example", "env.example"),
         (None, "  https://env.example/  ", "env.example"),
         (" https://opt.example ", "https://env.example", "opt.example"),
@@ -1570,7 +1651,27 @@ async def test_blank_base_url_values_mean_unset(monkeypatch, async_, option, env
 
 
 @pytest.mark.parametrize("async_", [False, True])
-@pytest.mark.parametrize("origin", ["https://customer:secret@preview.ai.agora.io", "https://preview.ai.agora.io?", "https://preview.ai.agora.io#"])
+@pytest.mark.parametrize(
+    ("base_url", "expected"),
+    [
+        (None, "https://agents.api.agora.io/v1/projects/project/agents"),
+        ("https://preview.ai.agora.io", "https://preview.ai.agora.io/conversational-ai/v1/projects/project/agents"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_production_is_the_default_and_preview_needs_an_override(monkeypatch, async_, base_url, expected):
+    monkeypatch.delenv("AGORA_AGENTS_V3_BASE_URL", raising=False)
+    calls = []
+    client = make_client(lambda r: calls.append(r) or httpx.Response(200, json={}), async_)
+    client._v3_options = V3Options(base_url=base_url)
+    result = client.agents.list()
+    if async_:
+        await result
+    assert str(calls[0].url).split("?")[0] == expected
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.parametrize("origin", ["https://customer:secret@agents.api.agora.io", "https://agents.api.agora.io?", "https://agents.api.agora.io#"])
 @pytest.mark.asyncio
 async def test_public_origin_rejects_embedded_credentials(async_, origin):
     client = make_client(lambda _: pytest.fail("must not send"), async_)
@@ -1767,3 +1868,85 @@ def test_agentkit_blank_idempotency_key_rejected_on_local_creation(async_, key):
     agent = configured(make_client(lambda _: pytest.fail("must not send"), async_))
     with pytest.raises(ValueError, match="Idempotency-Key"):
         (agent.create_async_session if async_ else agent.create_session)(channel="r", agent_uid="1", remote_uids=["2"], idempotency_key=key)
+
+
+@pytest.mark.parametrize("async_", [False, True])
+@pytest.mark.asyncio
+async def test_mllm_vendor_is_extensible_string_and_rejects_blank(async_):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.path.endswith("/sessions/ephemeral"):
+            return httpx.Response(201, json={"agent_session_id": "s1", "status": "running", "create_ts": 1})
+        return httpx.Response(
+            201,
+            json={
+                "agent_id": "a1",
+                "agent_name": "Soniox Agent",
+                "create_ts": 1,
+                "update_ts": 1,
+                "pipeline": {
+                    "mode": "realtime",
+                    "mllm": {"vendor": "soniox", "model": "omnio-v1", "credential": {"mode": "byok"}},
+                },
+            },
+            headers={"ETag": '"1"'},
+        )
+
+    client = make_client(handler, async_)
+    ephemeral_call = client.sessions.start_ephemeral(
+        agent={
+            "instructions": "Help the caller.",
+            "pipeline": {
+                "mode": "realtime",
+                "mllm": {
+                    "vendor": "rime",
+                    "url": "wss://prism.api.rime.ai/v1/realtime",
+                    "credential": {"mode": "byok", "fields": {"api_key": "rime-inline-key"}},
+                    "params": {"voice": "aurora"},
+                },
+                "turn_detection": {"type": "server_vad"},
+            },
+        },
+        transport={"type": "rtc", "channel": "support", "uid": "1002", "subscribe_uids": ["1001"]},
+    )
+    if async_:
+        await ephemeral_call
+    sent_ephemeral = json.loads(requests[0].content)
+    assert sent_ephemeral["agent"]["pipeline"]["mllm"]["vendor"] == "rime"
+    assert sent_ephemeral["agent"]["pipeline"]["mllm"]["url"] == "wss://prism.api.rime.ai/v1/realtime"
+
+    saved_call = client.agents.create(
+        agent_name="Soniox Agent",
+        pipeline={
+            "mode": "realtime",
+            "mllm": {
+                "vendor": "soniox",
+                "model": "omnio-v1",
+                "url": "wss://interactions-rt.soniox.com/v1/interactions-websocket",
+                "credential": {"mode": "byok", "fields": {"custom_token": "$secrets.prod.soniox"}},
+            },
+        },
+    )
+    saved = await saved_call if async_ else saved_call
+    assert saved["pipeline"]["mllm"]["vendor"] == "soniox"
+    sent_saved = json.loads(requests[1].content)
+    assert sent_saved["pipeline"]["mllm"]["credential"]["fields"] == {"custom_token": "$secrets.prod.soniox"}
+
+    from agora_agent.v3 import V3ValidationError
+
+    for blank in ("", "   "):
+        with pytest.raises(V3ValidationError):
+            bad_call = client.agents.create(
+                agent_name="Blank Vendor",
+                pipeline={
+                    "mode": "realtime",
+                    "mllm": {
+                        "vendor": blank,
+                        "credential": {"mode": "byok", "fields": {"api_key": "$secrets.prod.key"}},
+                    },
+                },
+            )
+            if async_:
+                await bad_call

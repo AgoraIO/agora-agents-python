@@ -74,15 +74,28 @@ def validate(value, schema, path="body"):
                "null": value is None,
                "integer": isinstance(value, int) and not isinstance(value, bool),
                "number": isinstance(value, (int, float)) and not isinstance(value, bool)}
-    if kind and not matches.get(kind, True):
+    if isinstance(kind, list):
+        if not any(matches.get(item, True) for item in kind):
+            raise V3ValidationError(path + " must be one of " + ", ".join(kind))
+    elif kind and not matches.get(kind, True):
         raise V3ValidationError(path + " must be " + kind)
     if isinstance(value, dict):
         for key in schema.get("required", []):
             if key not in value:
                 raise V3ValidationError(path + "." + key + " is required")
+        for key, others in schema.get("dependentRequired", {}).items():
+            for other in others if key in value else ():
+                if other not in value:
+                    raise V3ValidationError(f"{path}.{other} is required when {key} is set")
         for limit, compare in (("minProperties", lambda a, b: a < b), ("maxProperties", lambda a, b: a > b)):
             if limit in schema and compare(len(value), schema[limit]):
                 raise V3ValidationError(path + " has an invalid number of properties")
+        prop_names = schema.get("propertyNames")
+        if prop_names is not None:
+            for key in value:
+                if not isinstance(key, str):
+                    raise V3ValidationError(path + " keys must be strings")
+                validate(key, prop_names, path + "." + key)
         props = schema.get("properties", {})
         patterns = schema.get("patternProperties", {})
         for key, item in value.items():
@@ -103,6 +116,9 @@ def validate(value, schema, path="body"):
     if isinstance(value, str):
         if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", math.inf) or "pattern" in schema and re.search(schema["pattern"], value) is None:
             raise V3ValidationError(path + " has an invalid length or pattern")
+        max_utf8 = schema.get("x-max-utf8-bytes")
+        if max_utf8 is not None and len(value.encode("utf-8")) > max_utf8:
+            raise V3ValidationError(path + f" exceeds {max_utf8} UTF-8 bytes")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if (
             not math.isfinite(value)
@@ -158,6 +174,13 @@ def validate_write(method, path, body):
                 # Existing optional geofence supplement awaits backend rollout.
                 if tail in {"sessions", "sessions/ephemeral"} and isinstance(checking.get("transport"), dict):
                     checking["transport"].pop("geofence", None)
+                if method == "PATCH" and tail.startswith("agents/"):
+                    # The API accepts null to clear a field of realtime turn detection.
+                    # The contract's variants don't list it.
+                    pipeline = checking.get("pipeline")
+                    turn = pipeline.get("turn_detection") if isinstance(pipeline, dict) and pipeline.get("mode") == "realtime" else None
+                    if isinstance(turn, dict):
+                        pipeline["turn_detection"] = {key: item for key, item in turn.items() if item is not None or key == "type"}
                 validate(checking, schema)
                 if method == "POST" and tail in {"agents", "sessions/ephemeral"}:
                     agent = checking.get("agent", checking)
@@ -165,27 +188,37 @@ def validate_write(method, path, body):
                     if stage:
                         from urllib.parse import urlsplit
                         vendor = stage["vendor"]
+                        if not isinstance(vendor, str) or not vendor.strip():
+                            raise V3ValidationError("MLLM vendor must be a nonempty string")
                         fields = stage["credential"].get("fields", {})
-                        if len(fields) != 1 or not (fields.get("api_key") or vendor == "vertexai" and fields.get("adc_credentials_string")):
-                            raise V3ValidationError("Expected one MLLM provider credential")
+                        if vendor in {"openai", "azure", "gemini", "vertexai", "openai_gpt_live", "xai"}:
+                            if len(fields) != 1 or not (fields.get("api_key") or vendor == "vertexai" and fields.get("adc_credentials_string")):
+                                raise V3ValidationError("Expected one MLLM provider credential")
+                        elif not fields or any(not isinstance(value, str) or not value for value in fields.values()):
+                            raise V3ValidationError("Expected at least one non-empty MLLM provider credential")
                         if vendor == "azure" and not stage.get("url"):
                             raise V3ValidationError("Azure requires a realtime endpoint")
                         if stage.get("url"):
                             endpoint = urlsplit(stage["url"])
                             if vendor in {"gemini", "vertexai"} or endpoint.scheme != "wss" or not endpoint.hostname or endpoint.username is not None or endpoint.port not in (None, 443):
                                 raise V3ValidationError("Invalid realtime endpoint")
+                if method == "PATCH" and tail.startswith("agents/") and "pipeline" in checking and checking["pipeline"] == {}:
+                    raise V3ValidationError("pipeline cannot be empty; omit pipeline to keep it unchanged")
                 if tail.startswith("campaigns") and isinstance(checking.get("lifecycle"), dict):
                     life = checking["lifecycle"]
-                    if life.get("idle_timeout_ms", 0) > life.get("max_duration_ms", 300000):
+                    idle_ms = life.get("idle_timeout_ms")
+                    max_ms = life.get("max_duration_ms")
+                    if (idle_ms if idle_ms is not None else 0) > (max_ms if max_ms is not None else 300000):
                         raise V3ValidationError("idle_timeout_ms exceeds max_duration_ms")
                 _extras(checking, saved=tail == "agents" or tail.startswith("agents/"))
                 if tail == "campaigns" and method == "POST" and len(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()) > 10 * 1024 * 1024:
                     raise V3ValidationError("Campaign create body exceeds 10 MiB")
                 if tail.startswith("sessions/") and method == "PATCH":
-                    pipeline = body.get("agent", {}).get("overrides", {}).get("pipeline", {})
-                    if "mllm" in pipeline and ("llm" in pipeline or {"model", "api_key", "credential", "adc_credentials_string", "location", "project_id", "translate_to", "echo_target_language"} & pipeline["mllm"].get("params", {}).keys()):
-                        raise V3ValidationError("Invalid realtime update")
-                    for module in pipeline.values():
-                        if {"url", "base_url", "api_base_url", "endpoint"}.intersection(module.get("params", {})):
-                            raise V3ValidationError("Session update cannot change endpoint aliases")
+                    pipeline = ((body.get("agent") or {}).get("overrides") or {}).get("pipeline") or {}
+                    if isinstance(pipeline, dict):
+                        if "mllm" in pipeline and ("llm" in pipeline or {"model", "api_key", "credential", "adc_credentials_string", "location", "project_id", "translate_to", "echo_target_language", "http_options"} & ((pipeline["mllm"] or {}).get("params") or {}).keys()):
+                            raise V3ValidationError("Invalid realtime update")
+                        for module in pipeline.values():
+                            if isinstance(module, dict) and {"url", "base_url", "api_base_url", "endpoint"}.intersection((module.get("params") or {}).keys()):
+                                raise V3ValidationError("Session update cannot change endpoint aliases")
             return

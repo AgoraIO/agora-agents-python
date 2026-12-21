@@ -8,12 +8,14 @@ from agora_agent.agentkit.vendors import (
     GenericTTS,
     OpenAI,
     OpenAIRealtime,
-    OpenAIGPTLive as ProductionOpenAIGPTLive,
     SmallestAISTT,
     SpatiusAvatar,
     XaiGrok,
     XaiSTT,
     XaiTTS,
+)
+from agora_agent.agentkit.vendors import (
+    OpenAIGPTLive as ProductionOpenAIGPTLive,
 )
 
 
@@ -142,7 +144,10 @@ def test_mllm_rejects_fields_not_in_core_contract():
         OpenAIRealtime(api_key="openai-key", predefined_tools=["_publish_message"])
 
     with pytest.raises(ValidationError):
-        XaiGrok(api_key="xai-key", max_history=10)
+        XaiGrok(api_key="xai-key", predefined_tools=["_publish_message"])
+
+    assert XaiGrok(api_key="xai-key", max_history=10, headers={"X-Trace": "1"}).to_config()["max_history"] == 10
+    assert XaiGrok(api_key="xai-key", headers={"X-Trace": "1"}).to_config()["headers"] == {"X-Trace": "1"}
 
 
 def test_generic_avatar_omits_session_enriched_fields_when_unset():

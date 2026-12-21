@@ -33,25 +33,38 @@ def _redact_headers(headers: typing.Mapping[str, str]) -> typing.Dict[str, str]:
     return redact_headers(headers)
 
 
+def _is_secrets_write(request: httpx.Request) -> bool:
+    """Return True for Secrets API write requests whose bodies must never be logged."""
+    if request.method.upper() not in {"POST", "PUT", "PATCH"}:
+        return False
+    segments = [seg for seg in request.url.path.split("/") if seg]
+    return "secrets" in segments
+
+
 def _debug_request(request: httpx.Request) -> None:
     """Log HTTP request when debug is enabled.
 
     The body is JSON-decoded and redacted before logging: it carries vendor API
     keys, the RTC token, and the App ID, none of which may reach a log that gets
-    pasted into an issue. A body that is not JSON is described, never echoed.
+    pasted into an issue. Secrets API write bodies are skipped entirely so
+    caller-chosen secret keys and single-key ``value`` payloads are never logged.
+    A body that is not JSON is described, never echoed.
     """
     headers = _redact_headers(request.headers)
     body_preview = ""
     if request.content:
-        try:
-            decoded = json.loads(request.content)
-        except Exception:
-            body_preview = f" body=<{len(request.content)} bytes, not JSON>"
+        if _is_secrets_write(request):
+            body_preview = " body=<redacted secrets write>"
         else:
-            redacted = json.dumps(redact_secrets(decoded))
-            if len(redacted) > 2000:
-                redacted = redacted[:2000] + "..."
-            body_preview = f" body={redacted}"
+            try:
+                decoded = json.loads(request.content)
+            except Exception:
+                body_preview = f" body=<{len(request.content)} bytes, not JSON>"
+            else:
+                redacted = json.dumps(redact_secrets(decoded))
+                if len(redacted) > 2000:
+                    redacted = redacted[:2000] + "..."
+                body_preview = f" body={redacted}"
     _DEBUG_LOGGER.debug(
         "HTTP request: %s %s headers=%s%s",
         request.method,
@@ -124,7 +137,8 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     Parameters
     ----------
     area : Area
-        The area to use for regional URL selection.
+        The region of the client. It selects the vendors, the default speech
+        recognition and the v3 host. Defaults to ``Area.US`` (global).
 
     app_id : str
         Your Agora App ID.
@@ -224,7 +238,7 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     def __new__(
         cls,
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -258,11 +272,9 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
 
     def __new__(cls, **kwargs: typing.Any) -> typing.Any:
         if cls is Agora:
-            area = kwargs.get("area")
-            if area is not None:
-                if area_to_scope(area) == "cn":
-                    return object.__new__(CNAgora)
-                return object.__new__(GlobalAgoraClient)
+            if kwargs.get("area") == Area.CN:
+                return object.__new__(CNAgora)
+            return object.__new__(GlobalAgoraClient)
         return object.__new__(cls)
 
     @typing.overload
@@ -287,7 +299,7 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     def __init__(
         self: "Agora[_GlobalArea]",
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -322,7 +334,7 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
     def __init__(
         self,
         *,
-        area: typing.Any,
+        area: typing.Optional[Area] = None,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -339,8 +351,10 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         validate_public_headers(headers)
         self.auth_mode, authorization = resolve_client_auth(app_certificate, auth_token, customer_id, customer_secret)
         self._v3_options = v3
+        if area is None:
+            area = Area.CN if isinstance(self, (CNAgora, CNAsyncAgora)) else Area.US
         self._pool = Pool(area)
-        self._area = area
+        self._area = typing.cast(_AreaT, area)
         self.app_id = app_id
         self.app_certificate = app_certificate
 
@@ -452,8 +466,8 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         client with the same credentials used to start the agent and call this
         method.
 
-        If the agent has already stopped (e.g., timed out or crashed), this
-        method returns successfully rather than raising.
+        If the agent has already stopped or is already stopping, this method
+        returns successfully rather than raising.
 
         Parameters
         ----------
@@ -469,8 +483,10 @@ class Agora(BaseAgora, typing.Generic[_AreaT]):
         try:
             self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
-            if e.status_code == 404:
-                return  # Agent already stopped — treat as success
+            from .agentkit.agent_session import is_session_ended_error, is_session_stopping_error
+
+            if is_session_ended_error(e) or is_session_stopping_error(e):
+                return
             raise
 
 
@@ -487,7 +503,8 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     Parameters
     ----------
     area : Area
-        The area to use for regional URL selection.
+        The region of the client. It selects the vendors, the default speech
+        recognition and the v3 host. Defaults to ``Area.US`` (global).
 
     app_id : str
         Your Agora App ID.
@@ -571,7 +588,7 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     def __new__(
         cls,
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -605,11 +622,9 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
 
     def __new__(cls, **kwargs: typing.Any) -> typing.Any:
         if cls is AsyncAgora:
-            area = kwargs.get("area")
-            if area is not None:
-                if area_to_scope(area) == "cn":
-                    return object.__new__(CNAsyncAgora)
-                return object.__new__(GlobalAsyncAgoraClient)
+            if kwargs.get("area") == Area.CN:
+                return object.__new__(CNAsyncAgora)
+            return object.__new__(GlobalAsyncAgoraClient)
         return object.__new__(cls)
 
     @typing.overload
@@ -634,7 +649,7 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     def __init__(
         self: "AsyncAgora[_GlobalArea]",
         *,
-        area: _GlobalArea,
+        area: _GlobalArea = ...,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -669,7 +684,7 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
     def __init__(
         self,
         *,
-        area: typing.Any,
+        area: typing.Optional[Area] = None,
         app_id: str,
         app_certificate: typing.Optional[str] = None,
         auth_token: typing.Optional[str] = None,
@@ -686,8 +701,10 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         validate_public_headers(headers)
         self.auth_mode, authorization = resolve_client_auth(app_certificate, auth_token, customer_id, customer_secret)
         self._v3_options = v3
+        if area is None:
+            area = Area.CN if isinstance(self, (CNAgora, CNAsyncAgora)) else Area.US
         self._pool = Pool(area)
-        self._area = area
+        self._area = typing.cast(_AreaT, area)
         self.app_id = app_id
         self.app_certificate = app_certificate
 
@@ -799,8 +816,8 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         a client with the same credentials used to start the agent and call this
         method.
 
-        If the agent has already stopped (e.g., timed out or crashed), this
-        method returns successfully rather than raising.
+        If the agent has already stopped or is already stopping, this method
+        returns successfully rather than raising.
 
         Parameters
         ----------
@@ -816,8 +833,10 @@ class AsyncAgora(BaseAsyncAgora, typing.Generic[_AreaT]):
         try:
             await self.sessions.stop(agent_session_id=agent_id)
         except ApiError as e:
-            if e.status_code == 404:
-                return  # Agent already stopped — treat as success
+            from .agentkit.agent_session import is_session_ended_error, is_session_stopping_error
+
+            if is_session_ended_error(e) or is_session_stopping_error(e):
+                return
             raise
 
 

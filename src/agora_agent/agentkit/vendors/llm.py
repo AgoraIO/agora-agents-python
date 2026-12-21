@@ -4,7 +4,7 @@ from ...types.llm_tool import LlmTool
 from .base import BaseLLM, McpServerInput, dump_config_models, ensure_mcp_transport
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-_OPENAI_MANAGED_MODELS = {"gpt-4o-mini", "gpt-4.1-mini", "gpt-5-nano", "gpt-5-mini"}  # Legacy CN compatibility only.
+_OPENAI_MANAGED_MODELS = {"gpt-4o-mini", "gpt-4.1-mini", "gpt-5-nano", "gpt-5-mini", "gpt-5.6-luna"}  # Legacy CN compatibility only.
 
 LlmToolInput = Union[Dict[str, Any], LlmTool]
 

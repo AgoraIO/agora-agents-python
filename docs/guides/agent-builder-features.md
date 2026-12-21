@@ -23,15 +23,14 @@ Pass `client=client` to every `Agent(...)` builder. `create_session()` and `crea
 
 | Feature | Method | Description |
 |---|---|---|
-| `sal` | `with_sal(config)` | Selective Attention Locking — speaker recognition and noise suppression |
 | `pipeline.silence_config` | `with_silence` | Prompt the participant after silence |
-| `failure_message` | LLM/MLLM vendor option | Message spoken when LLM fails |
+| `failure_message` | LLM vendor option | Message spoken when LLM fails |
 | `max_history` | LLM vendor option | Maximum recent messages in context, excluding agent instructions |
 | `filler_words` | `with_filler_words(config)` | Filler words while waiting for LLM |
 
 ## Tool configuration
 
-Pass inline function tools and MCP servers to the LLM or realtime vendor. AgentKit sends them with the model. The platform enables client signaling automatically. SAL has a dedicated configuration helper, but the current v3 contract has no SAL field.
+Pass inline function tools and MCP servers to the LLM or realtime vendor. AgentKit sends them with the model. The platform enables client signaling automatically. The v3 API has no Selective Attention Locking (SAL) setting, so starting or saving an agent that uses `with_sal()` fails.
 
 ## Silence handling
 

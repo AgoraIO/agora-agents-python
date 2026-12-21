@@ -1,12 +1,9 @@
-"""Preview routing helpers and legacy aliases for production vendors."""
+"""Early access provider detection and legacy aliases for production vendors."""
 
 from .client import (
-    PREVIEW_API_BASE_URL,
     PREVIEW_FEATURE_HEADER,
     PreviewFeature,
     PreviewFeatures,
-    apply_preview_shape,
-    create_preview_session_clients,
     required_preview_features,
 )
 from ..vendors.tts import GeminiTTS, GeminiTTSModels
@@ -25,7 +22,6 @@ from .vendors import (
 __all__ = [
     "GeminiTTS",
     "GeminiTTSModels",
-    "PREVIEW_API_BASE_URL",
     "PREVIEW_FEATURE_HEADER",
     "GeminiSTTModels",
     "GeminiSTT",
@@ -36,9 +32,7 @@ __all__ = [
     "GeminiLiveModels",
     "GeminiLive",
     "GeminiThinkingLevel",
-    "apply_preview_shape",
     "PreviewFeature",
     "PreviewFeatures",
-    "create_preview_session_clients",
     "required_preview_features",
 ]

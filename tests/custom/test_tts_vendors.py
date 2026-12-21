@@ -506,7 +506,7 @@ def _capture_start_request(tts) -> dict:
     assert agent_id == "agent-id"
     assert len(requests) == 1
     assert requests[0].method == "POST"
-    assert requests[0].url.path == f"/conversational-ai/v1/projects/{'0' * 32}/sessions/ephemeral"
+    assert requests[0].url.path == f"/v1/projects/{'0' * 32}/sessions/ephemeral"
     return json.loads(requests[0].content)["agent"]["pipeline"]["tts"]
 
 

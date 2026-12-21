@@ -33,7 +33,7 @@ This is the primary developer-facing API. It provides:
 
 ### Pool Client Layer (`agora_agent.pool_client`)
 
-`Agora` and `AsyncAgora` extend the Fern-generated base client with regional routing:
+`Agora` and `AsyncAgora` add the v3 resources to the Fern-generated base client. For the v2 resources they also provide regional routing:
 
 - Automatic DNS-based domain selection
 - Region prefix cycling on failures
@@ -41,9 +41,9 @@ This is the primary developer-facing API. It provides:
 
 ### Fern-Generated Layer
 
-The auto-generated core provides typed HTTP methods for the existing v2 API endpoints. You rarely need this directly, but it is accessible via `session.raw` for advanced use cases or new endpoints that the agentkit layer does not yet cover.
+The auto-generated core provides typed HTTP methods for the v2 API endpoints, such as `client.telephony`. You rarely need it directly.
 
-### v3 Preview Adapter
+### Project resources
 
 Use `client.agents` for saved configurations and `client.sessions` for runs. The same client exposes `client.secrets`, `client.numbers` and `client.campaigns`.
 
@@ -55,7 +55,7 @@ The SDK provides two parallel client hierarchies:
 |---|---|---|
 | `Agora` | `AsyncAgora` | `httpx.Client` / `httpx.AsyncClient` |
 | `AgentSession` | `AsyncAgentSession` | Blocking calls / Coroutines |
-| `SavedAgent` (preview) | `AsyncSavedAgent` (preview) | Stored configuration and number assignment calls |
+| `SavedAgent` | `AsyncSavedAgent` | Stored configuration and number assignment calls |
 
 ### When to Use Each
 
@@ -71,7 +71,7 @@ The SDK provides two parallel client hierarchies:
 
 ### Key Difference
 
-Every method on `AgentSession` that makes an HTTP call (`start()`, `stop()`, `say()`, `interrupt()`, `update()`, `get_history()`, `get_info()`) has an `async` equivalent on `AsyncAgentSession` that must be called with `await`:
+Every method on `AgentSession` that makes an HTTP call (`start()`, `stop()`, `say()`, `interrupt()`, `history()`, `update()`, `get_info()`) has an `async` equivalent on `AsyncAgentSession` that must be called with `await`:
 
 <!-- snippet: fragment -->
 ```python
@@ -98,7 +98,6 @@ from agora_agent import (
     Agora,
     AsyncAgora,
     Area,
-    Pool,
     OpenAI,
     ElevenLabsTTS,
     DeepgramSTT,

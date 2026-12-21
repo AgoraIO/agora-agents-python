@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from agora_agent import Agent, Agora, Area, AsyncAgora, Gemini, GeminiSTT, GeminiTTS, GeminiTTSModels
-from agora_agent.agentkit.preview import PREVIEW_API_BASE_URL, required_preview_features
+from agora_agent.agentkit.preview import required_preview_features
 from agora_agent.agentkit.preview import GeminiTTS as PreviewGeminiTTS
 from agora_agent.agentkit.preview.gemini_tts import GeminiTTS as LegacyGeminiTTS
 from agora_agent.agentkit.regional_agent import GlobalTTS
@@ -32,22 +32,28 @@ def make_agent(client, model, tts_type=GeminiTTS):
 def transport(requests):
     def handle(request):
         requests.append(request)
+        if request.url.path.endswith((":speak", ":inject", ":interrupt")):
+            return httpx.Response(200, json={"agent_session_id": "agent-1", "channel": "test", "start_ts": 1})
+        status_code = 201 if request.method == "POST" and not request.url.path.endswith(":stop") else 200
         return httpx.Response(
-            200, json={"status": "RUNNING", "create_ts": 1, "agent_session_id": "agent-1", "data": {"list": []}}
+            status_code, json={"status": "running", "create_ts": 1, "agent_session_id": "agent-1", "stop_ts": None, "failure": None}
         )
 
     return httpx.MockTransport(handle)
 
 
 def assert_requests(requests, model, production_url):
-    assert len(requests) == 4
+    assert len(requests) == 7
     assert json.loads(requests[0].content)["agent"]["pipeline"]["tts"] == {
         "vendor": "gemini",
         "credential": {"mode": "byok", "fields": {"api_key": "test-key"}},
         "params": {"model": model, "voice": "Puck", "style": "warm and reassuring"},
     }
+    assert requests[1].url.path.endswith("/sessions/agent-1:speak")
+    assert requests[2].url.path.endswith("/sessions/agent-1:interrupt")
+    assert requests[3].url.path.endswith("/sessions/agent-1:inject")
     for request in requests:
-        assert str(request.url).startswith("https://preview.ai.agora.io/conversational-ai/")
+        assert str(request.url).startswith("https://agents.api.agora.io/v1/")
         assert "agora-feature" not in request.headers
         assert request.headers["x-custom"] == "kept"
 
@@ -70,10 +76,9 @@ def test_sync_lifecycle(model, area, tts_type):
         production_url = client.get_current_url()
         session = make_agent(client, model, tts_type).create_session(channel="test", agent_uid="1", remote_uids=["100"])
         session.start()
-        with pytest.raises(NotImplementedError):
-            session.say("hello")
-        with pytest.raises(NotImplementedError):
-            session.interrupt()
+        assert session.say("hello")["agent_session_id"] == "agent-1"
+        assert session.interrupt()["agent_session_id"] == "agent-1"
+        assert session.inject([{"role": "user", "content": "think"}])["agent_session_id"] == "agent-1"
         with pytest.raises(NotImplementedError):
             session.think("think")
         session.update({})
@@ -86,7 +91,7 @@ def test_sync_lifecycle(model, area, tts_type):
         assert_requests(requests, model, production_url)
         assert client.get_current_url() == production_url
         client.sessions.get(agent_session_id="agent-1")
-        assert str(requests[-1].url).startswith("https://preview.ai.agora.io/conversational-ai/")
+        assert str(requests[-1].url).startswith("https://agents.api.agora.io/v1/")
         assert "agora-feature" not in requests[-1].headers
 
 
@@ -111,10 +116,9 @@ async def test_async_lifecycle(model, area, tts_type):
             channel="test", agent_uid="1", remote_uids=["100"]
         )
         await session.start()
-        with pytest.raises(NotImplementedError):
-            await session.say("hello")
-        with pytest.raises(NotImplementedError):
-            await session.interrupt()
+        assert (await session.say("hello"))["agent_session_id"] == "agent-1"
+        assert (await session.interrupt())["agent_session_id"] == "agent-1"
+        assert (await session.inject([{"role": "user", "content": "think"}]))["agent_session_id"] == "agent-1"
         with pytest.raises(NotImplementedError):
             await session.think("think")
         await session.update({})
@@ -127,7 +131,7 @@ async def test_async_lifecycle(model, area, tts_type):
         assert_requests(requests, model, production_url)
         assert client.get_current_url() == production_url
         await client.sessions.get(agent_session_id="agent-1")
-        assert str(requests[-1].url).startswith("https://preview.ai.agora.io/conversational-ai/")
+        assert str(requests[-1].url).startswith("https://agents.api.agora.io/v1/")
         assert "agora-feature" not in requests[-1].headers
 
 
@@ -183,11 +187,11 @@ def test_production_raw_calls_preserve_per_call_headers():
         for req in requests:
             assert req.headers["Authorization"].startswith("agora token=")
             assert "agora-feature" not in req.headers
-            assert str(req.url).startswith("https://preview.ai.agora.io/conversational-ai/")
+            assert str(req.url).startswith("https://agents.api.agora.io/v1/")
         assert requests[-1].headers["x-request"] == "preserved"
         assert headers == {"x-request": "preserved"}
         client.sessions.get(agent_session_id="agent-1")
-        assert not str(requests[-1].url).startswith(PREVIEW_API_BASE_URL)
+        assert requests[-1].url.host == "agents.api.agora.io"
         assert requests[-1].headers["x-custom"] == "caller-value"
 
 
@@ -209,10 +213,10 @@ async def test_async_production_raw_calls_preserve_per_call_headers():
         )
         for req in requests:
             assert "agora-feature" not in req.headers
-            assert str(req.url).startswith("https://preview.ai.agora.io/conversational-ai/")
+            assert str(req.url).startswith("https://agents.api.agora.io/v1/")
         assert requests[-1].headers["x-request"] == "preserved"
         await client.sessions.get(agent_session_id="agent-1")
-        assert not str(requests[-1].url).startswith(PREVIEW_API_BASE_URL)
+        assert requests[-1].url.host == "agents.api.agora.io"
         assert requests[-1].headers["x-custom"] == "caller-value"
 
 
@@ -256,7 +260,7 @@ def test_raw_config_starts_on_production_and_drops_none():
         }
         assert config["params"]["style"] is None
         for request in requests:
-            assert str(request.url).startswith("https://preview.ai.agora.io/conversational-ai/")
+            assert str(request.url).startswith("https://agents.api.agora.io/v1/")
             assert "agora-feature" not in request.headers
 
 
@@ -275,28 +279,3 @@ def test_gemini_tts_schema_compatibility_still_validates_other_fields():
                 channel="invalid", agent_uid="1", remote_uids=["100"]
             ).start()
         assert requests == []
-
-
-def test_gemini_tts_can_share_a_session_with_a_registered_preview_provider(monkeypatch):
-    from agora_agent.agentkit.preview import client as preview_client
-
-    monkeypatch.setitem(preview_client._PREVIEW_FEATURES_BY_CATEGORY["asr"], "future_asr", "future-asr")
-
-    class PreviewASR(BaseSTT):
-        def to_config(self):
-            return {"vendor": "future_asr", "params": {"model": "future-model"}}
-
-    requests = []
-    with httpx.Client(transport=transport(requests)) as http_client:
-        client = Agora(area=Area.US, app_id="0" * 32, app_certificate="1" * 32, httpx_client=http_client)
-        session = (
-            make_agent(client, MODELS[0])
-            .with_stt(PreviewASR())
-            .create_session(channel="mixed", agent_uid="1", remote_uids=["100"])
-        )
-        session.start()
-        session.stop()
-        assert json.loads(requests[0].content)["agent"]["pipeline"]["tts"]["vendor"] == "gemini"
-        for request in requests:
-            assert request.url.path.startswith("/conversational-ai/v1/")
-            assert "agora-feature" not in request.headers

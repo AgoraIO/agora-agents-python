@@ -1183,7 +1183,7 @@ def test_start_session_managed_minimax_tts_keeps_model_and_voice() -> None:
     assert properties["tts"]["vendor"] == "minimax"
     assert properties["tts"]["params"] == {
         "model": "speech_2_8_turbo",
-        "voice_setting": {"voice_id": "English_captivating_female1"},
+        "voice_setting": {"voice_id": "English_captivating_female1", "speed": 1},
     }
 
 
@@ -1426,7 +1426,7 @@ def test_gpt_live_keeps_mcp_on_mllm_and_main_parameters_outside_vendor_params():
     agent.create_session(channel="test", agent_uid="1", remote_uids=["2"], token="token").start()
     request = requests[0]
     assert "agora-feature" not in request.headers
-    assert str(request.url).startswith("https://preview.ai.agora.io/conversational-ai/")
+    assert str(request.url).startswith("https://agents.api.agora.io/v1/")
     props = json.loads(request.content)["agent"]["pipeline"]
     assert props["mllm"]["mcp_servers"] == servers
     assert "llm" not in props

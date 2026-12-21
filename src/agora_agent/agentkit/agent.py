@@ -4,7 +4,6 @@ import typing
 import warnings
 
 import typing_extensions
-
 from ..v3.types import DataPolicy, RtcEncryption, RtcGeofence
 from .constants import AudioScenarioValue
 
@@ -41,7 +40,6 @@ from ..agents.types.start_agents_request_properties_avatar import StartAgentsReq
 from ..agents.types.start_agents_request_properties_avatar_vendor import StartAgentsRequestPropertiesAvatarVendor
 from ..agents.types.start_agents_request_properties_sal import StartAgentsRequestPropertiesSal
 from ..agents.types.start_agents_request_properties_sal_sal_mode import StartAgentsRequestPropertiesSalSalMode
-from ..v3 import types as platform_types
 from ..agents.types.update_agents_request_properties import UpdateAgentsRequestProperties
 from ..core.pydantic_utilities import parse_obj_as
 from ..types.asr import Asr
@@ -58,6 +56,7 @@ from ..types.mllm_turn_detection import MllmTurnDetection
 from ..types.mllm_turn_detection_mode import MllmTurnDetectionMode as GeneratedMllmTurnDetectionMode
 from ..types.mllm_vendor import MllmVendor as GeneratedMllmVendor
 from ..types.tts import Tts
+from ..v3 import types as platform_types
 from .vendors.base import BaseAvatar, BaseLLM, BaseMLLM, BaseSTT, BaseTTS
 
 # Top-level aliases
@@ -141,27 +140,10 @@ class SessionOptions(typing_extensions.TypedDict, total=False):
     warn: typing.Callable[[str], None]
 
 
-def _drop_none(value: typing.Any) -> typing.Any:
-    """Recursively remove None-valued mapping entries."""
-    if isinstance(value, dict):
-        return {key: _drop_none(item) for key, item in value.items() if item is not None}
-    if isinstance(value, list):
-        return [_drop_none(item) for item in value]
-    return value
-
-
 def _start_properties_from_mapping(
     properties: typing.Mapping[str, typing.Any],
 ) -> StartAgentsRequestProperties:
-    try:
-        return parse_obj_as(StartAgentsRequestProperties, dict(properties))
-    except Exception:
-        # Preview providers may not exist in the production-generated union yet.
-        from .preview.client import required_preview_features
-
-        if required_preview_features(properties):
-            return typing.cast(StartAgentsRequestProperties, _drop_none(dict(properties)))
-        raise
+    return parse_obj_as(StartAgentsRequestProperties, dict(properties))
 
 
 # LLM sub-type aliases
@@ -248,7 +230,7 @@ class TurnDetectionConfig(platform_types.AgentRequest_TurnDetection, total=False
     language: TurnDetectionLanguage
 
 
-TurnDetectionInput = TurnDetectionConfig
+TurnDetectionInput = typing.Union[TurnDetectionConfig, platform_types.RealtimeTurnDetection]
 DEFAULT_TURN_DETECTION_LANGUAGE: TurnDetectionLanguage = "en-US"
 TURN_DETECTION_LANGUAGE_VALUES: typing.Tuple[TurnDetectionLanguage, ...] = (
     "ar-EG",
@@ -923,7 +905,7 @@ class Agent:
             else DEFAULT_TURN_DETECTION_LANGUAGE
         )
         language = _validate_turn_detection_language(language)
-        return {**(self._turn_detection or {}), "language": language}
+        return typing.cast(TurnDetectionConfig, {**(self._turn_detection or {}), "language": language})
 
     def _clone(self) -> "Agent":
         new_agent = self.__class__.__new__(self.__class__, self._client)
