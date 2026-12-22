@@ -35,6 +35,9 @@ compat_dependency = read_compat_dependency(compat_pyproject)
 if compat_version != root_version:
     fail(f"Compat package version ({compat_version}) must match root package version ({root_version}).")
 
+if not root_version.startswith("2."):
+    fail(f"Package version ({root_version}) must be 2.x on the v2 maintenance branch.")
+
 expected_dependency = f">={root_version},<3.0.0"
 if compat_dependency != expected_dependency:
     fail(f"Compat package dependency on agora-agents ({compat_dependency}) must be {expected_dependency}.")
@@ -48,6 +51,7 @@ required_workflow_markers = [
     ),
     ("gh release create", "release workflow must create a GitHub release when one does not exist"),
     ("gh release edit", "release workflow must update an existing GitHub release"),
+    ("--latest=false", "release workflow must not mark a v2 patch as latest once a newer major is stable"),
     ("release_notes.md", "release workflow must generate and use a release notes file"),
 ]
 

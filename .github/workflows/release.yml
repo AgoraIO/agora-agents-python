@@ -45,8 +45,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${RELEASE_TAG}"
+          # A v2 patch must not replace a newer stable major as the latest release.
+          NEWER_MAJORS="$(gh release list --exclude-drafts --exclude-pre-releases --limit 200 --json tagName \
+            --jq '[.[] | select(.tagName | test("^v([3-9]|[1-9][0-9]+)\\."))] | length')"
+          FLAGS=()
+          if [[ "$TAG" == *-* ]]; then
+            FLAGS=(--prerelease)
+          elif [ "$NEWER_MAJORS" -gt 0 ]; then
+            FLAGS=(--latest=false)
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$TAG" --notes-file release_notes.md
+            gh release edit "$TAG" --title "$TAG" --notes-file release_notes.md "${FLAGS[@]}"
           else
-            gh release create "$TAG" --title "$TAG" --notes-file release_notes.md
+            gh release create "$TAG" --title "$TAG" --notes-file release_notes.md "${FLAGS[@]}"
           fi

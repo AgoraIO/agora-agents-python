@@ -7,10 +7,12 @@ The Agora Conversational AI SDK provides convenient access to the Agora Conversa
 enabling you to build voice-powered AI agents with support for both cascading flows (ASR -> LLM -> TTS) 
 and multimodal flows (MLLM) for real-time audio processing.
 
+> This branch maintains v2 of the SDK, which still receives patches. For v3, see [`main`](https://github.com/AgoraIO/agora-agents-python).
+
 ## Install
 
 ```sh
-pip install agora-agents
+pip install "agora-agents<3"
 ```
 
 ## Requirements
@@ -167,7 +169,7 @@ agent = Agent(client=client, turn_detection={"language": "en-US"}).with_stt(
 )
 ```
 
-Migrating from `agora-agent-server-sdk` on PyPI? Use `pip install agora-agents`; imports stay `agora_agent` — see [changelog migration notes](./changelog.md#migration-notes) or [installation guide](./docs/getting-started/installation.md#migrating-from-a-previous-package-name).
+Migrating from `agora-agent-server-sdk` on PyPI? Use `pip install "agora-agents<3"`; imports stay `agora_agent` — see [changelog migration notes](./changelog.md#migration-notes) or [installation guide](./docs/getting-started/installation.md#migrating-from-a-previous-package-name).
 
 ## BYOK
 
