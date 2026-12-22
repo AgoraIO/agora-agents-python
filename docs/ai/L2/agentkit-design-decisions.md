@@ -21,7 +21,7 @@ The silence builder prompts a participant. A call policy can hang up after silen
 - v2 on `release/v2.x` is a long-term maintained line. It still receives fixes, and projects in the CN Console region may stay on it indefinitely. Never call it temporary or on its way out, and keep its area routing stable.
 - v3 uses one general host, `https://agents.api.agora.io`, that serves every region. Don't add region- or country-specific hosts.
 - Keep the CN vendors in the v3 SDK so one codebase can support CN when v3 is available there. Until then, selecting `Area.CN` raises a `V3ConfigurationError` that points developers to SDK v2.21, so no request reaches the global host by mistake. See the base URL check in [v3/_transport.py](../../../src/agora_agent/v3/_transport.py). Don't remove the vendors or the error.
-- Future v3 regions will be country-level, not v2's US, EU, AP and CN areas. When product announces one, add it as a new v3 region option with the hostname and supported vendors product provides. Don't map it onto `Area`, and don't add regions, hosts or vendor lists that haven't been announced publicly.
+- Add a v3 region only after it's publicly announced, as a new v3 region option with the hostname and supported vendors from the announcement. Don't map it onto `Area`, and don't add regions, hosts or vendor lists that haven't been announced publicly.
 - Public text, including docs, comments and tests, never names a region or country that hasn't been announced. The CN area is already public.
 
 See [session defaults](session-lifecycle.md) and [model constraints](provider-integration.md).
